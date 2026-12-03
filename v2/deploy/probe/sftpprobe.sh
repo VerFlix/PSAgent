@@ -257,11 +257,17 @@ grep -q 'Permission denied' <<<"$ausgabe" && ok "anderer Container mit richtigem
     || schlecht "anderer Container nicht abgewiesen: $ausgabe"
 
 step "9. Protokoll und Neustart"
-docker logs "$name" 2>&1 | grep -q 'Accepted publickey for psagent' && ok "Anmeldung im Protokoll" \
-    || schlecht "Im Protokoll fehlt: Accepted publickey for psagent"
+# Erst einlesen: Mit pipefail meldete `docker logs | grep -q` einen Fehler, wenn grep früh endet.
+protokoll="$(docker logs "$name" 2>&1)"
+if grep -q 'Accepted publickey for psagent' <<<"$protokoll"; then
+    ok "Anmeldung im Protokoll"
+else
+    schlecht "Im Protokoll fehlt: Accepted publickey for psagent. Letzte Zeilen: $(tail -n 15 <<<"$protokoll")"
+fi
 docker restart "$name" >/dev/null
 warten
-if sftp_mit "$work/client/server" psagent <<<"ls -1 wal_005" | grep -q abschnitt; then
+nachher="$(sftp_mit "$work/client/server" psagent <<<"ls -1 wal_005" || true)"
+if grep -q abschnitt <<<"$nachher"; then
     ok "nach Neustart gleicher Host-Schlüssel, Daten noch da"
 else
     schlecht "nach Neustart"
