@@ -942,7 +942,7 @@ wheels = [
 
 [[package]]
 name = "pyhanko"
-version = "0.38.0"
+version = "0.38.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -952,9 +952,9 @@ dependencies = [
     { name = "pyhanko-certvalidator" },
     { name = "tzlocal" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5a/99/2696181dabe7f71fea9e395d7eefcddb762b21675c34c8f4efa2954da0ce/pyhanko-0.38.0.tar.gz", hash = "sha256:267d6d3fa460b0f0e9c5362a2d7979dccbe1e6b1f8d89ba0818dd0c45b5f300e", size = 8000556, upload-time = "2026-10-17T20:33:48.145Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0a/a0/3e3f62eee1e90d5b245a2b21bd5099c53c2d95bb7821db30c6bf415b3a6d/pyhanko-0.38.2.tar.gz", hash = "sha256:2c18ab33367ee8df2df81637a2a321951d769ed7194d9c5aa04a5b5041c33d82", size = 8018822, upload-time = "2026-11-19T21:59:31.173Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6e/18/3c7c3c4dd7b629da4b76ba03aed2c6103ccbf280834f30dfa3d8fe47b23b/pyhanko-0.38.0-py3-none-any.whl", hash = "sha256:60abfdf6114e4ad64bb413491848af4a276231b563cb9f268e8dbfbcd47e586f", size = 484177, upload-time = "2026-10-17T20:33:46.239Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/7f/01b57148a40097e5845bf71d46297295391fe19c7a4a5b1382eaa5eeba1f/pyhanko-0.38.2-py3-none-any.whl", hash = "sha256:041051105ddf3ace6571605ddccae0f3e444a6e99f0bd54ec88281684282ad41", size = 486594, upload-time = "2026-11-19T21:59:29.503Z" },
 ]
 
 [package.optional-dependencies]
