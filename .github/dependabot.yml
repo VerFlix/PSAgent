@@ -16,7 +16,10 @@ updates:
       include: scope
 
   - package-ecosystem: docker
-    directory: /v2
+    directories:
+      - /v2
+      - /v2/deploy/db
+      - /v2/deploy/unraid/sftp
     target-branch: v2
     schedule:
       interval: weekly

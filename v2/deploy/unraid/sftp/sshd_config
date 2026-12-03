@@ -1,0 +1,55 @@
+# SFTP-Ziel für die Sicherung von PSAgent (#177). Nur SFTP, nur der Benutzer psagent, nur mit
+# ed25519-Schlüssel, im Chroot. Alles außer SFTP ist abgeschaltet. Was davon wirkt, prüft
+# deploy/probe/sftpprobe.sh mit `sshd -T`.
+
+Port 2222
+AddressFamily inet
+PidFile /run/psagent-sftp/sshd.pid
+LogLevel VERBOSE
+
+# Schlüssel liegen außerhalb des Chroots und gehören root (start.sh kopiert sie aus /config).
+HostKey /run/psagent-sftp/ssh_host_ed25519_key
+HostKeyAlgorithms ssh-ed25519
+AuthorizedKeysFile /run/psagent-sftp/authorized_keys
+StrictModes yes
+
+# Nur Schlüssel, nur ed25519, kein Passwort, kein PAM, kein root.
+AuthenticationMethods publickey
+PubkeyAuthentication yes
+PubkeyAcceptedAlgorithms ssh-ed25519
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+HostbasedAuthentication no
+PermitEmptyPasswords no
+UsePAM no
+PermitRootLogin no
+MaxAuthTries 3
+LoginGraceTime 30
+
+# Nur psagent, nur vom Gateway des Docker-Netzes (dorthin leitet der veröffentlichte Port weiter).
+# Andere Container im selben Netz haben eine andere Adresse. start.sh schreibt die Datei.
+Include /run/psagent-sftp/zugang.conf
+
+# Alle Verbindungen kommen über dasselbe Gateway; Strafen je Absender sperrten sonst auch den Server.
+PerSourcePenalties no
+
+# Keine Weiterleitungen, kein Terminal, keine Umgebung des Benutzers.
+DisableForwarding yes
+AllowAgentForwarding no
+AllowTcpForwarding no
+AllowStreamLocalForwarding no
+X11Forwarding no
+PermitTunnel no
+PermitTTY no
+PermitUserRC no
+PermitUserEnvironment no
+
+ClientAliveInterval 30
+ClientAliveCountMax 4
+MaxSessions 4
+
+# Nur SFTP im Chroot. Neue Dateien 600, Ordner 700. Symlinks und Hardlinks verboten; bei -P zählen
+# die Kurznamen aus sftp-server.c („hardlink“, nicht „hardlink@openssh.com“).
+ChrootDirectory /srv/sftp
+Subsystem sftp internal-sftp -u 077 -P symlink,hardlink
+ForceCommand internal-sftp -u 077 -P symlink,hardlink
