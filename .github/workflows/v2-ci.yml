@@ -220,13 +220,26 @@ jobs:
         if: failure()
         run: sudo docker compose --project-directory deploy --env-file /etc/psagent/image.env logs --no-color --tail 200 || true
 
+  # SFTP-Ziel auf Unraid (#177): Image bauen, mit denselben Startparametern wie auf Unraid starten
+  # und prüfen, was erlaubt und was verboten sein muss. Ablauf: deploy/probe/sftpprobe.sh.
+  sftp:
+    name: SFTP-Ziel (Probe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Probe
+        run: sudo deploy/probe/sftpprobe.sh
+
   # Betrieb (#22): Nach jedem Merge auf v2, wenn alle Prüfungen grün sind, kommen die Images nach
   # ghcr.io/verflix/psagent und psagent-db (#23), getaggt mit dem Commit (sha-…) und als „v2“. Im Image stecken keine
   # Geheimnisse; der Server holt eine bestimmte Version (docs/runbooks/server-einrichten.md).
   publish:
     name: Image veröffentlichen (GHCR)
     if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
-    needs: [lint, test, e2e, secrets, docker, backup]
+    needs: [lint, test, e2e, secrets, docker, backup, sftp]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
