@@ -8,8 +8,12 @@
 # /srv/sftp/psagent. Benutzer psagent hat dieselbe uid/gid wie der Unraid-Benutzer (1004:100).
 
 FROM debian:trixie-slim
+ARG DEBIAN_FRONTEND=noninteractive
 
+# upgrade: Sicherheitsupdates auch für Basis-Pakete wie glibc, nicht erst mit dem nächsten
+# Basis-Image (Debian baut es etwa monatlich neu). Der Workflow sftp-image.yml baut wöchentlich.
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends openssh-server \
     && rm -rf /var/lib/apt/lists/* \
     # Die Paketinstallation erzeugt Host-Schlüssel; das Image ist öffentlich.
