@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Probe für Sicherung und Wiederherstellung (#23, #25) mit künstlichen Daten und
 # Wegwerf-Schlüsseln. Läuft in der CI (Job „Sicherung und Wiederherstellung (Probe)“) als root
-# auf einem frischen Rechner, auf dem die Images mit dem Tag schon gebaut sind:
+# auf einem frischen Rechner, auf dem die Images mit dem Tag schon gebaut sind, auch das SFTP-Ziel
+# (PSAGENT_SFTP_IMAGE, sonst psagent-sftp:probe aus deploy/unraid/sftp):
 #
 #     sudo deploy/probe/sicherungsprobe.sh sha-<commit>
 #
-# Ablauf wie im Betrieb, nur mit sshd auf diesem Rechner statt Unraid:
+# Ablauf wie im Betrieb. Das Ziel ist der SFTP-Container von Unraid (#177) mit den Startparametern
+# aus der Unraid-Vorlage; socat auf dem Gateway des Compose-Netzes spielt `tailscale serve`.
 #   1. Ziel, Schlüssel und /etc/psagent anlegen, PSAgent starten, Daten anlegen
-#   2. sicherung.sh; prüfen: alles da, nur Kettenköpfe lesbar
+#   2. sicherung.sh; erst mit falschem Fingerabdruck (sichert nichts), dann richtig;
+#      prüfen: alles da, nur Kettenköpfe lesbar
 #   3. weitere Daten nur im WAL, dann alles löschen
 #   4. wiederherstellen.sh --probe; prüfen: Daten, Datei, Kette, nichts zurückgeschrieben
 #   5. noch einmal löschen, wiederherstellen.sh --ernstfall; prüfen: neue Zeitlinie gesichert
@@ -19,8 +22,11 @@ set -euo pipefail
 tag="${1:?Image-Tag angeben, z. B. sha-<commit>}"
 deploy="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 work=/var/tmp/psagent-sicherungsprobe
-target=/srv/psagent-sicherungsprobe
-port=2222
+target=/srv/psagent-sicherungsprobe # wie der Share psagent-sicherung auf Unraid
+sftp_image="${PSAGENT_SFTP_IMAGE:-psagent-sftp:probe}"
+sftp_name=psagent-sftp-sicherungsprobe
+port=822
+gateway=172.30.0.1 # Gateway des Compose-Netzes (compose.yaml); so erreicht WAL-G den Rechner
 compose=(docker compose --project-directory "$deploy" --env-file /etc/psagent/image.env)
 manage=("$deploy/manage.sh")
 
@@ -40,38 +46,38 @@ for path in /etc/psagent /var/lib/psagent; do
 done
 if [[ -e "$work/marke" ]]; then
     "${compose[@]}" down --remove-orphans >/dev/null 2>&1 || true
-    [[ -f "$work/sshd.pid" ]] && kill "$(cat "$work/sshd.pid")" 2>/dev/null || true
+    docker rm -f "$sftp_name" >/dev/null 2>&1 || true
+    if [[ -f "$work/socat.pid" ]]; then kill "$(cat "$work/socat.pid")" 2>/dev/null || true; fi
     rm -rf /etc/psagent /var/lib/psagent "$target" "$work"
 fi
 mkdir -p "$work" && touch "$work/marke"
 
-step "1. Ziel per SFTP (sshd auf Port $port, nur SFTP, nur Schlüssel)"
-id psagent-sicherung >/dev/null 2>&1 || useradd --system --home-dir "$target" --shell /usr/sbin/nologin psagent-sicherung
-usermod -p '*' psagent-sicherung # kein Passwort, aber nicht gesperrt (sshd ohne PAM)
+step "1. SFTP-Ziel wie auf Unraid ($sftp_image, Port $port)"
+# shellcheck source-path=SCRIPTDIR source=sftp-vorlage.sh
+source "$deploy/probe/sftp-vorlage.sh"
+[[ "${pfade[*]}" == "/config ro /srv/sftp/psagent rw" ]] || die "Vorlage: unerwartete Pfade: ${pfade[*]}"
+install -d -m 700 /etc/psagent /etc/psagent/sicherung "$work/sftp-config"
 install -d -m 755 "$target"
-install -d -o psagent-sicherung -m 700 "$target/psagent"
-install -d -m 700 /etc/psagent /etc/psagent/sicherung
+install -d -o 1004 -g 100 -m 700 "$target/psagent" # Benutzer psagent im Container und auf Unraid
 ssh-keygen -q -t ed25519 -N '' -C psagent-probe -f /etc/psagent/sicherung/ssh_key
-ssh-keygen -q -t ed25519 -N '' -f "$work/host_key"
-install -m 644 /etc/psagent/sicherung/ssh_key.pub "$work/authorized_keys"
-cat >"$work/sshd_config" <<EOF
-Port $port
-HostKey $work/host_key
-PidFile $work/sshd.pid
-AuthorizedKeysFile $work/authorized_keys
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-PermitRootLogin no
-StrictModes no
-Subsystem sftp internal-sftp
-ForceCommand internal-sftp
-AllowUsers psagent-sicherung
-EOF
-if [[ ! -x /usr/sbin/sshd ]]; then
-    apt-get update -qq && apt-get install -y -qq openssh-server >/dev/null
-fi
-mkdir -p /run/sshd
-/usr/sbin/sshd -f "$work/sshd_config"
+ssh-keygen -q -t ed25519 -N '' -C probe-host -f "$work/sftp-config/ssh_host_ed25519_key"
+install -m 600 /etc/psagent/sicherung/ssh_key.pub "$work/sftp-config/authorized_keys"
+docker run -d --name "$sftp_name" "${haertung[@]}" -v "$work/sftp-config:/config:ro" \
+    -v "$target/psagent:/srv/sftp/psagent:rw" "$sftp_image" >/dev/null
+for ((i = 0; ; i++)); do
+    ssh-keyscan -T 2 -t ed25519 -p "$port" 127.0.0.1 >/dev/null 2>&1 && break
+    ((i < 30)) || { docker logs "$sftp_name" >&2 || true; die "Das SFTP-Ziel antwortet nicht."; }
+    sleep 1
+done
+# Auf Unraid leitet `tailscale serve` Port 822 im Tailnet an 127.0.0.1:822. Hier tut das socat auf
+# dem Gateway des Compose-Netzes; das Netz entsteht erst mit `compose up` und verschwindet bei
+# `compose down`, darum darf socat die Adresse vorher belegen (ip_nonlocal_bind).
+command -v socat >/dev/null || { apt-get update -qq && apt-get install -y -qq socat >/dev/null; }
+sysctl -qw net.ipv4.ip_nonlocal_bind=1
+socat "TCP-LISTEN:$port,bind=$gateway,fork,reuseaddr" "TCP:127.0.0.1:$port" </dev/null \
+    >"$work/socat.log" 2>&1 &
+echo "$!" >"$work/socat.pid"
+fingerprint="$(ssh-keygen -l -f "$work/sftp-config/ssh_host_ed25519_key.pub" | awk '{ print $2 }')"
 
 step "1. Schlüssel (Wegwerf, nur für die Probe) und Einstellungen"
 passphrase="$(openssl rand -hex 16)"
@@ -101,9 +107,10 @@ PSAGENT_WEBAUTHN_ORIGINS=https://$host
 PSAGENT_BASE_URL=https://$host
 PSAGENT_CLUB_NAME=Beispielverein Sektion Probe
 PSAGENT_MAIL_BACKEND=django.core.mail.backends.console.EmailBackend
-WALG_SSH_PREFIX=ssh://172.30.0.1$target/psagent
-SSH_USERNAME=psagent-sicherung
+WALG_SSH_PREFIX=ssh://$gateway/psagent
+SSH_USERNAME=psagent
 SSH_PORT=$port
+PSAGENT_SFTP_FINGERABDRUCK=$fingerprint
 EOF
 chmod 600 /etc/psagent/psagent.env
 
@@ -121,8 +128,14 @@ heads=(/var/lib/psagent/kettenkopf/*.txt)
 [[ -f "${heads[0]}" ]] || die "kettenkopf hat keine Datei geschrieben."
 
 step "2. Sicherung"
-"$deploy/sicherung.sh"
 store="$target/psagent"
+cp /etc/psagent/psagent.env "$work/psagent.env"
+sed -i 's/^PSAGENT_SFTP_FINGERABDRUCK=.*/PSAGENT_SFTP_FINGERABDRUCK=SHA256:falsch/' /etc/psagent/psagent.env
+output="$("$deploy/sicherung.sh" 2>&1)" && die "sicherung.sh lief trotz falschem Fingerabdruck."
+grep -q "falscher Host-Schlüssel" <<<"$output" || die "Falscher Fingerabdruck nicht erkannt: $output"
+[[ ! -e "$store/basebackups_005" ]] || die "Trotz falschem Fingerabdruck gesichert."
+cp "$work/psagent.env" /etc/psagent/psagent.env
+"$deploy/sicherung.sh"
 ls "$store"/basebackups_005/*_backup_stop_sentinel.json >/dev/null || die "Keine Vollsicherung."
 ls "$store"/dateien/dateien-*.tar.zst >/dev/null || die "Kein Datei-Archiv."
 cmp "${heads[0]}" "$store/kettenkopf/$(basename "${heads[0]}")" || die "Kettenkopf nicht lesbar abgelegt."

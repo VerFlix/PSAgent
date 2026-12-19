@@ -21,18 +21,9 @@ gid=100
 work="$(mktemp -d /var/tmp/psagent-sftpprobe.XXXXXX)"
 fehler=0
 
-# Startparameter aus der Unraid-Vorlage (deploy/unraid/sftp-einrichten.sh vorlage), so wie Unraid
-# sie an docker run übergibt: ExtraParams und die beiden Pfade. So prüft die Probe genau das, was auf
-# Unraid läuft. Warum welche Capability nötig ist, steht in sftp-einrichten.sh.
-vorlage="$(bash "$deploy/unraid/sftp-einrichten.sh" vorlage)"
-mapfile -t haertung < <(python3 -I -c '
-import shlex, sys, xml.etree.ElementTree as ET
-print("\n".join(shlex.split(ET.fromstring(sys.stdin.read()).findtext("ExtraParams"))))' <<<"$vorlage")
-mapfile -t pfade < <(python3 -I -c '
-import sys, xml.etree.ElementTree as ET
-for c in ET.fromstring(sys.stdin.read()).findall("Config"):
-    if c.get("Type") == "Path":
-        print(c.get("Target"), c.get("Mode"))' <<<"$vorlage")
+# Startparameter wie auf Unraid: Felder haertung und pfade.
+# shellcheck source-path=SCRIPTDIR source=sftp-vorlage.sh
+source "$deploy/probe/sftp-vorlage.sh"
 
 aufraeumen() {
     docker ps -aq --filter "name=^$name" | xargs -r docker rm -f >/dev/null 2>&1 || true

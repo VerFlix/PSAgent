@@ -196,8 +196,9 @@ jobs:
           push: false
 
   # Sicherung (#23) und Wiederherstellung (#25) einmal echt durchspielen: Images bauen, über SFTP
-  # sichern (sshd auf dem Runner), alles löschen, mit einem Wegwerf-Schlüssel wiederherstellen und
-  # prüfen. Ablauf: deploy/probe/sicherungsprobe.sh.
+  # in den Container von Unraid sichern (#177, Startparameter aus der Unraid-Vorlage), alles
+  # löschen, mit einem Wegwerf-Schlüssel wiederherstellen und prüfen.
+  # Ablauf: deploy/probe/sicherungsprobe.sh.
   backup:
     name: Sicherung und Wiederherstellung (Probe)
     runs-on: ubuntu-latest
@@ -212,13 +213,16 @@ jobs:
         run: |
           docker build -q -t "ghcr.io/verflix/psagent:$TAG" .
           docker build -q -t "ghcr.io/verflix/psagent-db:$TAG" deploy/db
+          docker build -q -t psagent-sftp:probe deploy/unraid/sftp
       - name: Probe
         env:
           TAG: sha-${{ github.sha }}
         run: sudo --preserve-env=TAG deploy/probe/sicherungsprobe.sh "$TAG"
       - name: Protokolle bei Fehler
         if: failure()
-        run: sudo docker compose --project-directory deploy --env-file /etc/psagent/image.env logs --no-color --tail 200 || true
+        run: |
+          sudo docker compose --project-directory deploy --env-file /etc/psagent/image.env logs --no-color --tail 200 || true
+          sudo docker logs --tail 200 psagent-sftp-sicherungsprobe || true
 
   # SFTP-Ziel auf Unraid (#177): Image bauen, mit denselben Startparametern wie auf Unraid starten
   # und prüfen, was erlaubt und was verboten sein muss. Ablauf: deploy/probe/sftpprobe.sh.
