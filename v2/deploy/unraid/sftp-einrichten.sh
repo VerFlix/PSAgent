@@ -4,6 +4,8 @@
 #   bash /boot/config/psagent/sftp-einrichten.sh einrichten 'ssh-ed25519 AAAA… psagent-sicherung'
 #   bash /boot/config/psagent/sftp-einrichten.sh status
 #   bash /boot/config/psagent/sftp-einrichten.sh vorlage     # Unraid-Vorlage ausgeben
+#   bash /boot/config/psagent/sftp-einrichten.sh probe 'ssh-ed25519 AAAA… psagent-probe' [TAGE]
+#   bash /boot/config/psagent/sftp-einrichten.sh probe-ende
 #
 # einrichten ist wiederholbar (auch nach „Erase“ im Tailscale-Plugin oder nach Wiederherstellen des
 # USB-Sticks) und ändert nur, was fehlt oder falsch ist:
@@ -17,6 +19,12 @@
 # Schlüssel, der das ganze Tailnet ändern darf.
 #
 # status prüft: Container läuft, Port 822 hält nur Docker, SSH antwortet, tailscale serve stimmt.
+#
+# probe trägt den Schlüssel des Ersatzgeräts für die Wiederherstellungsprobe befristet ein (Standard
+# 7 Tage, sicherung.md, Abschnitt 5): restrict,expiry-time="JJJJMMTT". Ein früherer Probeschlüssel
+# wird ersetzt; probe-ende trägt ihn vorzeitig aus. Beide starten den Container neu, denn er liest
+# authorized_keys nur beim Start. einrichten mit einem Schlüssel ersetzt die ganze Datei (auch den
+# Probeschlüssel) und startet einen laufenden Container neu, wenn sich die Datei dadurch ändert.
 #
 # Für Tests: PSAGENT_SFTP_STICK, PSAGENT_SFTP_SHARE, PSAGENT_SFTP_VORLAGEN, PSAGENT_UNRAID_IDENT,
 # PSAGENT_SFTP_UID, PSAGENT_SFTP_GID, PSAGENT_SFTP_PORT, PSAGENT_SFTP_TEST=1 (ohne root).
@@ -125,7 +133,7 @@ serve_einrichten() {
 }
 
 einrichten() {
-    local schluessel="${1:-}" ordner="$share/psagent" besitzer modus datei
+    local schluessel="${1:-}" ordner="$share/psagent" besitzer modus datei schluessel_neu=0
     if [[ "${PSAGENT_SFTP_TEST:-}" != 1 ]] && ((EUID != 0)); then
         fehler "Als root ausführen."
     fi
@@ -163,6 +171,7 @@ einrichten() {
         echo "ok      Host-Schlüssel erzeugt."
     fi
     if [[ -n "$schluessel" ]]; then
+        [[ "$(cat "$stick/authorized_keys" 2>/dev/null)" == "$schluessel" ]] || schluessel_neu=1
         if [[ -f "$stick/authorized_keys" ]] && ! grep -qxF "$schluessel" "$stick/authorized_keys"; then
             cp -p "$stick/authorized_keys" "$stick/authorized_keys.vorher"
             echo "        Bisherige authorized_keys gesichert: $stick/authorized_keys.vorher"
@@ -188,6 +197,11 @@ einrichten() {
     # 4. tailscale serve
     serve_einrichten
 
+    # Ein laufender Container kennt nur die authorized_keys von seinem Start (z. B. neuer Server).
+    if ((schluessel_neu)) && [[ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" == true ]]; then
+        neu_starten
+    fi
+
     echo
     echo "Fingerabdruck des SFTP-Ziels; diese Zeile in /etc/psagent/psagent.env auf dem Server:"
     fingerabdruck
@@ -195,8 +209,8 @@ einrichten() {
     echo "Weiter:"
     echo "  1. Docker → Add Container → Template $name → Apply; Autostart an."
     echo "     Danach: bash $0 status"
-    echo "  2. Tailscale-Admin: Regel nur psagent → unraid:$port (sicherung.md, Abschnitt 2)."
-    echo "  3. Vom Server aus die Abnahme (sicherung.md, Abschnitt 3)."
+    echo "  2. Tailscale: Unraid mit tag:unraid, Richtlinie nach server-einrichten.md, Abschnitt 2.1."
+    echo "  3. Vom Server aus: sudo /opt/psagent/v2/deploy/sftp-abnahme.sh (sicherung.md, Abschnitt 3)."
     echo "Rückgängig (nur Port $port): tailscale serve --tcp $port off"
 }
 
@@ -204,8 +218,57 @@ fingerabdruck() { # Zeile für psagent.env auf dem Server (deploy/sicherungsziel
     echo "PSAGENT_SFTP_FINGERABDRUCK=$(ssh-keygen -l -f "$stick/ssh_host_ed25519_key.pub" | awk '{ print $2 }')"
 }
 
+# authorized_keys ohne Probeschlüssel (Zeilen mit expiry-time), dazu optional eine neue Zeile.
+probe_zeilen_ersetzen() { # [neue Zeile]
+    local datei="$stick/authorized_keys"
+    [[ -s "$datei" ]] || fehler "$datei fehlt. Zuerst: bash $0 einrichten 'ssh-ed25519 … psagent-sicherung'"
+    cp -p "$datei" "$datei.vorher"
+    { grep -v 'expiry-time=' "$datei" || true; [[ -z "${1:-}" ]] || printf '%s\n' "$1"; } >"$datei.neu"
+    chmod 600 "$datei.neu"
+    mv "$datei.neu" "$datei"
+}
+
+neu_starten() {
+    if [[ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" == true ]]; then
+        docker restart "$name" >/dev/null
+        echo "ok      Container $name neu gestartet; er liest authorized_keys nur beim Start."
+    else
+        echo "HINWEIS Container $name läuft nicht; die Änderung gilt ab dem nächsten Start."
+    fi
+}
+
+probe() {
+    local schluessel="${1:-}" tage="${2:-7}" bis zeile
+    if [[ "${PSAGENT_SFTP_TEST:-}" != 1 ]] && ((EUID != 0)); then
+        fehler "Als root ausführen."
+    fi
+    [[ "$schluessel" =~ ^ssh-ed25519\ ([A-Za-z0-9+/]+={0,2})(\ [^[:cntrl:]]*)?$ ]] \
+        || fehler "Der Schlüssel des Probegeräts muss eine Zeile der Form ssh-ed25519 AAAA… Kommentar sein."
+    if grep -v 'expiry-time=' "$stick/authorized_keys" 2>/dev/null | grep -qF " ${BASH_REMATCH[1]}"; then
+        fehler "Das ist der Schlüssel des Servers. Das Probegerät braucht einen eigenen (sicherung.md, Abschnitt 5)."
+    fi
+    if [[ ! "$tage" =~ ^[1-9][0-9]?$ ]] || ((tage > 30)); then
+        fehler "TAGE muss zwischen 1 und 30 liegen."
+    fi
+    bis="$(date -u -d "+$tage days" +%Y%m%d)"
+    zeile="restrict,expiry-time=\"$bis\" $schluessel"
+    probe_zeilen_ersetzen "$zeile"
+    echo "ok      Probeschlüssel eingetragen, gültig bis $(date -d "$bis" +%d.%m.%Y), 00:00 Uhr."
+    neu_starten
+    echo "Vorzeitig austragen: bash $0 probe-ende"
+}
+
+probe_ende() {
+    if [[ "${PSAGENT_SFTP_TEST:-}" != 1 ]] && ((EUID != 0)); then
+        fehler "Als root ausführen."
+    fi
+    probe_zeilen_ersetzen
+    echo "ok      Probeschlüssel ausgetragen."
+    neu_starten
+}
+
 status() {
-    local probleme=0 laufend zeilen fremd nicht_lokal banner
+    local probleme=0 laufend zeilen fremd nicht_lokal banner probe_bis
     pruefe() { # ok-text fehler-text bedingung...
         local gut="$1" schlecht="$2"
         shift 2
@@ -232,6 +295,10 @@ status() {
         test "$(tailscale serve status --json 2>/dev/null | serve_json belegung)" = unser
     pruefe "authorized_keys hat $(grep -c '^ssh-ed25519 ' "$stick/authorized_keys" 2>/dev/null || echo 0) Schlüssel." \
         "authorized_keys fehlt oder ist leer." test -s "$stick/authorized_keys"
+    probe_bis="$(grep -o 'expiry-time="[0-9]*"' "$stick/authorized_keys" 2>/dev/null | head -n 1 | tr -dc 0-9 || true)"
+    if [[ -n "$probe_bis" ]]; then
+        echo "HINWEIS Probeschlüssel eingetragen, gültig bis $(date -d "${probe_bis:0:8}" +%d.%m.%Y); nach der Probe: bash $0 probe-ende"
+    fi
     if [[ -f "$stick/ssh_host_ed25519_key.pub" ]]; then
         echo "        Fingerabdruck für psagent.env auf dem Server: $(fingerabdruck)"
     fi
@@ -242,8 +309,10 @@ case "${1:-}" in
     einrichten) einrichten "${2:-}" ;;
     status) status ;;
     vorlage) vorlage ;;
+    probe) probe "${2:-}" "${3:-}" ;;
+    probe-ende) probe_ende ;;
     *)
-        echo "Aufruf: sftp-einrichten.sh einrichten ['ssh-ed25519 …'] | status | vorlage" >&2
+        echo "Aufruf: sftp-einrichten.sh einrichten ['ssh-ed25519 …'] | status | vorlage | probe 'ssh-ed25519 …' [TAGE] | probe-ende" >&2
         exit 2
         ;;
 esac

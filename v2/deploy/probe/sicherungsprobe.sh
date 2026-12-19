@@ -9,8 +9,8 @@
 # Ablauf wie im Betrieb. Das Ziel ist der SFTP-Container von Unraid (#177) mit den Startparametern
 # aus der Unraid-Vorlage; socat auf dem Gateway des Compose-Netzes spielt `tailscale serve`.
 #   1. Ziel, Schlüssel und /etc/psagent anlegen, PSAgent starten, Daten anlegen
-#   2. sicherung.sh; erst mit falschem Fingerabdruck (sichert nichts), dann richtig;
-#      prüfen: alles da, nur Kettenköpfe lesbar
+#   2. sicherung.sh; erst mit falschem Fingerabdruck (sichert nichts), dann sftp-abnahme.sh, dann
+#      richtig; prüfen: alles da, nur Kettenköpfe lesbar
 #   3. weitere Daten nur im WAL, dann alles löschen
 #   4. wiederherstellen.sh --probe; prüfen: Daten, Datei, Kette, nichts zurückgeschrieben
 #   5. noch einmal löschen, wiederherstellen.sh --ernstfall; prüfen: neue Zeitlinie gesichert
@@ -135,6 +135,9 @@ output="$("$deploy/sicherung.sh" 2>&1)" && die "sicherung.sh lief trotz falschem
 grep -q "falscher Host-Schlüssel" <<<"$output" || die "Falscher Fingerabdruck nicht erkannt: $output"
 [[ ! -e "$store/basebackups_005" ]] || die "Trotz falschem Fingerabdruck gesichert."
 cp "$work/psagent.env" /etc/psagent/psagent.env
+# Abnahme wie nach der Einrichtung auf Unraid. Ohne Port 22: Auf dem Rechner der CI läuft sshd.
+PSAGENT_ABNAHME_GESPERRT="80 443 445" "$deploy/sftp-abnahme.sh" || die "sftp-abnahme.sh gescheitert."
+[[ -z "$(find "$store" -mindepth 1 -print -quit)" ]] || die "Die Abnahme hat etwas zurückgelassen."
 "$deploy/sicherung.sh"
 ls "$store"/basebackups_005/*_backup_stop_sentinel.json >/dev/null || die "Keine Vollsicherung."
 ls "$store"/dateien/dateien-*.tar.zst >/dev/null || die "Kein Datei-Archiv."

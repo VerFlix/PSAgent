@@ -59,7 +59,8 @@ hinweis() {
     fi
     printf 'Digest: `%s`\n\n' "$digest"
     printf '**Auf Unraid:** Docker → `psagent-sftp` → „Update“ (bzw. „apply update“) und bestätigen. '
-    printf 'Danach prüfen, dass die Sicherung weiterläuft (Monitor „Sicherung“ und „Zustand“).\n\n'
+    printf 'Danach auf dem Server `sudo /opt/psagent/v2/deploy/sftp-abnahme.sh` (endet mit „ABNAHME '
+    printf 'BESTANDEN“) und prüfen, dass die Sicherung weiterläuft (Monitor „Sicherung“ und „Zustand“).\n\n'
     printf '**Zurück:** Docker → `psagent-sftp` → Edit → im Feld Repository `:stable` durch den Tag aus '
     printf 'dem vorigen Hinweis ersetzen → Apply. Alle Tags stehen in diesem Issue.\n\n'
     printf '<details><summary>Geänderte Pakete</summary>\n\n```diff\n%s\n```\n\n</details>\n' "$text"
