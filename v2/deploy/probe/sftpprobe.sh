@@ -21,17 +21,18 @@ gid=100
 work="$(mktemp -d /var/tmp/psagent-sftpprobe.XXXXXX)"
 fehler=0
 
-# Startparameter wie in der Unraid-Vorlage (#177): Port nur auf 127.0.0.1, Wurzel nur lesbar,
-# keine Capabilities außer den nötigen, keine neuen Rechte, Grenzen für Prozesse und Speicher.
-# SETUID, SETGID, SYS_CHROOT: Rechtetrennung und Chroot von sshd. KILL: Signale an die Prozesse
-# des Benutzers. AUDIT_WRITE: Debians sshd ist mit Linux-Audit gebaut und bricht ohne sie die
-# Anmeldung ab („linux_audit_write_entry failed“).
-haertung=(
-    --read-only --tmpfs "/run:rw,noexec,nosuid,nodev,size=4m,mode=755"
-    --cap-drop=ALL --cap-add=SETUID --cap-add=SETGID --cap-add=SYS_CHROOT --cap-add=KILL
-    --cap-add=AUDIT_WRITE
-    --security-opt=no-new-privileges --pids-limit 64 --memory 256m
-)
+# Startparameter aus der Unraid-Vorlage (deploy/unraid/sftp-einrichten.sh vorlage), so wie Unraid
+# sie an docker run übergibt: ExtraParams und die beiden Pfade. So prüft die Probe genau das, was auf
+# Unraid läuft. Warum welche Capability nötig ist, steht in sftp-einrichten.sh.
+vorlage="$(bash "$deploy/unraid/sftp-einrichten.sh" vorlage)"
+mapfile -t haertung < <(python3 -I -c '
+import shlex, sys, xml.etree.ElementTree as ET
+print("\n".join(shlex.split(ET.fromstring(sys.stdin.read()).findtext("ExtraParams"))))' <<<"$vorlage")
+mapfile -t pfade < <(python3 -I -c '
+import sys, xml.etree.ElementTree as ET
+for c in ET.fromstring(sys.stdin.read()).findall("Config"):
+    if c.get("Type") == "Path":
+        print(c.get("Target"), c.get("Mode"))' <<<"$vorlage")
 
 aufraeumen() {
     docker ps -aq --filter "name=^$name" | xargs -r docker rm -f >/dev/null 2>&1 || true
@@ -51,8 +52,8 @@ die() {
 }
 
 starten() { # name config share
-    docker run -d --name "$1" "${haertung[@]}" -p "127.0.0.1:$port:2222" \
-        -v "$2:/config:ro" -v "$3:/srv/sftp/psagent" "$image" >/dev/null
+    docker run -d --name "$1" "${haertung[@]}" \
+        -v "$2:/config:ro" -v "$3:/srv/sftp/psagent:rw" "$image" >/dev/null
 }
 
 warten() {
@@ -114,6 +115,8 @@ start_muss_scheitern() { # beschreibung erwartete-meldung config share
 }
 
 command -v docker >/dev/null || die "docker fehlt"
+[[ "${pfade[*]}" == "/config ro /srv/sftp/psagent rw" ]] || die "Vorlage: unerwartete Pfade: ${pfade[*]}"
+[[ " ${haertung[*]} " == *" -p 127.0.0.1:$port:2222 "* ]] || die "Vorlage: Port nicht 127.0.0.1:$port"
 command -v sftp >/dev/null || die "OpenSSH-Client fehlt"
 ((EUID == 0)) || die "Als root ausführen (Besitzer der Testordner)."
 
