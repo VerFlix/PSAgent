@@ -36,9 +36,10 @@ zufälliges Thema wählen (unten) oder ntfy selbst auf Unraid betreiben.
 
 1. Uptime Kuma als App aus den Community Applications installieren (Port 3001), Konto anlegen.
    Unraid ist im Tailnet; Uptime Kuma nur dort erreichbar machen.
-2. Tailscale-Richtlinie, zusätzlich zu `psagent` → `<unraid>:22` für die Sicherung:
-   - `<unraid>` → `psagent:443` (Aufruf von `/healthz`)
-   - `psagent` → `<unraid>:3001` (Herzschlag)
+2. Tailscale-Richtlinie mit Tags (`server-einrichten.md`, Abschnitt 2.1); für das Monitoring
+   darin:
+   - `tag:unraid` → `tag:psagent:443` (Aufruf von `/healthz`)
+   - `tag:psagent` → `tag:unraid:3001` (Herzschlag), neben 822 für die Sicherung
 3. ntfy: Thema erzeugen, z. B. `psagent-$(openssl rand -hex 8)`, in der ntfy-App auf dem Handy
    abonnieren. In Uptime Kuma unter Einstellungen → Benachrichtigungen „ntfy“ anlegen (Server
    `https://ntfy.sh` oder der eigene, Thema, Priorität hoch), „Standardmäßig aktiviert“ und „Auf
