@@ -36,7 +36,9 @@ WAL-G (v3.0.9) prüft beim SFTP-Zugang den Host-Schlüssel des Servers **nicht**
 
 - Unraid **nur über seinen Tailscale-Namen** ansprechen (`WALG_SSH_PREFIX=ssh://<unraid>.<tailnet>.ts.net/…`).
   WireGuard stellt dann sicher, dass die Gegenstelle wirklich Unraid ist.
-- In der Tailscale-Richtlinie nur `psagent` → `<unraid>:822` erlauben.
+- In der Tailscale-Richtlinie erreicht Port 822 auf Unraid (`tag:unraid`) nur der Server
+  (`tag:psagent`), für die Probe das Ersatzgerät (`tag:psagent-probe`);
+  `server-einrichten.md`, Abschnitt 2.1.
 - Der Server prüft den Fingerabdruck selbst (`deploy/sicherungsziel.sh`, #177): vor jeder
   Sicherung (ohne Treffer keine Sicherung) und stündlich im Zustand. Die WAL-Abschnitte gehen
   dazwischen ungeprüft raus; ein falsches Ziel fällt also spätestens nach einer Stunde auf.
@@ -80,25 +82,27 @@ Aufbewahrung, die der SFTP-Benutzer weder sehen noch löschen darf.
    eigene Ordner, erreichbar nur über Tailscale. Unraids eigener sshd taugt dafür nicht: Er
    erlaubt nur root, lauscht nur im LAN, und `ForceCommand internal-sftp` allein sperrt den
    Benutzer nicht in seinen Ordner. Festlegung (Felix, 27.11.2026): ein eigener SFTP-Container,
-   umgesetzt mit #177. Bis dahin kein anderes SFTP-Ziel einrichten.
-3. **Skript auf den USB-Stick von Unraid**, im selben Stand wie der Klon auf dem Server. Auf dem
-   Server den Commit und die Prüfsumme anzeigen:
+   umgesetzt mit #177; einrichten nach „SFTP-Ziel einrichten“ unten, sobald es den Schlüssel des
+   Servers gibt (Abschnitt 3).
+3. **Skripte auf den USB-Stick von Unraid**, im selben Stand wie der Klon auf dem Server. Auf dem
+   Server den Commit und die Prüfsummen anzeigen:
 
    ```bash
    sudo git -C /opt/psagent rev-parse HEAD
-   sha256sum /opt/psagent/v2/deploy/unraid/versionen.sh
+   cd /opt/psagent/v2/deploy/unraid && sha256sum versionen.sh sftp-einrichten.sh
    ```
 
    Auf Unraid (Terminal, als root), `<commit>` von oben:
 
    ```bash
-   mkdir -p /boot/config/psagent
-   curl -fsSL https://raw.githubusercontent.com/VerFlix/PSAgent/<commit>/v2/deploy/unraid/versionen.sh \
-       -o /boot/config/psagent/versionen.sh
-   sha256sum /boot/config/psagent/versionen.sh
+   mkdir -p /boot/config/psagent && cd /boot/config/psagent
+   for f in versionen.sh sftp-einrichten.sh; do
+       curl -fsSL "https://raw.githubusercontent.com/VerFlix/PSAgent/<commit>/v2/deploy/unraid/$f" -o "$f"
+   done
+   sha256sum versionen.sh sftp-einrichten.sh
    ```
 
-   Beide Prüfsummen müssen gleich sein.
+   Die Prüfsummen müssen auf beiden Seiten gleich sein.
 4. **Täglich um 05:00 starten**, nach der Sicherung um 02:00: Plugin „User Scripts“ (aus den
    Apps), neues Skript `psagent-versionen`, Zeitplan „Custom“ mit `0 5 * * *`, Inhalt:
 
@@ -120,7 +124,7 @@ Aufbewahrung, die der SFTP-Benutzer weder sehen noch löschen darf.
    Scripts“ auf „Run Script“. Die Ausgabe endet mit „Behalten: 1 Stand. Belegt: …“. Danach
    `ls -l /mnt/disk1/psagent-versionen/` zeigt einen Ordner mit dem heutigen Datum, und
    `ls -ld` zeigt `drwx------ root root`. Der Monitor „Versionsstände“ steht auf grün.
-7. Unraid im Tailnet; Richtlinie wie oben.
+7. Unraid im Tailnet mit `tag:unraid`; Richtlinie nach `server-einrichten.md`, Abschnitt 2.1.
 
 Ein zweiter Lauf am selben Tag ändert nichts. Bricht ein Lauf ab, bleibt nur der Ordner
 `.unfertig` liegen; der nächste Lauf ersetzt ihn.
@@ -175,6 +179,41 @@ Bei einer Meldung:
 
 Den letzten unauffälligen Stand merkt sich `psagent-versionen/.referenz` (Datum und Größe).
 
+### SFTP-Ziel einrichten
+
+Der Container `psagent-sftp` (Image `ghcr.io/verflix/psagent-sftp:stable`, gebaut und geprüft
+von der CI) bietet nur SFTP für den Benutzer `psagent`, nur mit Schlüssel, nur im Ordner
+`psagent` des Shares `psagent-sicherung`. Er lauscht nur auf `127.0.0.1:822`; ins Tailnet bringt
+ihn `tailscale serve`. Einrichten, sobald es den Schlüssel des Servers gibt (Abschnitt 3); auf
+Unraid im Terminal als root:
+
+1. `sftp-einrichten.sh` liegt nach Punkt 3 oben auf dem Stick. Einrichten mit dem Inhalt von
+   `/etc/psagent/sicherung/ssh_key.pub` des Servers:
+
+   ```bash
+   bash /boot/config/psagent/sftp-einrichten.sh einrichten 'ssh-ed25519 AAAA… psagent-sicherung'
+   ```
+
+   Legt den Ordner `psagent` an (uid 1004, gid 100, Modus 700), den Host-Schlüssel und
+   `authorized_keys` unter `/boot/config/psagent/sftp`, die Unraid-Vorlage `psagent-sftp` und
+   `tailscale serve` für Port 822. Wiederholbar; ändert nur, was fehlt oder falsch ist.
+2. Docker → „Add Container“ → Template `psagent-sftp` → „Apply“; Autostart einschalten.
+3. `bash /boot/config/psagent/sftp-einrichten.sh status` zeigt nur „ok“. Die Zeile
+   `PSAGENT_SFTP_FINGERABDRUCK=SHA256:…` gehört in `psagent.env` auf dem Server (Abschnitt 3).
+4. Vom Server aus abnehmen (Abschnitt 3, `sftp-abnahme.sh`).
+
+Hinweise:
+
+- **Nicht** „Tools → New Permissions“ auf den Share `psagent-sicherung` anwenden: Danach gehört
+  der Ordner nicht mehr uid 1004 mit Modus 700, und der Container startet nicht. Dann
+  `einrichten` noch einmal laufen lassen (ohne Schlüssel genügt), Container starten.
+- Neue Images meldet die CI im Issue „SFTP-Image auf Unraid aktualisieren“, mit Vorgehen und Weg
+  zurück. Nach jedem Update und jeder Änderung an Stick, Schlüssel oder Richtlinie:
+  `sftp-abnahme.sh` (Abschnitt 3).
+- Der Container liest `authorized_keys` nur beim Start. `einrichten` mit einem neuen Schlüssel und
+  `probe`/`probe-ende` (Abschnitt 5) starten ihn deshalb selbst neu. Ein Neustart unterbricht
+  laufende Übertragungen; PostgreSQL schickt WAL-Abschnitte danach erneut. Nicht um 02:00.
+
 ## 3. Server einrichten
 
 Vor dem ersten Start der Datenbank (`server-einrichten.md`, Schritt 5), sonst meldet PostgreSQL bis
@@ -186,7 +225,7 @@ sudo install -m 644 public.asc /etc/psagent/sicherung/public.asc
 sudo ssh-keygen -t ed25519 -N '' -C psagent-sicherung -f /etc/psagent/sicherung/ssh_key
 # 999 ist der Benutzer postgres im DB-Container; nur er und root lesen den Schlüssel.
 sudo chgrp 999 /etc/psagent/sicherung/ssh_key && sudo chmod 640 /etc/psagent/sicherung/ssh_key
-cat /etc/psagent/sicherung/ssh_key.pub   # auf Unraid in authorized_keys eintragen
+cat /etc/psagent/sicherung/ssh_key.pub   # für Unraid: Abschnitt 2, „SFTP-Ziel einrichten“
 ```
 
 In `/etc/psagent/psagent.env` (Vorlage `deploy/psagent.env.example`):
@@ -207,12 +246,20 @@ Prüfen und erste Sicherung, erst wenn PSAgent läuft (`server-einrichten.md`, S
 ```bash
 cd /opt/psagent/v2/deploy
 sudo ./sicherungsziel.sh   # „Host-Schlüssel passt“
+sudo ./sftp-abnahme.sh     # endet mit „ABNAHME BESTANDEN“
 sudo docker compose --env-file /etc/psagent/image.env exec -u postgres db wal-g st ls
 sudo ./sicherung.sh
 sudo docker compose --env-file /etc/psagent/image.env exec -u postgres db wal-g backup-list
 sudo docker compose --env-file /etc/psagent/image.env exec -u postgres db \
     psql -Atc 'select archived_count, failed_count, last_failed_wal from pg_stat_archiver'
 ```
+
+`sftp-abnahme.sh` prüft mit dem Schlüssel des Servers, was WAL-G braucht (Ordner anlegen,
+hochladen, umbenennen, zurückholen, löschen), und was verboten sein muss: Befehle, Terminal,
+Weiterleitung, Schreiben außerhalb des Ordners, Links, Passwort, fremder Schlüssel, root; dazu,
+dass die Ports 22, 80, 443 und 445 auf Unraid vom Server aus zu sind (Tailscale-Richtlinie). Es
+legt nur einen Ordner `abnahme-<Zeit>` an und löscht ihn wieder. Jede Zeile mit „FEHLER“ nennt,
+was nicht stimmt; dann nicht sichern, sondern erst die Einrichtung auf Unraid prüfen.
 
 `failed_count` darf danach nicht mehr steigen. Timer einschalten (`server-einrichten.md`, Schritt 7):
 
@@ -236,7 +283,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now psagent-sicherung.ti
      Läuft der Container, und gehört Port 822 Docker?
   2. Zeigt `status` denselben Fingerabdruck wie die Meldung, und gibt es einen bekannten Grund
      (z. B. Stick neu eingerichtet, Schlüssel neu erzeugt), die neue Zeile in `psagent.env`
-     eintragen und `sudo ./sicherungsziel.sh` laufen lassen.
+     eintragen und `sudo ./sicherungsziel.sh` und `sudo ./sftp-abnahme.sh` laufen lassen.
   3. Sonst Felix informieren und auf Unraid klären, wer auf Port 822 antwortet. Mitlesen kann ein
      falsches Ziel nichts (PGP), aber bis zur Klärung entstehen keine brauchbaren Sicherungen.
 
@@ -263,7 +310,8 @@ ein Stand vor einem bestimmten Tag gebraucht wird (`vorfall-kette.md`). Auf Unra
 ls /mnt/disk1/psagent-versionen/
 mv /mnt/user/psagent-sicherung/psagent /mnt/user/psagent-sicherung/psagent.beiseite-$(date +%F)
 rsync -rt /mnt/disk1/psagent-versionen/<Datum>/ /mnt/user/psagent-sicherung/
-chown -R psagent-sicherung: /mnt/user/psagent-sicherung/psagent
+chown -R 1004:100 /mnt/user/psagent-sicherung/psagent    # Benutzer psagent im SFTP-Container
+chmod 700 /mnt/user/psagent-sicherung/psagent
 ```
 
 - **Kopieren, nie verlinken** (kein `cp -l`, kein `--link-dest`): Sonst könnte der Server über
@@ -277,11 +325,19 @@ chown -R psagent-sicherung: /mnt/user/psagent-sicherung/psagent
 Einmal vor der Inbetriebnahme, ab Stufe 2 viermal im Jahr.
 
 1. Ersatzgerät (z. B. ein Raspberry Pi 5, `server-einrichten.md`, Anhang) nach
-   `server-einrichten.md`, Schritte 1–5, mit einem **anderen** Tailscale-Namen
-   (z. B. `psagent-probe`). `psagent.env` und `public.asc` wie auf dem Server. Das
-   `POSTGRES_PASSWORD` muss gleich sein; es steckt in der gesicherten Datenbank.
-2. Eigenen SSH-Schlüssel für das Probegerät erzeugen (wie Abschnitt 3) und auf Unraid nur für
-   die Probe eintragen.
+   `server-einrichten.md`, Schritte 1–5, mit einem **anderen** Tailscale-Namen und eigenem Tag
+   (`psagent-probe`, `tag:psagent-probe`). `psagent.env` und `public.asc` wie auf dem Server.
+   Das `POSTGRES_PASSWORD` muss gleich sein; es steckt in der gesicherten Datenbank.
+2. Eigenen SSH-Schlüssel für das Probegerät erzeugen (wie Abschnitt 3, auf dem Probegerät) und
+   auf Unraid befristet eintragen, nicht um 02:00 (der Container startet dabei neu):
+
+   ```bash
+   bash /boot/config/psagent/sftp-einrichten.sh probe '<Inhalt von ssh_key.pub des Probegeräts>'
+   ```
+
+   Der Schlüssel gilt 7 Tage; eine Zahl dahinter ändert das (1 bis 30). Den Schlüssel des
+   Servers nimmt das Skript nicht an. Auf dem Probegerät dann `sudo ./sicherungsziel.sh` in
+   `/opt/psagent/v2/deploy`: „Host-Schlüssel passt“.
 3. USB-Stick mit `privat.asc` einstecken; den letzten Kettenkopf aus der Zeugen-Mail notieren
    (`<Nummer>:<Hash>`).
 4. Wiederherstellen:
@@ -297,15 +353,28 @@ Einmal vor der Inbetriebnahme, ab Stufe 2 viermal im Jahr.
 5. Ergebnis und Dauer unten eintragen.
 6. Aufräumen: `sudo docker compose --env-file /etc/psagent/image.env down`, dann
    `sudo find /var/lib/psagent/postgres /var/lib/psagent/media /var/lib/psagent/kettenkopf -mindepth 1 -delete`,
-   den Probeschlüssel auf Unraid austragen, USB-Stick zurück in den Tresor.
+   den Probeschlüssel auf Unraid austragen
+   (`bash /boot/config/psagent/sftp-einrichten.sh probe-ende`; sonst verfällt er nach der Frist),
+   USB-Stick zurück in den Tresor. Das Probegerät in der Tailscale-Verwaltung entfernen oder
+   ausschalten.
 
 ### Ernstfall
 
 1. Alten Server ausschalten und in der Tailscale-Verwaltung **entfernen**. Sonst schreiben zwei
    Server in dieselbe Sicherung.
-2. Neues Gerät nach `server-einrichten.md`, Schritte 1–5, mit dem Namen **`psagent`** (Passkeys,
-   QR-Etiketten und Links hängen daran). `psagent.env` aus dem Tresor bzw. vom alten Server.
-3. Wiederherstellen:
+2. Neues Gerät nach `server-einrichten.md`, Schritte 1–5, mit dem Namen **`psagent`** und
+   `tag:psagent` (Passkeys, QR-Etiketten und Links hängen am Namen; „Expiry disabled“ prüfen).
+   `psagent.env` aus dem Tresor bzw. vom alten Server.
+3. Neuer SSH-Schlüssel nach Abschnitt 3. Auf Unraid ersetzt er den alten, auch einen
+   Probeschlüssel, und der Container startet neu:
+
+   ```bash
+   bash /boot/config/psagent/sftp-einrichten.sh einrichten 'ssh-ed25519 AAAA… psagent-sicherung'
+   ```
+
+   Den Fingerabdruck aus der Ausgabe mit `PSAGENT_SFTP_FINGERABDRUCK` in `psagent.env`
+   vergleichen, dann auf dem neuen Gerät `sudo ./sicherungsziel.sh`: „Host-Schlüssel passt“.
+4. Wiederherstellen:
 
    ```bash
    cd /opt/psagent/v2/deploy
@@ -314,10 +383,10 @@ Einmal vor der Inbetriebnahme, ab Stufe 2 viermal im Jahr.
 
    Danach sichert das Gerät die neue Zeitlinie der Datenbank und zieht sofort eine frische
    Vollsicherung.
-4. `tailscale serve` und Timer einschalten (`server-einrichten.md`, Schritte 6.4 und 7), dann
+5. `tailscale serve` und Timer einschalten (`server-einrichten.md`, Schritte 6.4 und 7), dann
    `sudo ./manage.sh loeschfristen --probelauf` und ohne `--probelauf`, falls es etwas löschen
    will.
-5. Dateien, die am Tag des Ausfalls hochgeladen wurden, neu hochladen. USB-Stick zurück in den
+6. Dateien, die am Tag des Ausfalls hochgeladen wurden, neu hochladen. USB-Stick zurück in den
    Tresor.
 
 ## Ergebnisse der Proben

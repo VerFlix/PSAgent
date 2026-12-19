@@ -194,23 +194,26 @@ Startet der Server nach einem Neustart nicht (z. B. Passphrase verlangt), meldet
 
 ## 2. Tailscale
 
-1. Tailscale nach der Anleitung für Debian installieren
-   (<https://tailscale.com/download/linux>) und anmelden:
+1. Zuerst die Richtlinie mit den Tags anlegen (Abschnitt 2.1). Ohne `tag:psagent` in
+   `tagOwners` lehnt Tailscale die Anmeldung mit dem Tag ab.
+2. Tailscale nach der Anleitung für Debian installieren
+   (<https://tailscale.com/download/linux>) und mit dem Tag anmelden:
 
    ```bash
-   sudo tailscale up --hostname=psagent
+   sudo tailscale up --hostname=psagent --advertise-tags=tag:psagent
    sudo tailscale set --auto-update
    ```
 
-2. In der Tailscale-Verwaltung:
-   - beim Gerät `psagent` **„Disable key expiry“**, sonst fällt der Server nach 180 Tagen aus dem
-     Tailnet;
+   Mit dem Tag gehört das Gerät keinem Benutzer mehr; was es darf, steht nur in der Richtlinie.
+3. In der Tailscale-Verwaltung:
+   - beim Gerät `psagent` muss „Expiry disabled“ stehen, sonst **„Disable key expiry“**; sonst
+     fällt der Server nach 180 Tagen aus dem Tailnet;
    - unter DNS **MagicDNS** und **HTTPS Certificates** einschalten. Hinweis: Der Name
      `psagent.<tailnet>.ts.net` steht danach in den öffentlichen Certificate-Transparency-Logs;
      Inhalte der App nicht;
    - in der Richtlinie (Access controls) Funnel abschalten: einen Eintrag mit `"attr":
      ["funnel"]` unter `nodeAttrs` entfernen, falls vorhanden.
-3. Der Name `psagent.<tailnet>.ts.net` darf sich danach **nicht mehr ändern**: Passkeys,
+4. Der Name `psagent.<tailnet>.ts.net` darf sich danach **nicht mehr ändern**: Passkeys,
    QR-Etiketten und Links in Mails hängen daran.
 
 **Welches Tailnet?** Wer sich mit einem Konto einer Organisation anmeldet, landet womöglich in
@@ -221,10 +224,11 @@ Adresse, und alle Passkeys müssen neu eingerichtet werden. Wechseln auf dem Ser
 
 ```bash
 sudo tailscale logout
-sudo tailscale up --hostname=psagent      # mit dem Konto des neuen Tailnets anmelden
+sudo tailscale up --hostname=psagent --advertise-tags=tag:psagent   # Konto des neuen Tailnets
 ```
 
-Danach die Punkte aus 2. im neuen Tailnet wiederholen, in `/etc/psagent/psagent.env` alle
+Vorher die Richtlinie (Abschnitt 2.1) im neuen Tailnet anlegen. Danach die Punkte aus 3. im
+neuen Tailnet wiederholen, in `/etc/psagent/psagent.env` alle
 Zeilen mit `psagent.<tailnet>.ts.net` anpassen (`DJANGO_ALLOWED_HOSTS`,
 `DJANGO_CSRF_TRUSTED_ORIGINS`, `PSAGENT_WEBAUTHN_RP_ID`, `PSAGENT_WEBAUTHN_ORIGINS`,
 `PSAGENT_BASE_URL`) und alle Geräte (Unraid, PCs, Tablet) ebenfalls umziehen. Läuft die App
@@ -243,6 +247,109 @@ eigenen Rechner prüfen:
    einschalten (oder `tailscale set --accept-dns=true`), unter Windows danach
    `ipconfig /flushdns`. Antwortet es nicht, heißt das Gerät anders (Tailscale-Verwaltung,
    „Machines“).
+
+### 2.1 Tailscale-Richtlinie mit Tags
+
+Festlegungen (Felix, Dezember 2026): Im Tailnet gilt nicht mehr die Standardregel „alle dürfen
+alles“, sondern je Gerät ein Tag mit genau den Ports, die es braucht. Das Theken-Tablet bekommt
+ein eigenes Tag. Grund: Auf Unraid laufen weitere Dienste (Datenbanken, Weboberflächen,
+Git-Server), die der Server nie erreichen soll; ein gehackter Server oder ein verlorenes Tablet
+kommt so nicht weiter als bis zur App bzw. zur Sicherung.
+
+| Wer | Tag | Darf |
+| --- | --- | --- |
+| Server | `tag:psagent` | Unraid: 822 (Sicherung, SFTP-Container), 3001 (Herzschlag an Uptime Kuma) |
+| Ersatzgerät für die Probe | `tag:psagent-probe` | Unraid: 822 |
+| Unraid | `tag:unraid` | Server: 443 (Uptime Kuma ruft `/healthz` auf) |
+| Theken-Tablet | `tag:theke` | Server: 443 |
+| Geräte, mit denen `psagent` geteilt ist | `autogroup:shared` | Server: 443 |
+| Admin (Felix) | `group:admins` | alles |
+
+Admin-Bereich von Tailscale → Access controls. `<login>` ist das Konto des Admins (wie unter
+„Users“ angezeigt). Den Abschnitt `ssh`, falls vorhanden, unverändert lassen.
+
+```jsonc
+{
+  "groups": {
+    "group:admins": ["<login>"],
+  },
+  "tagOwners": {
+    "tag:psagent":       ["group:admins"],
+    "tag:psagent-probe": ["group:admins"],
+    "tag:unraid":        ["group:admins"],
+    "tag:theke":         ["group:admins"],
+  },
+  "grants": [
+    // Admin: alles, auch die übrigen Dienste auf Unraid
+    {"src": ["group:admins"], "dst": ["*"], "ip": ["*"]},
+    // Server → Unraid: Sicherung und Herzschlag
+    {"src": ["tag:psagent"], "dst": ["tag:unraid"], "ip": ["tcp:822", "tcp:3001"]},
+    // Ersatzgerät → Unraid: nur die Sicherung (Wiederherstellungsprobe)
+    {"src": ["tag:psagent-probe"], "dst": ["tag:unraid"], "ip": ["tcp:822"]},
+    // Uptime Kuma auf Unraid → /healthz
+    {"src": ["tag:unraid"], "dst": ["tag:psagent"], "ip": ["tcp:443"]},
+    // Theken-Tablet und geteilte Geräte → nur die App
+    {"src": ["tag:theke", "autogroup:shared"], "dst": ["tag:psagent"], "ip": ["tcp:443"]},
+  ],
+  // Prüft Tailscale bei jedem Speichern; scheitert ein Test, wird nicht gespeichert.
+  "tests": [
+    {"src": "tag:psagent", "accept": ["tag:unraid:822", "tag:unraid:3001"],
+     "deny": ["tag:unraid:22", "tag:unraid:443", "tag:unraid:5432", "tag:unraid:8443"]},
+    {"src": "tag:psagent-probe", "accept": ["tag:unraid:822"],
+     "deny": ["tag:unraid:3001", "tag:psagent:443"]},
+    {"src": "tag:unraid", "accept": ["tag:psagent:443"], "deny": ["tag:psagent:22"]},
+    {"src": "tag:theke", "accept": ["tag:psagent:443"],
+     "deny": ["tag:psagent:22", "tag:unraid:822", "tag:unraid:443"]},
+    {"src": "<login>", "accept": ["tag:psagent:22", "tag:psagent:443", "tag:unraid:443"]},
+  ],
+}
+```
+
+**Einführen in einem bestehenden Tailnet** (in dieser Reihenfolge, jeweils speichern):
+
+1. `groups`, `tagOwners` und `grants` **neben** die Standardregel
+   `{"src": ["*"], "dst": ["*"], "ip": ["*"]}` setzen. Noch ändert sich nichts.
+2. Geräte taggen: Machines → Gerät → „…“ → „Edit ACL tags…“: Unraid `tag:unraid`, Server
+   `tag:psagent`, Theken-Tablet `tag:theke`. Danach bei jedem dieser Geräte „Disable key expiry“,
+   falls dort nicht schon „Expiry disabled“ steht.
+3. Die Standardregel löschen und `tests` einfügen.
+4. Prüfen:
+   - auf dem Server `sudo /opt/psagent/v2/deploy/sftp-abnahme.sh`: endet mit „ABNAHME
+     BESTANDEN“; Schritt 4 zeigt, dass 22, 80, 443 und 445 auf Unraid zu sind;
+   - auf dem Server
+     `timeout 3 bash -c 'exec 3<>/dev/tcp/<unraid>.<tailnet>.ts.net/3001' && echo offen` zeigt
+     „offen“, mit `5432` statt `3001` nichts;
+   - in Uptime Kuma ist „PSAgent erreichbar“ grün, und „Zustand“ bleibt es auch nach seinem
+     nächsten stündlichen Lauf (`monitoring.md`);
+   - das Theken-Tablet öffnet `https://psagent.<tailnet>.ts.net`;
+   - in Uptime Kuma nachsehen, ob Monitore andere Geräte im Tailnet ansprechen. Die gehen jetzt
+     nicht mehr; für jeden eine eigene Regel `tag:unraid` → Gerät und Port ergänzen.
+5. **Zurück**, falls etwas klemmt: die Standardregel wieder einfügen und `tests` entfernen (die
+   Verbote darin scheitern sonst). Die Tags können bleiben.
+
+**Theken-Tablet:** In der Tailscale-App anmelden, dann in der Verwaltung „Edit ACL tags…“ →
+`tag:theke` und „Disable key expiry“. Damit erreicht das Tablet nur die App, auch wenn sich
+jemand am Tablet an der Tailscale-App zu schaffen macht. Geht es verloren: in der Verwaltung
+entfernen (Machines → „Remove“).
+
+**Weitere Personen:** Für einzelne Personen das Gerät `psagent` teilen (Machines → `psagent` →
+„Share…“). Sie sehen dann nur dieses Gerät und erreichen nur Port 443 (`autogroup:shared`).
+Werden es mehr, später eine Gruppe `group:psagent-nutzer` mit eigener Regel auf
+`tag:psagent:443` anlegen. Der kostenlose Personal-Plan erlaubt bis zu 6 Benutzer und ist für
+nicht kommerzielle Nutzung gedacht; vorher klären, ob er für den Verein passt.
+
+**Auf Unraid nachsehen**, was im Tailnet lauscht (Terminal, als root). Für den Server ist das
+durch die Richtlinie ohnehin zu; es betrifft die Geräte des Admins und spätere Regeln.
+
+```bash
+ss -Hltn | awk '{ print $4 }' | sort -u            # 0.0.0.0 und [::] heißt: auch im Tailnet
+docker ps --format '{{.Names}}\t{{.Ports}}'        # veröffentlichte Ports der Container
+tailscale serve status; tailscale funnel status    # kein Funnel
+```
+
+Wird die Weboberfläche von Unraid über WireGuard erreicht (Felix, 06.12.2026), im
+Tailscale-Plugin die Einstellung abschalten, mit der Unraids eigene Dienste (Weboberfläche, SMB)
+auch auf der Tailscale-Adresse lauschen.
 
 ## 3. Firewall und SSH
 
@@ -492,6 +599,10 @@ man sie nur selten braucht.
 - [ ] `tailscale serve status` zeigt nur `https://psagent.<tailnet>.ts.net` → `127.0.0.1:8000`,
       kein Funnel
 - [ ] `sudo ufw status` zeigt nur 22 und 443 auf `tailscale0`
+- [ ] Tailscale-Richtlinie mit Tags (Abschnitt 2.1): keine Standardregel mehr, `tests`
+      gespeichert; Server `tag:psagent`, Unraid `tag:unraid`, Theken-Tablet `tag:theke`, alle mit
+      „Expiry disabled“
+- [ ] `sudo /opt/psagent/v2/deploy/sftp-abnahme.sh` endet mit „ABNAHME BESTANDEN“
 - [ ] SSH mit Passwort wird abgewiesen
 - [ ] Anmeldung mit Passkey funktioniert
 - [ ] Fehlversuch zeigt die Tailscale-Adresse des Geräts (Schritt 6.7)
@@ -518,4 +629,6 @@ Die Images gibt es auch für arm64. Statt Schritt 1:
 3. Zeitzone und Updates wie in 1.5; die Docker-Zeile gilt genauso. Ohne TPM bleibt die SSD des Pi
    unverschlüsselt (Konzept, Stufe 1).
 
-Ab Schritt 2 gilt alles wie oben.
+Ab Schritt 2 gilt alles wie oben. Als Probegerät in Schritt 2 mit
+`--hostname=psagent-probe --advertise-tags=tag:psagent-probe` anmelden; nur im Ernstfall als
+`psagent` mit `tag:psagent` (`sicherung.md`, Abschnitt 5).

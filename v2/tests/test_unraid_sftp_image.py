@@ -119,6 +119,7 @@ def test_hint_names_tag_digest_update_and_way_back(tmp_path: Path) -> None:
     assert "`20261207-abc1234-5`" in text
     assert "@sha256:" + "a" * 64 in text
     assert "„Update“" in text
+    assert "sftp-abnahme.sh" in text
     assert "Zurück" in text
     assert "+ tzdata 2026b-1" in text
 
