@@ -1,0 +1,120 @@
+# SFTP-Image für Unraid (#177): bauen, prüfen und nur bei geänderten Paketen veröffentlichen.
+#
+# - Wöchentlich (Debian-Sicherheitsupdates), nach einem Merge mit Änderungen am Image und von Hand
+#   (Notfall: kritische Lücke in OpenSSH, Ziel 48 Stunden).
+# - Veröffentlicht wird nur von v2 aus und nur das Image, das die Probe gerade geprüft hat: erst ein
+#   Datums-Tag, dann `:stable` (steht in der Unraid-Vorlage). Ein Issue sagt Felix Bescheid.
+# - GitHub schaltet Zeitpläne nach 60 Tagen ohne Aktivität im Repo ab; dann von Hand starten.
+name: sftp-image
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  push:
+    branches: [v2]
+    paths:
+      - v2/deploy/unraid/sftp/**
+      - v2/deploy/unraid/sftp-image.sh
+      - v2/deploy/probe/sftpprobe.sh
+      - .github/workflows/sftp-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Nie mitten im Veröffentlichen abbrechen; ein zweiter Lauf wartet.
+concurrency:
+  group: sftp-image
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: v2
+
+jobs:
+  image:
+    name: SFTP-Image bauen, prüfen, veröffentlichen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      issues: write
+    env:
+      IMAGE: ghcr.io/verflix/psagent-sftp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bauen (frisches Basis-Image, aktuelle Pakete)
+        run: |
+          stand="$(git rev-parse HEAD:v2/deploy/unraid/sftp)"
+          docker build --pull --no-cache -t psagent-sftp:kandidat \
+            --label "org.psagent.sftp.stand=$stand" \
+            --label "org.opencontainers.image.source=https://github.com/VerFlix/PSAgent" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.description=PSAgent: SFTP-Ziel für die Sicherung auf Unraid" \
+            deploy/unraid/sftp
+      - name: Probe
+        run: sudo env PSAGENT_SFTP_IMAGE=psagent-sftp:kandidat deploy/probe/sftpprobe.sh
+      - name: Vergleich mit dem veröffentlichten Image
+        id: vergleich
+        if: github.ref == 'refs/heads/v2'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          if docker pull -q "$IMAGE:stable" >/dev/null 2>&1; then
+            deploy/unraid/sftp-image.sh pakete "$IMAGE:stable" >"$RUNNER_TEMP/alt"
+          else
+            echo "Noch kein Image $IMAGE:stable; das ist das erste."
+            : >"$RUNNER_TEMP/alt"
+          fi
+          deploy/unraid/sftp-image.sh pakete psagent-sftp:kandidat >"$RUNNER_TEMP/neu"
+          if deploy/unraid/sftp-image.sh vergleich "$RUNNER_TEMP/alt" "$RUNNER_TEMP/neu"; then
+            echo "Pakete und Konfiguration unverändert; nichts zu veröffentlichen."
+            echo "neu=nein" >>"$GITHUB_OUTPUT"
+          else
+            echo "neu=ja" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Veröffentlichen (Datums-Tag, dann stable)
+        id: push
+        if: steps.vergleich.outputs.neu == 'ja'
+        run: |
+          tag="$(date -u +%Y%m%d)-${GITHUB_SHA::7}-$GITHUB_RUN_NUMBER"
+          digest_von() { docker buildx imagetools inspect "$1" | awk '/^Digest:/ { print $2; exit }'; }
+          docker tag psagent-sftp:kandidat "$IMAGE:$tag"
+          docker push -q "$IMAGE:$tag"
+          digest="$(digest_von "$IMAGE:$tag")"
+          [[ "$digest" == sha256:* ]] || { echo "Kein Digest für $IMAGE:$tag"; exit 1; }
+          docker tag psagent-sftp:kandidat "$IMAGE:stable"
+          docker push -q "$IMAGE:stable"
+          # Zeigt stable jetzt genau auf das geprüfte Image (denselben Digest wie der Datums-Tag)?
+          stable="$(digest_von "$IMAGE:stable")"
+          [[ "$stable" == "$digest" ]] || { echo "stable ($stable) ≠ $tag ($digest)"; exit 1; }
+          echo "Veröffentlicht: $IMAGE:$tag = $IMAGE:stable ($digest)"
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "digest=$IMAGE@$digest" >>"$GITHUB_OUTPUT"
+      - name: Hinweis an Felix (Issue)
+        if: steps.vergleich.outputs.neu == 'ja'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.push.outputs.tag }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          titel="SFTP-Image auf Unraid aktualisieren"
+          {
+            deploy/unraid/sftp-image.sh hinweis "$RUNNER_TEMP/alt" "$RUNNER_TEMP/neu" "$TAG" "$DIGEST"
+            printf '\n@%s · Lauf %s/%s/actions/runs/%s\n' "$OWNER" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } >"$RUNNER_TEMP/hinweis.md"
+          nummer="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            --jq ".[] | select(.pull_request == null and .title == \"$titel\") | .number" | head -n 1)"
+          if [[ -n "$nummer" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$nummer/comments" -F "body=@$RUNNER_TEMP/hinweis.md" >/dev/null
+            echo "Hinweis als Kommentar in #$nummer."
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f "title=$titel" -F "body=@$RUNNER_TEMP/hinweis.md" >/dev/null
+            echo "Neues Issue: $titel"
+          fi
