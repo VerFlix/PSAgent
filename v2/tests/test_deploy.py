@@ -94,7 +94,8 @@ def test_example_names_only_known_variables() -> None:
     every, _ = settings_variables("base.py", "prod.py")
     database = {"POSTGRES_PASSWORD"}  # gilt auch für den PostgreSQL-Container
     backup = {"WALG_SSH_PREFIX", "SSH_USERNAME", "SSH_PORT"}  # WAL-G im DB-Container (#23)
-    known = every | database | backup
+    target = {"PSAGENT_SFTP_FINGERABDRUCK"}  # deploy/sicherungsziel.sh auf dem Server (#177)
+    known = every | database | backup | target
 
     assert set(example_variables()) <= known, sorted(set(example_variables()) - known)
 

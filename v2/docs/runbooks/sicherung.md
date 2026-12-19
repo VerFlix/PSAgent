@@ -36,7 +36,10 @@ WAL-G (v3.0.9) prüft beim SFTP-Zugang den Host-Schlüssel des Servers **nicht**
 
 - Unraid **nur über seinen Tailscale-Namen** ansprechen (`WALG_SSH_PREFIX=ssh://<unraid>.<tailnet>.ts.net/…`).
   WireGuard stellt dann sicher, dass die Gegenstelle wirklich Unraid ist.
-- In der Tailscale-Richtlinie nur `psagent` → `<unraid>:22` erlauben.
+- In der Tailscale-Richtlinie nur `psagent` → `<unraid>:822` erlauben.
+- Der Server prüft den Fingerabdruck selbst (`deploy/sicherungsziel.sh`, #177): vor jeder
+  Sicherung (ohne Treffer keine Sicherung) und stündlich im Zustand. Die WAL-Abschnitte gehen
+  dazwischen ungeprüft raus; ein falsches Ziel fällt also spätestens nach einer Stunde auf.
 - Mitlesen kann auch ein falscher Server nichts (PGP). Eine untergeschobene Sicherung fällt bei
   der Wiederherstellung auf: `kette_pruefen` mit dem Kettenkopf aus der Zeugen-Mail.
 
@@ -189,15 +192,21 @@ cat /etc/psagent/sicherung/ssh_key.pub   # auf Unraid in authorized_keys eintrag
 In `/etc/psagent/psagent.env` (Vorlage `deploy/psagent.env.example`):
 
 ```
-WALG_SSH_PREFIX=ssh://<unraid>.<tailnet>.ts.net/<absoluter Pfad auf Unraid>/psagent
-SSH_USERNAME=psagent-sicherung
-SSH_PORT=22
+WALG_SSH_PREFIX=ssh://<unraid>.<tailnet>.ts.net/psagent
+SSH_USERNAME=psagent
+SSH_PORT=822
+PSAGENT_SFTP_FINGERABDRUCK=SHA256:…
 ```
+
+Der Pfad `/psagent` gilt im SFTP-Container auf Unraid, nicht auf Unraid selbst. Die Zeile mit dem
+Fingerabdruck gibt `sftp-einrichten.sh einrichten` (oder `status`) auf Unraid fertig aus; sie am
+Bildschirm von Unraid ablesen, nicht über das Netz übernehmen, das geprüft werden soll.
 
 Prüfen und erste Sicherung, erst wenn PSAgent läuft (`server-einrichten.md`, Schritt 6.3):
 
 ```bash
 cd /opt/psagent/v2/deploy
+sudo ./sicherungsziel.sh   # „Host-Schlüssel passt“
 sudo docker compose --env-file /etc/psagent/image.env exec -u postgres db wal-g st ls
 sudo ./sicherung.sh
 sudo docker compose --env-file /etc/psagent/image.env exec -u postgres db wal-g backup-list
@@ -221,6 +230,15 @@ sudo systemctl daemon-reload && sudo systemctl enable --now psagent-sicherung.ti
   weiter. Bei langem Ausfall wächst `/var/lib/psagent/postgres/pg_wal`; Speicherplatz im Blick
   behalten.
 - Vor jedem Update: `sudo ./sicherung.sh` (`server-einrichten.md`, Abschnitt 8).
+- **„SFTP-Ziel … falscher Host-Schlüssel“** (Journal oder Zustand): Die nächtliche Sicherung läuft nicht mehr.
+  Nichts in `psagent.env` ändern, bevor die Ursache klar ist.
+  1. Auf Unraid (über WireGuard, nicht über das Tailnet): `bash /boot/config/psagent/sftp-einrichten.sh status`.
+     Läuft der Container, und gehört Port 822 Docker?
+  2. Zeigt `status` denselben Fingerabdruck wie die Meldung, und gibt es einen bekannten Grund
+     (z. B. Stick neu eingerichtet, Schlüssel neu erzeugt), die neue Zeile in `psagent.env`
+     eintragen und `sudo ./sicherungsziel.sh` laufen lassen.
+  3. Sonst Felix informieren und auf Unraid klären, wer auf Port 822 antwortet. Mitlesen kann ein
+     falsches Ziel nichts (PGP), aber bis zur Klärung entstehen keine brauchbaren Sicherungen.
 
 ## 5. Wiederherstellung
 

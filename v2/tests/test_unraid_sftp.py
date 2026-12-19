@@ -25,7 +25,10 @@ def config_lines() -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("script", [SFTP / "start.sh", DEPLOY / "probe" / "sftpprobe.sh"])
+PROBES = [DEPLOY / "probe" / "sftpprobe.sh", DEPLOY / "probe" / "sicherungsprobe.sh"]
+
+
+@pytest.mark.parametrize("script", [SFTP / "start.sh", *PROBES])
 def test_scripts_are_valid_bash_and_executable(script: Path) -> None:
     subprocess.run(["bash", "-n", str(script)], check=True)  # noqa: S603, S607
     assert os.access(script, os.X_OK)
@@ -74,3 +77,24 @@ def test_image_ships_no_host_keys() -> None:
 
     assert "rm -f /etc/ssh/ssh_host_*" in dockerfile
     assert not re.search(r"^(COPY|ADD) .*ssh_host", dockerfile, re.MULTILINE)
+
+
+def test_probes_start_the_container_with_the_unraid_template() -> None:
+    """Beide Proben lesen die Startparameter aus der Unraid-Vorlage (sftp-vorlage.sh)."""
+    script = (
+        f'deploy="{DEPLOY}"; source "$deploy/probe/sftp-vorlage.sh"; '
+        'printf "%s\\n" "${haertung[@]}" -- "${pfade[@]}"'
+    )
+    output = subprocess.run(  # noqa: S603
+        ["bash", "-c", script],  # noqa: S607
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    haertung, pfade = output.split("--\n")
+
+    assert "-p\n127.0.0.1:822:2222\n" in haertung
+    assert "--cap-drop=ALL\n" in haertung
+    assert pfade.splitlines() == ["/config ro", "/srv/sftp/psagent rw"]
+    for probe in PROBES:
+        assert 'source "$deploy/probe/sftp-vorlage.sh"\n' in probe.read_text(), probe.name

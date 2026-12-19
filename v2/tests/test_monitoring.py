@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from tests import deploy_sftp_target as target
+
 V2 = Path(__file__).resolve().parents[1]
 DEPLOY = V2 / "deploy"
 SYSTEMD = DEPLOY / "systemd"
@@ -214,6 +216,7 @@ def host(tmp_path: Path) -> Path:
     smartctl = bin_dir / "smartctl"
     smartctl.write_text(SMARTCTL)
     smartctl.chmod(0o755)
+    target.install(tmp_path)
     return tmp_path
 
 
@@ -260,6 +263,7 @@ def test_status_is_fine_when_everything_is_healthy(host: Path) -> None:
         ),
         ({"FAKE_SMART_NEU": "8"}, "SMART /dev/sda: Reallocated_Sector_Ct 8"),
         ({"FAKE_SMART_SCAN": ""}, "SMART: kein Laufwerk gefunden"),
+        ({"FAKE_KEY": ""}, f"SFTP-Ziel nicht erreichbar ({target.HOST}:822)"),
     ],
 )
 def test_status_names_what_is_wrong(host: Path, env: dict[str, str], reason: str) -> None:
@@ -267,6 +271,16 @@ def test_status_names_what_is_wrong(host: Path, env: dict[str, str], reason: str
 
     assert result.returncode == 1
     assert reason in result.stderr
+
+
+def test_status_reports_another_host_key_at_the_backup_target(host: Path) -> None:
+    """WAL geht laufend raus; ein falsches Ziel fällt spätestens nach einer Stunde auf."""
+    other = target.make_key(host, "fremd")
+
+    result = status(host, FAKE_KEY=other.public)
+
+    assert result.returncode == 1
+    assert f"Zustand: SFTP-Ziel {target.HOST}:822: falscher Host-Schlüssel" in result.stderr
 
 
 def test_status_skips_the_archive_while_the_database_is_down(host: Path) -> None:

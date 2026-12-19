@@ -10,8 +10,10 @@
 #
 #     sudo ./sicherung.sh
 #
-# Verschlüsselt wird mit dem öffentlichen Schlüssel; den privaten hat der Server nicht. Scheitert
-# ein Schritt, laufen die übrigen weiter (aufgeräumt wird dann nicht), und das Skript endet mit 1.
+# Verschlüsselt wird mit dem öffentlichen Schlüssel; den privaten hat der Server nicht. Vorher
+# prüft sicherungsziel.sh den Host-Schlüssel von Unraid; passt er nicht, wird nichts gesichert.
+# Scheitert ein Schritt, laufen die übrigen weiter (aufgeräumt wird dann nicht), und das Skript
+# endet mit 1.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,6 +26,12 @@ app=("${compose[@]}" exec -T app)
 if [[ -e "$etc/sicherung/probe" ]]; then
     echo "Probebetrieb ($etc/sicherung/probe): keine Sicherung." >&2
     exit 0
+fi
+
+# WAL-G prüft den Host-Schlüssel des Ziels nicht; ohne passenden Fingerabdruck keine Sicherung.
+if ! "$here/sicherungsziel.sh"; then
+    echo "FEHLER: SFTP-Ziel nicht bestätigt, keine Sicherung." >&2
+    exit 1
 fi
 
 failed=0
