@@ -6,8 +6,10 @@ Einträge unberührt. Die Tailscale-Regel bleibt Handarbeit. `tailscale`, `docke
 nachgebildet; PHP (auf Unraid immer vorhanden) wertet das JSON von `tailscale serve` aus.
 """
 
+import datetime
 import json
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -21,6 +23,8 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "deploy" / "unraid" / "sftp-einrichten.sh"
 SERVER_KEY = "ssh-ed25519 " + "A" * 68 + " psagent-sicherung"
+PROBE_KEY = "ssh-ed25519 " + "B" * 68 + " psagent-probe"
+START_SH = SCRIPT.parent / "sftp" / "start.sh"
 
 pytestmark = pytest.mark.skipif(
     shutil.which("php") is None or shutil.which("ssh-keygen") is None,
@@ -47,7 +51,7 @@ def unraid(tmp_path: Path) -> dict[str, str]:
     bin_dir.mkdir()
     for name, body in {
         "tailscale": FAKE_TAILSCALE,
-        "docker": 'echo "${FAKE_DOCKER:-true}"\n',
+        "docker": 'echo "docker $*" >>"$FAKE_LOG"\necho "${FAKE_DOCKER:-true}"\n',
         "ss": 'printf "%b" "${FAKE_SS:-}"\n',
     }.items():
         (bin_dir / name).write_text(
@@ -369,3 +373,167 @@ def test_status_reports_missing_serve(unraid: dict[str, str], ssh_banner: int) -
 def test_script_is_valid_bash_and_executable() -> None:
     subprocess.run(["bash", "-n", str(SCRIPT)], check=True)  # noqa: S603, S607
     assert os.access(SCRIPT, os.X_OK)
+
+
+# --- Probeschlüssel für das Ersatzgerät ---
+
+
+def authorized_keys(env: dict[str, str]) -> list[str]:
+    return (Path(env["PSAGENT_SFTP_STICK"]) / "authorized_keys").read_text().splitlines()
+
+
+def accepted_by_start_sh(line: str) -> bool:
+    """Prüft eine Zeile mit genau der Regel, mit der start.sh im Container Optionen annimmt."""
+    text = START_SH.read_text()
+    key = re.search(r"^schluessel=.*$", text, re.MULTILINE)
+    rule = re.search(r'elif \[\[ ! "\$zeile" =~ (.*) \]\]; then', text)
+    assert key and rule, "Regel in start.sh nicht gefunden"
+    script = f'{key.group(0)}\n[[ "$1" =~ {rule.group(1)} ]]'
+    result = subprocess.run(["bash", "-c", script, "_", line], check=False)  # noqa: S603, S607
+    return result.returncode == 0
+
+
+def expiry(days: int) -> str:
+    return (datetime.datetime.now(datetime.UTC).date() + datetime.timedelta(days=days)).strftime(
+        "%Y%m%d"
+    )
+
+
+@pytest.fixture
+def eingerichtet_mit_server(unraid: dict[str, str]) -> dict[str, str]:
+    """Wie bei der ersten Einrichtung: Schlüssel eingetragen, bevor der Container läuft."""
+    assert run({**unraid, "FAKE_DOCKER": "false"}, "einrichten", SERVER_KEY).returncode == 0
+    return unraid
+
+
+def test_probe_key_is_added_with_restrict_and_a_seven_day_expiry(
+    eingerichtet_mit_server: dict[str, str],
+) -> None:
+    env = eingerichtet_mit_server
+
+    result = run(env, "probe", PROBE_KEY)
+
+    assert result.returncode == 0, result.stderr
+    probe_line = f'restrict,expiry-time="{expiry(7)}" {PROBE_KEY}'
+    assert authorized_keys(env) == [SERVER_KEY, probe_line]
+    assert accepted_by_start_sh(probe_line)
+    assert not accepted_by_start_sh(f'restrict,expiry-time="morgen" {PROBE_KEY}')
+    assert "docker restart psagent-sftp" in calls(env)
+    assert (Path(env["PSAGENT_SFTP_STICK"]) / "authorized_keys.vorher").exists()
+
+
+def test_a_new_probe_key_replaces_the_old_one(eingerichtet_mit_server: dict[str, str]) -> None:
+    env = eingerichtet_mit_server
+    other = "ssh-ed25519 " + "C" * 68 + " psagent-probe-2"
+
+    run(env, "probe", PROBE_KEY)
+    result = run(env, "probe", other, "3")
+
+    assert result.returncode == 0, result.stderr
+    assert authorized_keys(env) == [SERVER_KEY, f'restrict,expiry-time="{expiry(3)}" {other}']
+
+
+def test_probe_end_removes_only_the_probe_key(eingerichtet_mit_server: dict[str, str]) -> None:
+    env = eingerichtet_mit_server
+    run(env, "probe", PROBE_KEY)
+
+    result = run(env, "probe-ende")
+
+    assert result.returncode == 0, result.stderr
+    assert authorized_keys(env) == [SERVER_KEY]
+    assert calls(env).count("docker restart psagent-sftp") == 2
+
+
+@pytest.mark.parametrize(
+    ("args", "reason"),
+    [
+        ((SERVER_KEY,), "Schlüssel des Servers"),
+        (("ssh-rsa AAAAB3NzaC1yc2E probe",), "ssh-ed25519"),
+        ((PROBE_KEY, "0"), "zwischen 1 und 30"),
+        ((PROBE_KEY, "31"), "zwischen 1 und 30"),
+        ((PROBE_KEY, "08"), "zwischen 1 und 30"),
+    ],
+)
+def test_probe_refuses_unsuitable_keys_and_durations(
+    eingerichtet_mit_server: dict[str, str], args: tuple[str, ...], reason: str
+) -> None:
+    env = eingerichtet_mit_server
+
+    result = run(env, "probe", *args)
+
+    assert result.returncode == 1
+    assert reason in result.stderr
+    assert authorized_keys(env) == [SERVER_KEY]
+    assert not any(call.startswith("docker restart") for call in calls(env))
+
+
+def test_probe_needs_the_server_key_first(unraid: dict[str, str]) -> None:
+    result = run(unraid, "probe", PROBE_KEY)
+
+    assert result.returncode == 1
+    assert "Zuerst" in result.stderr
+
+
+def test_probe_without_running_container_only_points_to_the_next_start(
+    eingerichtet_mit_server: dict[str, str],
+) -> None:
+    env = {**eingerichtet_mit_server, "FAKE_DOCKER": "false"}
+
+    result = run(env, "probe", PROBE_KEY)
+
+    assert result.returncode == 0, result.stderr
+    assert "ab dem nächsten Start" in result.stdout
+    assert not any(call.startswith("docker restart") for call in calls(env))
+
+
+def test_a_new_server_key_restarts_the_running_container(unraid: dict[str, str]) -> None:
+    """Ernstfall: neuer Server, neuer Schlüssel; der Container liest ihn nur beim Start."""
+    run(unraid, "einrichten", SERVER_KEY)
+    run(unraid, "probe", PROBE_KEY)
+    restarts = calls(unraid).count("docker restart psagent-sftp")
+    new_server = "ssh-ed25519 " + "D" * 68 + " psagent-sicherung-neu"
+
+    unchanged = run(unraid, "einrichten")
+    assert calls(unraid).count("docker restart psagent-sftp") == restarts
+    result = run(unraid, "einrichten", new_server)
+
+    assert unchanged.returncode == 0, unchanged.stderr
+    assert result.returncode == 0, result.stderr
+    assert authorized_keys(unraid) == [new_server]
+    assert calls(unraid).count("docker restart psagent-sftp") == restarts + 1
+
+
+def test_the_same_server_key_again_does_not_restart(unraid: dict[str, str]) -> None:
+    run(unraid, "einrichten", SERVER_KEY)
+    restarts = calls(unraid).count("docker restart psagent-sftp")
+
+    result = run(unraid, "einrichten", SERVER_KEY)
+
+    assert result.returncode == 0, result.stderr
+    assert calls(unraid).count("docker restart psagent-sftp") == restarts
+
+
+def test_first_setup_without_container_does_not_try_a_restart(unraid: dict[str, str]) -> None:
+    env = {**unraid, "FAKE_DOCKER": "false"}
+
+    result = run(env, "einrichten", SERVER_KEY)
+
+    assert result.returncode == 0, result.stderr
+    assert "HINWEIS Container" not in result.stdout
+    assert not any(call.startswith("docker restart") for call in calls(env))
+
+
+def test_status_points_to_a_leftover_probe_key(eingerichtet_mit_server: dict[str, str]) -> None:
+    env = eingerichtet_mit_server
+    run(env, "probe", PROBE_KEY, "3")
+    shown = (datetime.datetime.now(datetime.UTC).date() + datetime.timedelta(days=3)).strftime(
+        "%d.%m.%Y"
+    )
+
+    with_probe = run(env, "status").stdout
+    run(env, "probe-ende")
+    without_probe = run(env, "status").stdout
+
+    assert f"Probeschlüssel eingetragen, gültig bis {shown}" in with_probe
+    assert "probe-ende" in with_probe
+    assert "Probeschlüssel" not in without_probe
