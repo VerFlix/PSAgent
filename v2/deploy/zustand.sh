@@ -6,6 +6,8 @@
 #   - auf /var/lib/psagent ist genug Platz frei
 #   - die SSD meldet sich gesund (SMART-Gesamturteil, keine neu zugewiesenen oder schwebenden
 #     Sektoren); viele SSDs melden ihre Abnutzung nicht, darum zählen diese Werte
+#   - das SFTP-Ziel auf Unraid ist erreichbar und hat den erwarteten Host-Schlüssel
+#     (sicherungsziel.sh); die WAL-Abschnitte gehen laufend raus, ohne diese Prüfung
 #
 #     sudo ./zustand.sh
 #
@@ -68,6 +70,8 @@ else
             $2 ~ /^(Reallocated_Sector_Ct|Current_Pending_Sector|Offline_Uncorrectable)$/ { print $2, $10 }')
     done <<<"$disks"
 fi
+
+ziel="$("$here/sicherungsziel.sh" 2>&1 >/dev/null)" || problems+=("${ziel:-SFTP-Ziel: Prüfung gescheitert}")
 
 if ((${#problems[@]})); then
     printf 'Zustand: %s\n' "${problems[@]}" >&2

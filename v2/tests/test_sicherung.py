@@ -17,6 +17,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tests import deploy_sftp_target as target
+
 V2 = Path(__file__).resolve().parents[1]
 DEPLOY = V2 / "deploy"
 FAKE = Path(__file__).with_name("deploy_fake_docker.py")
@@ -112,6 +114,7 @@ def docker(tmp_path: Path) -> Path:
     wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" "$@"\n')
     wrapper.chmod(0o755)
     (tmp_path / "etc" / "sicherung").mkdir(parents=True)
+    target.install(tmp_path)
     return tmp_path
 
 
@@ -218,6 +221,24 @@ def test_unexpected_head_names_are_reported_not_uploaded(docker: Path) -> None:
     assert "kettenkopf/kettenkopf-2026-10-24-7.txt" in targets
     assert not any("psagent.env" in target for target in targets)
     assert "unerwartetem Namen" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("key", "reason"), [("fremd", "falscher Host-Schlüssel"), ("", "nicht erreichbar")]
+)
+def test_backup_stops_before_anything_reaches_an_unconfirmed_target(
+    docker: Path, key: str, reason: str
+) -> None:
+    """WAL-G prüft den Host-Schlüssel nicht; sicherungsziel.sh tut es vorher (#177)."""
+    if key:
+        key = target.make_key(docker, key).public
+
+    result, calls = run_backup(docker, FAKE_KEY=key)
+
+    assert result.returncode == 1
+    assert calls == []
+    assert reason in result.stderr
+    assert "keine Sicherung" in result.stderr
 
 
 def test_backup_does_nothing_in_probe_mode(docker: Path) -> None:

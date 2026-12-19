@@ -189,8 +189,8 @@ einrichten() {
     serve_einrichten
 
     echo
-    echo "Fingerabdruck des SFTP-Ziels (für die Abnahme vom Server notieren):"
-    ssh-keygen -l -f "$stick/ssh_host_ed25519_key.pub"
+    echo "Fingerabdruck des SFTP-Ziels; diese Zeile in /etc/psagent/psagent.env auf dem Server:"
+    fingerabdruck
     echo
     echo "Weiter:"
     echo "  1. Docker → Add Container → Template $name → Apply; Autostart an."
@@ -198,6 +198,10 @@ einrichten() {
     echo "  2. Tailscale-Admin: Regel nur psagent → unraid:$port (sicherung.md, Abschnitt 2)."
     echo "  3. Vom Server aus die Abnahme (sicherung.md, Abschnitt 3)."
     echo "Rückgängig (nur Port $port): tailscale serve --tcp $port off"
+}
+
+fingerabdruck() { # Zeile für psagent.env auf dem Server (deploy/sicherungsziel.sh prüft sie)
+    echo "PSAGENT_SFTP_FINGERABDRUCK=$(ssh-keygen -l -f "$stick/ssh_host_ed25519_key.pub" | awk '{ print $2 }')"
 }
 
 status() {
@@ -229,7 +233,7 @@ status() {
     pruefe "authorized_keys hat $(grep -c '^ssh-ed25519 ' "$stick/authorized_keys" 2>/dev/null || echo 0) Schlüssel." \
         "authorized_keys fehlt oder ist leer." test -s "$stick/authorized_keys"
     if [[ -f "$stick/ssh_host_ed25519_key.pub" ]]; then
-        echo "        Fingerabdruck: $(ssh-keygen -l -f "$stick/ssh_host_ed25519_key.pub")"
+        echo "        Fingerabdruck für psagent.env auf dem Server: $(fingerabdruck)"
     fi
     return "$probleme"
 }

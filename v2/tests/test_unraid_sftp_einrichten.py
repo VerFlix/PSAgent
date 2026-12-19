@@ -157,6 +157,17 @@ def test_template_mounts_only_the_keys_and_the_backup_folder() -> None:
 # --- einrichten ---
 
 
+def fingerprint_line(stick: Path) -> str:
+    """Zeile für psagent.env auf dem Server, wie sie deploy/sicherungsziel.sh erwartet."""
+    output = subprocess.run(  # noqa: S603
+        ["ssh-keygen", "-l", "-f", str(stick / "ssh_host_ed25519_key.pub")],  # noqa: S607
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return f"PSAGENT_SFTP_FINGERABDRUCK={output.split()[1]}"
+
+
 def test_first_run_prepares_everything(unraid: dict[str, str]) -> None:
     result = run(unraid, "einrichten", SERVER_KEY)
 
@@ -170,7 +181,7 @@ def test_first_run_prepares_everything(unraid: dict[str, str]) -> None:
     vorlage = Path(unraid["PSAGENT_SFTP_VORLAGEN"]) / "my-psagent-sftp.xml"
     assert vorlage.read_text() == run({}, "vorlage").stdout
     assert "serve --bg --tcp 822 tcp://127.0.0.1:822" in calls(unraid)
-    assert "SHA256:" in result.stdout
+    assert fingerprint_line(stick) in result.stdout.splitlines()
     assert "Add Container" in result.stdout
 
 
@@ -320,7 +331,7 @@ def test_status_is_fine_when_everything_runs(unraid: dict[str, str], ssh_banner:
 
     assert result.returncode == 0, result.stdout
     assert "FEHLER" not in result.stdout
-    assert "Fingerabdruck" in result.stdout
+    assert fingerprint_line(Path(unraid["PSAGENT_SFTP_STICK"])) in result.stdout
 
 
 def test_status_reports_another_process_on_the_port(

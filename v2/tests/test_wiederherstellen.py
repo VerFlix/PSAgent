@@ -13,6 +13,8 @@ from typing import Any
 
 import pytest
 
+from tests import deploy_sftp_target as target
+
 V2 = Path(__file__).resolve().parents[1]
 SCRIPT = V2 / "deploy" / "wiederherstellen.sh"
 FAKE = Path(__file__).with_name("deploy_fake_docker.py")
@@ -35,6 +37,7 @@ def host(tmp_path: Path) -> Path:
     for name in ("postgres", "media"):
         (tmp_path / "var" / name).mkdir(parents=True)
     (tmp_path / "privat.asc").write_text("")
+    target.install(tmp_path)  # psagent.env mit dem SFTP-Ziel für die frische Sicherung (#177)
     return tmp_path
 
 
@@ -181,6 +184,18 @@ def test_emergency_continues_the_backup_on_the_new_timeline(host: Path) -> None:
     assert history["args"][-1] == "2"
     assert '.history"' in " ".join(history["args"])
     assert any("wal-g backup-push" in call for call in steps)
+
+
+def test_emergency_backs_up_only_to_the_confirmed_target(host: Path) -> None:
+    """Fehlt auf dem Ersatzgerät der Fingerabdruck, sichert es nicht, sagt das aber deutlich."""
+    other = target.make_key(host, "fremd")
+
+    result, calls = restore(host, "--ernstfall", str(host / "privat.asc"), FAKE_KEY=other.public)
+
+    assert result.returncode == 0, result.stderr
+    assert "falscher Host-Schlüssel" in result.stderr
+    assert "Frische Sicherung unvollständig" in result.stderr
+    assert not any("backup-push" in call for call in joined(calls))
 
 
 def test_changed_chain_fails_the_restore(host: Path) -> None:
