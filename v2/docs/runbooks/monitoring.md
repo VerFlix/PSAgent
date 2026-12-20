@@ -20,7 +20,7 @@ Uptime Kuma auf Unraid überwacht den Server auf zwei Wegen und meldet per ntfy 
 | Server, Netz, App oder Datenbank aus | Monitor „PSAgent erreichbar“ | nach etwa 3 Minuten |
 | HTTPS-Zertifikat läuft ab | Monitor „PSAgent erreichbar“ | 14 Tage vorher |
 | Sicherung gescheitert | Herzschlag „Sicherung“ | sofort |
-| WAL-Archiv hängt (Unraid weg), Platte fast voll, Container ungesund, SSD meldet Defekt (SMART), SFTP-Ziel nicht erreichbar oder mit falschem Host-Schlüssel | Herzschlag „Zustand“ | nach etwa einer Stunde |
+| WAL-Archiv hängt (Unraid weg), Platte fast voll, Container ungesund oder ohne DNS, SSD meldet Defekt (SMART), SFTP-Ziel nicht erreichbar oder mit falschem Host-Schlüssel | Herzschlag „Zustand“ | nach etwa einer Stunde |
 | Zeugen-Mail oder Zeitstempel gescheitert | Herzschlag „Kettenkopf“ | sofort |
 | Hash-Kette verändert oder nicht prüfbar | Herzschlag „Kette prüfen“ | sofort |
 | Versionsstand auf Unraid gescheitert oder auffällig (leer, veraltet, geschrumpft; `sicherung.md`, Abschnitt 2) | Herzschlag „Versionsstände“ (von Unraid selbst) | sofort |
@@ -120,7 +120,7 @@ Abnahme von #24: Jeder Fehler führt zu einer Meldung auf dem Handy. Ergebnis un
 | Monitor | Erster Schritt |
 | --- | --- |
 | PSAgent erreichbar | `sudo docker compose --env-file /etc/psagent/image.env ps` und `logs app`. Sind nur Strom oder Netz weg, warten statt wiederherstellen; bis dahin Notbetrieb (Notfallmappe). Sonst `sicherung.md`, Ernstfall. |
-| Zustand | `journalctl -u psagent-zustand -n 20` nennt den Grund (Container, WAL-Archiv, Platz, SMART, SFTP-Ziel). Meldet die SSD einen Defekt: Ersatz-SSD einbauen, neu installieren, aus der Sicherung wiederherstellen (`sicherung.md`, Ernstfall). Falscher Host-Schlüssel: `sicherung.md`, Abschnitt 4. |
+| Zustand | `journalctl -u psagent-zustand -n 20` nennt den Grund (Container, WAL-Archiv, DNS, Platz, SMART, SFTP-Ziel). „kann … nicht auflösen“: `sudo docker compose --env-file /etc/psagent/image.env exec db cat /etc/resolv.conf` muss `# ExtServers: [100.100.100.100]` zeigen (sonst ist `compose.yaml` veraltet: `up -d`), und `tailscale status` muss laufen. Meldet die SSD einen Defekt: Ersatz-SSD einbauen, neu installieren, aus der Sicherung wiederherstellen (`sicherung.md`, Ernstfall). Falscher Host-Schlüssel: `sicherung.md`, Abschnitt 4. |
 | Sicherung | `journalctl -u psagent-sicherung`; `sicherung.md` |
 | Kettenkopf | Zeitstempeldienst und Mail prüfen; `kettenkopf.md` |
 | Kette prüfen | **Sicherheitsvorfall:** nichts ändern; `vorfall-kette.md` |
