@@ -1,4 +1,4 @@
-# Runbook: Löschfristen für Entleiherdaten
+# Runbook: Löschfristen für Entleiherdaten und Anmeldeprotokolle
 
 Gilt ab #63. Die Löschfrist legt der Vorstand fest. Vorschlag (Felix, 17.10.2026): **3 Jahre
 nach Ende des Jahres der letzten Ausleihe**. Beispiel: Die letzte Rückgabe war im Mai 2026, dann
@@ -43,6 +43,20 @@ Nie gelöscht wird bei:
    Nummern.
 4. Täglich um 3 Uhr startet der Timer `psagent-loeschfristen.timer` den Befehl `loeschfristen`
    (`server-einrichten.md`, Schritt 7). Die Ausgabe landet im Journal und enthält keine Namen.
+
+## Anmeldeprotokolle (#171)
+
+Derselbe Lauf löscht Einträge, die älter als **90 Tage** sind. Die Frist ist ein Vorschlag aus
+#171 und noch nicht festgelegt. Gelöscht werden:
+
+- Anmeldungen, falsche PINs und PIN-Sperren an der Theke,
+- Anmeldungen mit Passwort und Fehlversuche (django-axes).
+
+Eine laufende Sperre nach Fehlversuchen (15 Minuten) bleibt. Die Ausgabe nennt nur Anzahlen.
+`--probelauf` und `--stichtag` gelten auch hier, `--entleiher` nicht.
+
+Bis #171 standen Anmeldungen und Fehlversuche an der Theke in der Hash-Kette. Diese alten
+Einträge bleiben dort unverändert und lassen sich nicht löschen; neue kommen nicht mehr dazu.
 
 ## Löschen auf Antrag (Art. 17 DSGVO)
 

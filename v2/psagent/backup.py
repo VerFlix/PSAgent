@@ -6,8 +6,9 @@ Inhalt:
 - `pruefsummen.sha256`: SHA-256 jeder Datei im ZIP, im Format von `sha256sum`.
 
 Ersetzt nicht das verschlüsselte Datenbank-Backup (#23). Zugangsdaten bleiben draußen:
-Passwort-Hashes, Passkeys, Einrichtungslinks und Vereinsgeräte; dazu Sitzungen und
-Fehlversuche. So verbreitet eine heruntergeladene Sicherung keine Anmeldedaten.
+Passwort-Hashes, Passkeys, Einrichtungslinks und Vereinsgeräte; dazu Sitzungen, Fehlversuche
+und das Anmeldeprotokoll der Theke (#171). So verbreitet eine heruntergeladene Sicherung keine
+Anmeldedaten.
 """
 
 import hashlib
@@ -28,6 +29,7 @@ LEFT_OUT = {
     "accounts.passkey",
     "accounts.enrollmenttoken",
     "accounts.clubdevice",
+    "accounts.counterloginattempt",
 }
 USER_FIELDS_LEFT_OUT = ("password", "session_epoch")
 

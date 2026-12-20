@@ -197,6 +197,12 @@ def test_old_login_rows_survive_the_migration_and_the_chain_stays_green() -> Non
         assert list(CounterEvent.objects.order_by("pk").values()) == before
         assert chain.verify() == []
         assert kette_pruefen() == 0
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT convalidated FROM pg_constraint"
+                " WHERE conname = 'accounts_counter_event_admin_kind'"
+            )
+            assert cursor.fetchone() == (False,)  # NOT VALID: alte Zeilen ungeprüft
         with pytest.raises(IntegrityError), transaction.atomic():
             CounterEvent.objects.create(user=user, kind="login")
     finally:
