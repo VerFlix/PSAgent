@@ -17,7 +17,8 @@ from playwright.sync_api import Page, expect
 from accounts.models import Qualification, Role, User
 from inspections import services
 from inspections.models import InspectionRound, Outcome, RoundState
-from inventory.services import create_product
+from inventory.models import EventKind
+from inventory.services import create_product, record_event
 from tests.e2e.conftest import assert_fits_width, sign_in
 from tests.signing import signed_protocol, signing_environment
 
@@ -157,3 +158,50 @@ def test_parity_8_upload_signed_protocol(page: Page, site: str, tmp_path: Path) 
         ).to_be_visible()
 
     assert round_.state() == RoundState.SIGNED
+
+
+def test_165_locked_part_on_devices(device_page: Page, site: str, tmp_path: Path) -> None:
+    """#165: Sperre mit Grund, „in Ordnung“ nur mit Kommentar, Warnung beim Hochladen."""
+    page = device_page
+    expert = sign_in(page, site, Role.PPE_EXPERT)
+    qualify(expert)
+    part = create_product({"designation": "Einfachseil", "ei": "TST-L165"})
+    record_event(part, EventKind.LOCKED, actor=None, comment="Sturz belastet: Seil hing über Kante")
+
+    page.goto(f"{site}/pruefung/runde/")
+    page.get_by_role("button", name="Prüfungsrunde beginnen").click()
+    page.get_by_label("EI (tippen, Handscanner oder Kamera)").fill("TST-L165")
+    page.get_by_role("button", name="Hinzufügen").click()
+    item = page.locator("article.round-part").first
+    expect(item.get_by_text("Einfachseil ist gesperrt seit")).to_be_visible()
+    expect(item.get_by_text("Sturz belastet: Seil hing über Kante")).to_be_visible()
+    assert_fits_width(page)
+
+    item.get_by_label("in Ordnung", exact=True).check()
+    item.get_by_role("button", name="Speichern").click()  # ohne Kommentar: Browser hält an
+    expect(page.get_by_role("heading", name="Erfasst (0)")).to_be_visible()
+    item.get_by_label("Kommentar").fill("Seil gekürzt, Rest ohne Befund")
+    item.get_by_role("button", name="Speichern").click()
+    expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
+    page.get_by_role("button", name="Runde abschließen").click()
+    expect(page.get_by_text("sobald sie signiert ist")).to_be_visible()
+
+    # Nach der Erfassung neu gesperrt: Das Ergebnis darf nicht mehr entsperren.
+    record_event(part, EventKind.UNLOCKED, actor=expert, comment="Sperre irrtümlich")
+    record_event(part, EventKind.LOCKED, actor=None, comment="Neuer Schaden gemeldet")
+    round_ = InspectionRound.objects.get(inspector=expert)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        (tmp_path / "signiert.pdf").write_bytes(worker.submit(signed_protocol, round_).result())
+    with signing_environment():
+        page.goto(f"{site}/pruefung/runde/")
+        page.get_by_label("Signiertes Prüfprotokoll hochladen").set_input_files(
+            tmp_path / "signiert.pdf"
+        )
+        page.get_by_role("button", name="Signatur prüfen und Runde wirksam machen").click()
+        expect(
+            page.get_by_text("Die übrigen Ergebnisse wirken jetzt auf die Teile.")
+        ).to_be_visible()
+        expect(page.get_by_text("Nicht übernommen – Einfachseil (EI TST-L165)")).to_be_visible()
+    assert_fits_width(page)
+    assert round_.state() == RoundState.SIGNED
+    assert part.is_locked()
