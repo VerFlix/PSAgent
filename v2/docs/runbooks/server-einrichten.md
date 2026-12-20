@@ -536,8 +536,15 @@ Die App läuft im Container als Benutzer 10001 mit Gruppe 10001 (Images ab #190)
 | `psagent-notfallmappe.timer` | `notfallmappe` | montags 06:00 |
 | `psagent-zustand.timer` | `zustand.sh` (App, Datenbank, WAL-Archiv, Platz) | stündlich, :17 |
 
-Verpasste Läufe (Server aus) holt systemd nach dem Start nach. Vor dem Einschalten die Befehle
-unten einmal von Hand laufen lassen, Löschfristen und Erinnerungen als Probelauf
+Verpasste Läufe (Server aus oder gerade im Neustart) holt systemd gleich nach dem Start nach
+(`Persistent=true`). Damit sie nicht laufen, bevor PSAgent bereit ist, wartet jeder dieser Dienste
+in den ersten 10 Minuten nach dem Start zuerst mit `deploy/warten.sh` (#195): bis App und
+Datenbank gesund sind und sich Unraid über Tailscale auflösen lässt, höchstens 5 Minuten. Danach
+läuft er trotzdem und meldet, was fehlt; im Journal steht dann „warten.sh: nach … s nicht bereit
+(…)“. Im laufenden Betrieb wartet nichts. Die Dienste starten nach `tailscaled.service`, hängen
+aber nicht davon ab, und Docker hängt nicht von Tailscale ab.
+
+Vor dem Einschalten die Befehle unten einmal von Hand laufen lassen, Löschfristen und Erinnerungen als Probelauf
 (`docs/runbooks/loeschfristen.md`, `docs/runbooks/mail-m365.md`):
 
 ```bash

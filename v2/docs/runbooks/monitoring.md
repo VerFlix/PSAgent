@@ -90,6 +90,8 @@ Environment=PSAGENT_MAX_WAL_WARTEND=10
 ## 4. Abnahme: Fehler gezielt auslösen
 
 Abnahme von #24: Jeder Fehler führt zu einer Meldung auf dem Handy. Ergebnis unten eintragen.
+Nicht in den ersten 10 Minuten nach einem Neustart: Dann warten die Dienste bis zu 5 Minuten auf
+App und Datenbank (`warten.sh`, #195), und „sofort rot“ gilt nicht.
 
 1. **Dienst gestoppt:**
 
@@ -130,4 +132,5 @@ Abnahme von #24: Jeder Fehler führt zu einer Meldung auf dem Handy. Ergebnis un
 
 | Datum | Fehler | Meldung nach | Bemerkung |
 | --- | --- | --- | --- |
-| | | | |
+| 20.12.2026 | Dienst gestoppt | nicht gemessen | Alle Meldungen und Entwarnungen kamen auf dem Handy an (bestätigt von Felix). |
+| 20.12.2026 | Sicherung gescheitert | nicht gemessen | Alle Meldungen und Entwarnungen kamen auf dem Handy an (bestätigt von Felix). |
