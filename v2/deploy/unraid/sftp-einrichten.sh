@@ -18,7 +18,8 @@
 # Die Tailscale-Regel (Grants) setzt Felix im Admin-Bereich; dafür bräuchte ein Skript einen
 # Schlüssel, der das ganze Tailnet ändern darf.
 #
-# status prüft: Container läuft, Port 822 hält nur Docker, SSH antwortet, tailscale serve stimmt.
+# status prüft: Container läuft; auf Port 822 lauschen nur Docker auf 127.0.0.1 und tailscaled auf
+# den eigenen Tailscale-Adressen (das ist tailscale serve selbst); SSH antwortet; serve stimmt.
 #
 # probe trägt den Schlüssel des Ersatzgeräts für die Wiederherstellungsprobe befristet ein (Standard
 # 7 Tage, sicherung.md, Abschnitt 5): restrict,expiry-time="JJJJMMTT". Ein früherer Probeschlüssel
@@ -268,7 +269,8 @@ probe_ende() {
 }
 
 status() {
-    local probleme=0 laufend zeilen fremd nicht_lokal banner probe_bis
+    local probleme=0 laufend zeilen eigene docker_lokal=0 unerwartet="" lokal prozess adresse namen
+    local banner probe_bis
     pruefe() { # ok-text fehler-text bedingung...
         local gut="$1" schlecht="$2"
         shift 2
@@ -282,12 +284,30 @@ status() {
     laufend="$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo fehlt)"
     pruefe "Container $name läuft." "Container $name läuft nicht ($laufend). Protokoll: docker logs $name" \
         test "$laufend" = true
+    # Unter 1024 darf nur root lauschen. Erlaubt sind Docker auf 127.0.0.1 (der Container) und
+    # tailscaled auf den eigenen Tailscale-Adressen: tailscale serve lauscht dort selbst und leitet
+    # an 127.0.0.1 weiter. Jeder andere Eintrag könnte die Sicherung abfangen.
     zeilen="$(ss -ltnpH "sport = :$port" 2>/dev/null || true)"
-    fremd="$(grep -vE 'users:\(\("(docker-proxy|dockerd)"' <<<"$zeilen" | grep -v '^$' || true)"
-    nicht_lokal="$(grep -v "127.0.0.1:$port " <<<"$zeilen" || true)"
-    port_ok() { [[ -n "$zeilen" && -z "$fremd" && -z "$nicht_lokal" ]]; }
-    pruefe "Port $port lauscht nur auf 127.0.0.1 und gehört Docker." \
-        "Port $port: ${fremd:-${nicht_lokal:-niemand lauscht}}" port_ok
+    eigene=" $(tailscale ip 2>/dev/null | tr '\n' ' ')"
+    while read -r _ _ _ lokal _ prozess; do
+        [[ -n "$lokal" ]] || continue
+        adresse="${lokal%:*}"     # ohne Port
+        adresse="${adresse%%\%*}" # ohne Schnittstelle (z. B. %tailscale1)
+        adresse="${adresse#\[}"
+        adresse="${adresse%]}"
+        namen="$(grep -oE '\("[^"]+"' <<<"$prozess" | tr -d '("' | LC_ALL=C sort -u | paste -sd, - || true)"
+        if [[ "$adresse" == 127.0.0.1 && "$namen" =~ ^(docker-proxy|dockerd)(,(docker-proxy|dockerd))?$ ]]; then
+            docker_lokal=1
+        elif [[ "$namen" == tailscaled && "$eigene" == *" $adresse "* ]]; then
+            :
+        else
+            unerwartet+="${unerwartet:+; }$lokal ${namen:-(Prozess unbekannt)}"
+        fi
+    done <<<"$zeilen"
+    port_ok() { ((docker_lokal)) && [[ -z "$unerwartet" ]]; }
+    pruefe "Port $port: Docker auf 127.0.0.1, sonst nur tailscaled (tailscale serve) auf den Tailscale-Adressen." \
+        "Port $port: ${unerwartet:+unerwartet $unerwartet}$( ((docker_lokal)) || echo "${unerwartet:+; }Docker lauscht nicht auf 127.0.0.1:$port")" \
+        port_ok
     banner="$(timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/$port && head -c 7 <&3" 2>/dev/null || true)"
     pruefe "SSH antwortet auf 127.0.0.1:$port." "Auf 127.0.0.1:$port antwortet kein SSH." test "$banner" = SSH-2.0
     pruefe "tailscale serve: Port $port → $ziel." \
