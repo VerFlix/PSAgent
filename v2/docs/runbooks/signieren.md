@@ -46,7 +46,9 @@ Das Tool braucht keine Zugangsdaten zu PSAgent. Hochgeladen wird im Browser.
    zeigt das Feld nur den Text.
 
 Liegt `libykcs11.dll` woanders: `--modul <Pfad>` beim Signieren angeben oder die
-Umgebungsvariable `PSAGENT_PKCS11_MODUL` setzen.
+Umgebungsvariable `PSAGENT_PKCS11_MODUL` setzen, jeweils mit dem Ordner. Die Hilfs-DLLs aus
+demselben Ordner (`libykpiv.dll`, `libcrypto-3-x64.dll` u. a.) lädt das Tool selbst mit; der
+Suchpfad muss dafür nicht geändert werden (#199).
 
 ## 2. Je Prüfungsrunde
 
@@ -72,6 +74,7 @@ Hochladen nicht gilt. Der Grund steht in der Meldung.
 | Meldung | Abhilfe |
 | --- | --- |
 | PKCS#11-Modul nicht gefunden | Yubico PIV Tool installieren oder `--modul` angeben |
+| PKCS#11-Modul lässt sich nicht laden | Yubico PIV Tool (64 Bit) neu installieren: Neben `libykcs11.dll` fehlt eine Hilfs-DLL aus ihrem Ordner |
 | Kein YubiKey gefunden | YubiKey anstecken; ggf. ab- und wieder anstecken |
 | Mehrere YubiKeys gefunden | Nur einen YubiKey anstecken |
 | YubiKey nicht erreichbar oder PIN falsch | PIN prüfen. Nach drei falschen Versuchen ist die PIN gesperrt; entsperren mit der PUK (`ykman piv access unblock-pin`) |
