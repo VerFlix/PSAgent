@@ -215,6 +215,13 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   stehen auf der Klärungsliste. Wieder frei wird ein solches Teil durch eine neue Prüfung oder
   wie bisher durch Entsperren auf der Teileseite (mit Sachkunde). Nacherfasste Papier-Runden
   (#80) und Übernahmen aus dem Altsystem behalten ihre eigenen Regeln.
+- Kommentar beim Entsperren durch eine Prüfung (#165, Felix, 20.12.2026): **Ist das Teil beim
+  Erfassen oder Korrigieren gesperrt, braucht auch „in Ordnung“ einen Kommentar**, z. B. was
+  repariert wurde; er steht danach am Vorgang „entsperrt“. Geprüft wird im Dienst, nicht nur im
+  Formular; der Prüfmodus zeigt Sperre und Grund beim Teil. Ist das Teil nicht gesperrt, bleibt
+  der Kommentar bei „in Ordnung“ freiwillig. Die Regel gilt nicht für Übernahmen aus dem
+  Altsystem und nicht für nacherfasste Papierprotokolle. Runden, deren Ergebnisse vor dieser
+  Regel ohne Kommentar erfasst wurden, lassen sich weiter signieren.
 - Prüfberichte (Parität 9, #39, Felix, 21.10.2026): Liste, Details, signiertes PDF und der
   Prüfknopf „Unverändert?“ für alle Rollen. Altberichte stehen markiert („Altbestand,
   ungesichert“) in derselben Liste, ohne Prüfknopf. Die Berichte nennen die sachkundige

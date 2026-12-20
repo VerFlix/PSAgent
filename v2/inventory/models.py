@@ -158,6 +158,13 @@ class Part(models.Model):
         relevant = [e for e in self._events(at) if e.kind in (EventKind.LOCKED, EventKind.UNLOCKED)]
         return bool(relevant) and relevant[-1].kind == EventKind.LOCKED
 
+    def current_lock(self) -> "PartEvent | None":
+        """Die Sperre, die jetzt gilt, mit Zeitpunkt und Grund; None, wenn nicht gesperrt."""
+        relevant = [
+            e for e in self._events(None) if e.kind in (EventKind.LOCKED, EventKind.UNLOCKED)
+        ]
+        return relevant[-1] if relevant and relevant[-1].kind == EventKind.LOCKED else None
+
     def is_released(self, at: datetime | None = None) -> bool:
         """Freigegeben durch die erste bestandene Prüfung oder durch „keine PSA“."""
         return any(e.kind in (EventKind.RELEASED, EventKind.NO_PPE_SET) for e in self._events(at))
