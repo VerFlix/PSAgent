@@ -237,13 +237,56 @@ jobs:
       - name: Probe
         run: sudo deploy/probe/sftpprobe.sh
 
+  # Signier-Tool unter Windows (#198): installieren.ps1 so ausführen wie auf dem Signier-PC, mit
+  # Windows PowerShell 5.1 (`powershell`, nicht `pwsh`): einmal als Erstinstallation, einmal als
+  # Aktualisierung, danach startet `signieren`. Eine falsche Prüfsumme muss abbrechen (#105).
+  signiertool-windows:
+    name: Signier-Tool installieren (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.1"
+      - name: Erstinstallation
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File signiertool\installieren.ps1
+      - name: Aktualisieren (zweiter Lauf)
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File signiertool\installieren.ps1
+      - name: Befehl signieren starten
+        shell: cmd
+        run: |
+          set "PATH=%USERPROFILE%\.local\bin;%PATH%"
+          call signieren --help
+      - name: Kopie mit falschen Prüfsummen anlegen
+        shell: powershell
+        run: |
+          $Copy = Join-Path $env:RUNNER_TEMP "signiertool-kaputt"
+          Copy-Item -Recurse signiertool $Copy
+          $File = Join-Path $Copy "requirements.txt"
+          (Get-Content $File) -replace "sha256:[0-9a-f]{64}", ("sha256:" + ("0" * 64)) | Set-Content $File
+      - name: Falsche Prüfsumme bricht die Installation ab
+        shell: cmd
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER_TEMP%\signiertool-kaputt\installieren.ps1"
+          if not errorlevel 1 (
+            echo Installation trotz falscher Pruefsumme durchgelaufen.
+            exit /b 1
+          )
+          echo Abbruch wie erwartet.
+          exit /b 0
+
   # Betrieb (#22): Nach jedem Merge auf v2, wenn alle Prüfungen grün sind, kommen die Images nach
   # ghcr.io/verflix/psagent und psagent-db (#23), getaggt mit dem Commit (sha-…) und als „v2“. Im Image stecken keine
   # Geheimnisse; der Server holt eine bestimmte Version (docs/runbooks/server-einrichten.md).
   publish:
     name: Image veröffentlichen (GHCR)
     if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
-    needs: [lint, test, e2e, secrets, docker, backup, sftp]
+    needs: [lint, test, e2e, secrets, docker, backup, sftp, signiertool-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
