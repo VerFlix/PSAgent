@@ -12,6 +12,7 @@ es dabei die Standardeingabe ganz mit; so fallen Schleifen auf, die ihre Liste v
   (leer: Container fehlt); nicht genannte Container sind gesund
 - `FAKE_ARCHIV`: Ausgabe der Abfrage auf `pg_stat_archiver`
 - `FAKE_IMAGES`: Tags für `docker image ls`, durch Leerzeichen getrennt
+- `FAKE_KEIN_DNS`: Dienste, in denen `getent` nichts auflöst, z. B. `db app` (#194)
 """
 
 import json
@@ -36,6 +37,9 @@ def main() -> int:
     fail = os.environ.get("FAKE_FAIL", "")
     if fail and fail in joined:
         return 1
+    if "getent" in args:
+        service = args[args.index("getent") - 1]
+        return 2 if service in os.environ.get("FAKE_KEIN_DNS", "").split() else 0
     if args[-2:] == ["ps", "-q"]:
         sys.stdout.write(os.environ.get("FAKE_RUNNING", ""))
     elif "pg_is_in_recovery()" in joined:
