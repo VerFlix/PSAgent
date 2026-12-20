@@ -296,9 +296,10 @@ def test_lock_points_to_the_storage_for_locked_parts(
         reverse("inventory:part_lock", args=[part.pk]), {"comment": "Naht offen"}, follow=True
     )
 
-    message = response.content.decode()
-    assert "gesperrt. Gesperrte Teile kommen ins Sperrlager" in message
-    assert "gültiger Sachkunde" in message
+    page = response.content.decode()
+    assert "gesperrt." in page
+    assert page.count("Gesperrte Teile kommen ins Sperrlager") == 1  # Hinweis, nicht doppelt
+    assert "gültiger Sachkunde" in page
     locked_page = client.get(reverse("inventory:part_detail", args=[part.pk])).content.decode()
     assert "ins Sperrlager" in locked_page
     other_page = client.get(reverse("inventory:part_detail", args=[other.pk])).content.decode()

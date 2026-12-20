@@ -28,7 +28,7 @@ from accounts.devices import finish_operation
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from inventory.models import Component, Part, PartStatus
-from inventory.services import search_parts
+from inventory.services import LOCK_STORAGE, search_parts
 from lending import digest, extensions, members, receipts, reminders, services
 from lending.forms import (
     BorrowerForm,
@@ -585,9 +585,11 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
         return render(request, "lending/booking_return.html", context, status=400)
     text = f"Zurückgenommen: {len(chosen)} Teil(e)"
     if lock:
-        text += f", davon {len(lock)} gesperrt"
+        text += f", davon {len(lock)} gesperrt. {LOCK_STORAGE}"
+    else:
+        text += "."
     receipt = ReceiptKind.RETURN if form.cleaned_data["receipt"] else None
-    return _done(request, booking, text + ".", receipt)
+    return _done(request, booking, text, receipt)
 
 
 @dataclass

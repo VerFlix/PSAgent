@@ -35,7 +35,7 @@ from inspections.models import (
 from inspections.services import InspectionError
 from inspections.signature import MAX_BYTES, SignatureError
 from inventory.models import Part
-from inventory.services import InventoryError
+from inventory.services import LOCK_STORAGE, InventoryError
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 
@@ -94,18 +94,25 @@ def _run(request: HttpRequest, action: Any, success: str | None = None) -> bool:
 
 
 def _report_signed(request: HttpRequest, round_: InspectionRound) -> None:
-    """Meldung nach dem Hochladen; nennt Teile, auf die ein Ergebnis nicht wirkte (#165)."""
+    """Meldung nach dem Hochladen; nennt Teile, auf die ein Ergebnis nicht wirkte (#165).
+
+    Ist ein Teil nach „Mangel“ gesperrt, weist sie aufs Sperrlager hin (#206).
+    """
     skipped = list(
         SkippedEffect.objects.filter(result__round=round_)
         .select_related("result__part")
         .prefetch_related("result__part__components")
         .order_by("result__part__name", "pk")
     )
+    defects = round_.current_results().filter(outcome=Outcome.DEFECT)
+    storage = f" {LOCK_STORAGE}" if any(r.part.is_locked() for r in defects) else ""  # #206
     if not skipped:
-        messages.success(request, f"{round_} signiert. Die Ergebnisse wirken jetzt auf die Teile.")
+        messages.success(
+            request, f"{round_} signiert. Die Ergebnisse wirken jetzt auf die Teile.{storage}"
+        )
         return
     messages.success(
-        request, f"{round_} signiert. Die übrigen Ergebnisse wirken jetzt auf die Teile."
+        request, f"{round_} signiert. Die übrigen Ergebnisse wirken jetzt auf die Teile.{storage}"
     )
     for entry in skipped:
         part = entry.result.part

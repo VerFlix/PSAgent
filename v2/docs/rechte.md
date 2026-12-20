@@ -222,6 +222,17 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   der Kommentar bei „in Ordnung“ freiwillig. Die Regel gilt nicht für Übernahmen aus dem
   Altsystem und nicht für nacherfasste Papierprotokolle. Runden, deren Ergebnisse vor dieser
   Regel ohne Kommentar erfasst wurden, lassen sich weiter signieren.
+- Nacherfasste Sperren und Sperrlager (#206, Felix, 20.12.2026): **Für die Wirkung der
+  Unterschrift zählt der Zeitpunkt der Sperre, bei nacherfassten Sperren also das Datum vom
+  Papier**, nicht der Zeitpunkt der Nacherfassung. Eine Papiersperre (Formular S oder A) von vor
+  der Erfassung eines Ergebnisses hält „in Ordnung“ deshalb nicht auf, auch wenn sie erst danach
+  nacherfasst wird. Dagegen helfen zwei feste Abläufe: **Gesperrte Teile kommen sofort ins
+  Sperrlager**, bis eine Person mit gültiger Sachkunde sie entsperrt oder aussondert; und **vor
+  einer Prüfung sieht die prüfende Person die noch nicht nacherfassten Papierformulare
+  („Sperrung“, „Ausgabe und Rückgabe“) zum Teil an**. Eine Sperre auf Papier zählt wie eine
+  Sperre in PSAgent. Die App weist nach jeder Sperre (Teileseite, Theke, Rückgabe, Signieren mit
+  „Mangel“) und auf der Seite eines gesperrten Teils aufs Sperrlager hin, der Prüfmodus auf die
+  Papierformulare; die Notfallmappe trägt beides auf Deckblatt und Formularen.
 - Prüfberichte (Parität 9, #39, Felix, 21.10.2026): Liste, Details, signiertes PDF und der
   Prüfknopf „Unverändert?“ für alle Rollen. Altberichte stehen markiert („Altbestand,
   ungesichert“) in derselben Liste, ohne Prüfknopf. Die Berichte nennen die sachkundige
