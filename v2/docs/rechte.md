@@ -203,6 +203,18 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Sachkunde). Zertifikat, Rolle und Sachkunde gelten zum Zeitpunkt des Hochladens; die Uhrzeit
   in der Signatur zählt nicht. Ohne Zeitstempel wird nichts gespeichert. Abgelehnte Versuche
   stehen mit Grund bei der Runde (`SignatureRejection`).
+- Wirkung der Unterschrift (#165, Felix, 20.12.2026): **Eine Unterschrift darf ein Teil nie
+  lockerer stellen als das, was seit der Erfassung geschehen ist. Strenger stellen darf sie es.**
+  Maßgeblich ist der Zeitpunkt der Erfassung des Ergebnisses, bei einer Korrektur der Zeitpunkt
+  der Korrektur. Wurde das Teil danach gesperrt, auch wenn es inzwischen wieder entsperrt ist,
+  bleibt „in Ordnung“ ohne Wirkung: kein Entsperren, keine Freigabe, keine neue nächste
+  Prüfung. „Mangel“ sperrt wie bisher (eine bestehende Sperre bleibt die einzige), „aussondern“
+  sondert aus. Ist das Teil inzwischen ausgesondert, bleibt jedes Ergebnis ohne Wirkung. Die
+  Runde wird trotzdem signiert, die übrigen Teile wirken normal. Ergebnisse ohne Wirkung
+  nennt die Meldung nach dem Hochladen; Prüfbericht und Zeitleiste kennzeichnen sie, und sie
+  stehen auf der Klärungsliste. Wieder frei wird ein solches Teil durch eine neue Prüfung oder
+  wie bisher durch Entsperren auf der Teileseite (mit Sachkunde). Nacherfasste Papier-Runden
+  (#80) und Übernahmen aus dem Altsystem behalten ihre eigenen Regeln.
 - Prüfberichte (Parität 9, #39, Felix, 21.10.2026): Liste, Details, signiertes PDF und der
   Prüfknopf „Unverändert?“ für alle Rollen. Altberichte stehen markiert („Altbestand,
   ungesichert“) in derselben Liste, ohne Prüfknopf. Die Berichte nennen die sachkundige

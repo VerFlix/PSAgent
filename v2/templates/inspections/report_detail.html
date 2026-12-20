@@ -20,7 +20,7 @@
       <tr>
         <td><a href="{% url 'inventory:part_detail' result.part.pk %}">{{ result.part.name }}</a></td>
         <td>{% for component in result.part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-        <td>{{ result.get_outcome_display }}</td>
+        <td>{{ result.get_outcome_display }}{% if result.skipped %}<br><span class="status status-skipped">nicht übernommen</span> <span class="hint">{{ result.skipped.reason }}</span>{% endif %}</td>
         <td>{{ result.comment|default:"–" }}</td>
         <td>{{ result.next_due|date:"d.m.Y"|default:"–" }}</td>
       </tr>

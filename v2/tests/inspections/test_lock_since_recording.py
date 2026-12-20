@@ -323,6 +323,10 @@ def upload(client: Client, round_: InspectionRound) -> tuple[int, str]:
     return response.status_code, response.content.decode()
 
 
+def ei(part: Part) -> str:
+    return str(part.components.get().ei)
+
+
 def messages_of(page: str, tag: str) -> list[str]:
     return re.findall(rf'<li class="message {tag}">(.*?)</li>', page, flags=re.DOTALL)
 
@@ -345,9 +349,10 @@ def test_upload_warns_about_parts_without_effect(
     [success] = messages_of(page, "success")
     assert "Die übrigen Ergebnisse wirken jetzt auf die Teile" in success
     [warning] = messages_of(page, "warning")
-    assert escape(str(hit)) in warning and "gesperrt" in warning and "Sturz belastet" in warning
+    assert escape(str(hit)) in warning and ei(hit) in warning
+    assert "gesperrt" in warning and "Sturz belastet" in warning
     assert "Klärungsliste" in warning
-    assert escape(str(calm)) not in warning
+    assert ei(calm) not in warning
 
 
 def test_upload_without_skipped_parts_reports_full_effect(
@@ -380,7 +385,7 @@ def test_retired_part_gives_no_server_error(
     assert round_.state() == RoundState.SIGNED
     assert calm.status() == PartStatus.RELEASED
     [warning] = messages_of(page, "warning")
-    assert escape(str(gone)) in warning and "ausgesondert" in warning
+    assert ei(gone) in warning and "ausgesondert" in warning
 
 
 def test_inventory_error_is_reported_instead_of_server_error(
@@ -412,7 +417,7 @@ def test_skipped_result_is_on_the_clarification_list(
     [case] = [case for case in backfill.open_cases() if case.key.startswith("pruefung:")]
 
     assert case.key == f"pruefung:{skipped.pk}"
-    assert str(round_) in case.title and str(part) in case.title
+    assert str(round_) in case.title and str(part) in case.title and ei(part) in case.title
     assert case.form is None
     assert skipped.reason in case.detail
     assert "neuen Prüfungsrunde" in case.detail

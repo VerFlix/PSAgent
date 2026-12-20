@@ -454,17 +454,58 @@ def _later_activity(part: Part, since: datetime, round_: InspectionRound) -> str
     return ""
 
 
+def _since_recording(result: InspectionResult) -> str:
+    """Warum ein Ergebnis beim Signieren nicht wirken darf; leer, wenn nichts dagegen spricht.
+
+    Fachregel (#165, Felix, 20.12.2026): Eine Unterschrift stellt ein Teil nie lockerer als das,
+    was seit der Erfassung geschehen ist (`recorded_at`, bei einer Korrektur deren Zeitpunkt);
+    strenger darf sie es stellen. „In Ordnung“ hebt also keine Sperre auf, die danach kam, auch
+    wenn sie inzwischen wieder aufgehoben ist. Ein ausgesondertes Teil bleibt ausgesondert.
+    """
+    part = result.part
+    if part.is_retired():
+        return "Das Teil wurde nach der Erfassung ausgesondert."
+    if result.outcome == Outcome.PASSED:
+        locks = part.events.filter(kind=EventKind.LOCKED, at__gt=result.recorded_at)
+        if (lock := locks.order_by("at", "id").last()) is not None:
+            return (
+                f"Das Teil wurde nach der Erfassung gesperrt "
+                f"({timezone.localtime(lock.at):%d.%m.%Y %H:%M}: {lock.comment}). "
+                "Für die Freigabe braucht es eine neue Prüfung."
+            )
+    return ""
+
+
+def _lock_parts(round_: InspectionRound) -> None:
+    """Sperrt die Zeilen der Teile in fester Reihenfolge, bevor ihr Zustand geprüft wird.
+
+    Eine gleichzeitige Sperre (`record_event`) wartet so auf das Signieren oder kommt vorher
+    zum Zug; die Prüfung sieht sie dann. Gleiche Reihenfolge wie beim Verleih.
+    """
+    parts = round_.current_results().values("part_id")
+    list(Part.objects.select_for_update().filter(pk__in=parts).order_by("pk"))
+
+
 def _apply(round_: InspectionRound, *, actor: User | None, at: datetime) -> None:
     """Überträgt die Ergebnisse auf die Teile. Läuft in der Transaktion des Aufrufers.
 
     Nacherfasste Runden (#80) wirken mit dem Datum vom Papier, aber nur, wenn am Teil seitdem
-    nichts geschah; sonst bleibt das Ergebnis ohne Wirkung und kommt auf die Klärungsliste.
+    nichts geschah. Reguläre Runden wirken nur, soweit sie das Teil nicht lockerer stellen als
+    das, was seit der Erfassung geschah (#165). Sonst bleibt das Ergebnis ohne Wirkung und kommt
+    auf die Klärungsliste; die übrigen Teile wirken normal. Übernahmen aus dem Altsystem wirken
+    wie bisher.
     """
+    _lock_parts(round_)
     backfilled = round_.performed_at is not None
+    regular = not backfilled and round_.inspector_id is not None
     effect_at = min(round_.performed_at, at) if round_.performed_at is not None else at
     for result in round_.current_results():
         part = result.part
-        if backfilled and (reason := _later_activity(part, effect_at, round_)):
+        if backfilled:
+            reason = _later_activity(part, effect_at, round_)
+        else:
+            reason = _since_recording(result) if regular else ""
+        if reason:
             SkippedEffect.objects.create(result=result, reason=reason)
             continue
 

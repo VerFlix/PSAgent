@@ -78,6 +78,11 @@ Der Server lehnt ab, wenn das PDF nicht genau das heruntergeladene ist, nach dem
 verändert wurde, das Zertifikat nicht hinterlegt oder widerrufen ist oder die Sachkunde beim
 Hochladen nicht gilt. Der Grund steht in der Meldung.
 
+Wurde ein Teil nach der Erfassung gesperrt oder ausgesondert, wird die Runde trotzdem signiert,
+aber dieses Ergebnis wirkt nicht (#165). Die Meldung nennt Teil und Grund als Warnung, der Fall
+steht auf der Klärungsliste. Ein gesperrtes Teil in einer neuen Prüfungsrunde prüfen (oder mit
+Sachkunde auf der Teileseite entsperren); ein ausgesondertes bleibt ausgesondert.
+
 ## 3. Wenn etwas nicht klappt
 
 | Meldung | Abhilfe |

@@ -30,10 +30,12 @@ from inspections.models import (
     RoundEvent,
     RoundEventKind,
     RoundProtocol,
+    SkippedEffect,
 )
 from inspections.services import InspectionError
 from inspections.signature import MAX_BYTES, SignatureError
 from inventory.models import Part
+from inventory.services import InventoryError
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 
@@ -79,14 +81,40 @@ def _answer(request: HttpRequest, round_: InspectionRound) -> HttpResponse:
     return redirect("inspections:round_mode")
 
 
-def _run(request: HttpRequest, action: Any, success: str | None = None) -> None:
+def _run(request: HttpRequest, action: Any, success: str | None = None) -> bool:
+    """Führt die Aktion aus; Fehler der Fachregeln erscheinen als Meldung statt als Fehler 500."""
     try:
         result = action()
-    except (InspectionError, SignatureError) as error:
+    except (InspectionError, SignatureError, InventoryError) as error:
         messages.error(request, str(error))
-    else:
-        if success:
-            messages.success(request, success.format(result=result))
+        return False
+    if success:
+        messages.success(request, success.format(result=result))
+    return True
+
+
+def _report_signed(request: HttpRequest, round_: InspectionRound) -> None:
+    """Meldung nach dem Hochladen; nennt Teile, auf die ein Ergebnis nicht wirkte (#165)."""
+    skipped = list(
+        SkippedEffect.objects.filter(result__round=round_)
+        .select_related("result__part")
+        .prefetch_related("result__part__components")
+        .order_by("result__part__name", "pk")
+    )
+    if not skipped:
+        messages.success(request, f"{round_} signiert. Die Ergebnisse wirken jetzt auf die Teile.")
+        return
+    messages.success(
+        request, f"{round_} signiert. Die übrigen Ergebnisse wirken jetzt auf die Teile."
+    )
+    for entry in skipped:
+        part = entry.result.part
+        eis = ", ".join(str(component.ei) for component in part.components.all())
+        messages.warning(
+            request,
+            f"Nicht übernommen – {part} (EI {eis}): {entry.reason} "
+            "Der Fall steht auf der Klärungsliste.",
+        )
 
 
 @requires(Right.INSPECT)
@@ -215,11 +243,10 @@ def round_sign(request: HttpRequest, pk: int) -> HttpResponse:
         messages.error(request, "Die Datei ist zu groß für ein Prüfprotokoll.")
     else:
         data = upload.read()
-        _run(
-            request,
-            lambda: services.sign_round(round_, actor=_actor(request), signed_pdf=data),
-            f"{round_} signiert. Die Ergebnisse wirken jetzt auf die Teile.",
-        )
+        if _run(
+            request, lambda: services.sign_round(round_, actor=_actor(request), signed_pdf=data)
+        ):
+            _report_signed(request, round_)
     return redirect("inspections:round_mode")
 
 
