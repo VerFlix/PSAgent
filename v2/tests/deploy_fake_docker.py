@@ -13,6 +13,7 @@ es dabei die Standardeingabe ganz mit; so fallen Schleifen auf, die ihre Liste v
 - `FAKE_ARCHIV`: Ausgabe der Abfrage auf `pg_stat_archiver`
 - `FAKE_IMAGES`: Tags für `docker image ls`, durch Leerzeichen getrennt
 - `FAKE_KEIN_DNS`: Dienste, in denen `getent` nichts auflöst, z. B. `db app` (#194)
+- `FAKE_APP_ENV`: Ausgabe von `env` im Dienst app (#169)
 """
 
 import json
@@ -40,7 +41,9 @@ def main() -> int:
     if "getent" in args:
         service = args[args.index("getent") - 1]
         return 2 if service in os.environ.get("FAKE_KEIN_DNS", "").split() else 0
-    if args[-2:] == ["ps", "-q"]:
+    if args[-2:] == ["app", "env"]:
+        sys.stdout.write(os.environ.get("FAKE_APP_ENV", ""))
+    elif args[-2:] == ["ps", "-q"]:
         sys.stdout.write(os.environ.get("FAKE_RUNNING", ""))
     elif "pg_is_in_recovery()" in joined:
         sys.stdout.write("f\n")

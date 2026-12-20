@@ -78,14 +78,49 @@ def test_containers_resolve_names_through_tailscale_only() -> None:
         assert services[name]["dns"] == ["100.100.100.100"], name
 
 
-def test_secrets_come_from_a_file_outside_the_repo() -> None:
+def test_secrets_come_from_files_outside_the_repo() -> None:
     services = compose()["services"]
 
+    assert services["app"]["env_file"] == ["/etc/psagent/psagent.env"]
+    for name in ("db", "migrate"):  # db.env zuletzt: Ihr Passwort gilt (#169)
+        assert services[name]["env_file"] == [
+            "/etc/psagent/psagent.env",
+            "/etc/psagent/db.env",
+        ], name
     for name in ("app", "db"):
-        assert services[name]["env_file"] == ["/etc/psagent/psagent.env"], name
         assert services[name]["restart"] == "unless-stopped", name
-        environment = services[name].get("environment", {})
+    for name, service in services.items():
+        environment = service.get("environment", {})
         assert not any("PASSWORD" in key or "SECRET" in key for key in environment), name
+
+
+def test_app_connects_as_its_own_user_without_the_owner_password() -> None:
+    """#169: Die App ist nicht Besitzer der Tabellen und sieht dessen Passwort (db.env) nie."""
+    services = compose()["services"]
+    app = services["app"]
+
+    assert app["environment"]["POSTGRES_USER"] == "psagent_app"
+    assert not any("db.env" in path for path in app["env_file"])
+    mounted = [volume.split(":")[0] for volume in app["volumes"]]
+    assert not any(path in ("/etc/psagent", "/etc/psagent/db.env") for path in mounted)
+    assert services["db"]["environment"]["POSTGRES_USER"] == "psagent"
+    assert services["db"]["environment"]["PGUSER"] == "psagent"  # WAL-G und zustand.sh
+    assert services["migrate"]["environment"]["POSTGRES_USER"] == "psagent"
+
+
+def test_migrations_run_as_owner_only_on_demand() -> None:
+    """Der Dienst migrate startet nie von selbst (Profil), nur mit `docker compose run`."""
+    services = compose()["services"]
+    migrate = services["migrate"]
+
+    assert migrate["image"] == services["app"]["image"]
+    assert migrate["profiles"]
+    assert migrate["command"] == ["python", "manage.py", "migrate", "--noinput"]
+    assert "restart" not in migrate and "ports" not in migrate
+    assert migrate["depends_on"]["db"]["condition"] == "service_healthy"
+    assert migrate["environment"]["DJANGO_SETTINGS_MODULE"] == "psagent.settings.prod"
+    assert migrate["environment"]["POSTGRES_HOST"] == "db"
+    assert migrate["networks"] == ["psagent"]
 
 
 def test_trusted_proxy_is_the_gateway_of_the_network() -> None:
@@ -114,7 +149,7 @@ def test_example_covers_every_required_variable() -> None:
 
 def test_example_names_only_known_variables() -> None:
     every, _ = settings_variables("base.py", "prod.py")
-    database = {"POSTGRES_PASSWORD"}  # gilt auch für den PostgreSQL-Container
+    database = {"POSTGRES_PASSWORD"}  # App-Benutzer psagent_app (#169)
     backup = {"WALG_SSH_PREFIX", "SSH_USERNAME", "SSH_PORT"}  # WAL-G im DB-Container (#23)
     target = {"PSAGENT_SFTP_FINGERABDRUCK"}  # deploy/sicherungsziel.sh auf dem Server (#177)
     known = every | database | backup | target
@@ -127,6 +162,16 @@ def test_example_holds_no_secrets() -> None:
 
     for name in ("POSTGRES_PASSWORD", "DJANGO_SECRET_KEY"):
         assert values[name].startswith("<") and values[name].endswith(">"), name
+
+
+def test_owner_example_holds_only_the_owner_password() -> None:
+    """#169: db.env enthält nur das Passwort des Besitzers; alles andere bleibt in psagent.env."""
+    lines = (DEPLOY / "db.env.example").read_text().splitlines()
+    values = dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
+
+    assert list(values) == ["POSTGRES_PASSWORD"]
+    assert values["POSTGRES_PASSWORD"].startswith("<")
+    assert values["POSTGRES_PASSWORD"].endswith(">")
 
 
 # --- Timer ---
@@ -167,7 +212,7 @@ def test_command_unit_uses_the_manage_script_from_the_clone() -> None:
 # --- Skripte ---
 
 
-@pytest.mark.parametrize("script", ["update.sh", "manage.sh"])
+@pytest.mark.parametrize("script", ["update.sh", "manage.sh", "datenbankbenutzer.sh"])
 def test_scripts_are_valid_bash_and_executable(script: str) -> None:
     """Die Timer rufen `manage.sh` direkt auf; ohne Ausführrecht scheitern sie still im Journal."""
     subprocess.run(["bash", "-n", str(DEPLOY / script)], check=True)  # noqa: S603, S607
@@ -233,6 +278,8 @@ def update_host(tmp_path: Path) -> Path:
     for tool in ("docker", "sleep"):
         (bin_dir / tool).chmod(0o755)
     (tmp_path / "image.env").write_text(f"PSAGENT_IMAGE_TAG={PREVIOUS}\n")
+    (tmp_path / "psagent.env").write_text("POSTGRES_PASSWORD=app\n")
+    (tmp_path / "db.env").write_text("POSTGRES_PASSWORD=besitzer\n")
     return tmp_path
 
 
@@ -245,6 +292,7 @@ def run_update(base: Path, **env: str) -> tuple[subprocess.CompletedProcess[str]
             "PATH": f"{base / 'bin'}:/usr/bin:/bin",
             "FAKE_LOG": str(log),
             "PSAGENT_ETC": str(base),
+            "FAKE_APP_ENV": "POSTGRES_USER=psagent_app\nPOSTGRES_PASSWORD=app\n",
             **env,
         },
         stdin=subprocess.DEVNULL,
@@ -281,3 +329,57 @@ def test_update_keeps_every_image_when_the_new_version_is_unhealthy(update_host:
     assert result.returncode == 1
     assert "nicht gesund" in result.stderr
     assert not any(call.startswith(("image rm", "image prune")) for call in calls)
+
+
+def test_update_migrates_as_owner_and_grants_rights_before_the_app_starts(
+    update_host: Path,
+) -> None:
+    """#169: migrate als Besitzer (Dienst migrate), dann Rechte, dann die App, dann prüfen."""
+    result, calls = run_update(update_host, FAKE_IMAGES=f"{NEW} {PREVIOUS}")
+
+    assert result.returncode == 0, result.stderr
+
+    def first(text: str) -> int:
+        return next(i for i, call in enumerate(calls) if text in call)
+
+    order = [
+        first("up -d db"),
+        first("run --rm migrate"),
+        first("db psql -v ON_ERROR_STOP=1"),
+        first("\\password psagent_app"),
+        first("up -d app"),
+        first("manage.py datenbankrechte_pruefen"),
+    ]
+    assert order == sorted(order)
+    assert not any("app python manage.py migrate" in call for call in calls)
+
+
+def test_update_refuses_without_owner_file(update_host: Path) -> None:
+    """Vor dem Umstieg (#169) ändert update.sh nichts, auch nicht image.env."""
+    (update_host / "db.env").unlink()
+
+    result, calls = run_update(update_host)
+
+    assert result.returncode == 1
+    assert "db.env fehlt" in result.stderr
+    assert calls == []
+    assert (update_host / "image.env").read_text() == f"PSAGENT_IMAGE_TAG={PREVIOUS}\n"
+
+
+def test_update_fails_and_keeps_images_when_the_rights_are_wrong(update_host: Path) -> None:
+    result, calls = run_update(
+        update_host, FAKE_IMAGES=f"{NEW} {PREVIOUS} {OLDER}", FAKE_FAIL="datenbankrechte_pruefen"
+    )
+
+    assert result.returncode == 1
+    assert not any(call.startswith(("image rm", "image prune")) for call in calls)
+
+
+def test_probe_checks_the_app_user_and_every_timer_command() -> None:
+    """#169: Die Sicherungsprobe der CI läuft mit compose.yaml gegen PostgreSQL 17."""
+    probe = (DEPLOY / "probe" / "sicherungsprobe.sh").read_text()
+
+    assert 'datenbankbenutzer.sh" --pruefen' in probe
+    assert "run --rm migrate" in probe
+    for command in sorted(SCHEDULED):
+        assert f'"{command}' in probe, command
