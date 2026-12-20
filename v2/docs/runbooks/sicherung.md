@@ -200,6 +200,13 @@ Unraid im Terminal als root:
 2. Docker → „Add Container“ → Template `psagent-sftp` → „Apply“; Autostart einschalten.
 3. `bash /boot/config/psagent/sftp-einrichten.sh status` zeigt nur „ok“. Die Zeile
    `PSAGENT_SFTP_FINGERABDRUCK=SHA256:…` gehört in `psagent.env` auf dem Server (Abschnitt 3).
+
+   **Wer auf Port 822 lauschen darf:** Docker auf `127.0.0.1` (der Container) und `tailscaled`
+   auf den eigenen Tailscale-Adressen von Unraid (`tailscale ip`), IPv4 und IPv6. Das zweite ist
+   `tailscale serve` selbst; es nimmt die Verbindungen aus dem Tailnet an und gibt sie an
+   `127.0.0.1:822` weiter. `status` meldet jeden anderen Eintrag als FEHLER: einen anderen
+   Prozess, Docker oder `tailscaled` auf `0.0.0.0`, `[::]` oder einer LAN-Adresse, oder
+   fehlendes Docker auf `127.0.0.1`.
 4. Vom Server aus abnehmen (Abschnitt 3, `sftp-abnahme.sh`).
 
 Hinweise:
@@ -280,7 +287,9 @@ sudo systemctl daemon-reload && sudo systemctl enable --now psagent-sicherung.ti
 - **„SFTP-Ziel … falscher Host-Schlüssel“** (Journal oder Zustand): Die nächtliche Sicherung läuft nicht mehr.
   Nichts in `psagent.env` ändern, bevor die Ursache klar ist.
   1. Auf Unraid (über WireGuard, nicht über das Tailnet): `bash /boot/config/psagent/sftp-einrichten.sh status`.
-     Läuft der Container, und gehört Port 822 Docker?
+     Läuft der Container? Lauschen auf Port 822 nur Docker auf `127.0.0.1` und `tailscaled` auf
+     den Tailscale-Adressen (Abschnitt 2, „SFTP-Ziel einrichten“, Punkt 3)? Jeder andere
+     Eintrag kann der Prozess sein, der sich als Ziel ausgibt.
   2. Zeigt `status` denselben Fingerabdruck wie die Meldung, und gibt es einen bekannten Grund
      (z. B. Stick neu eingerichtet, Schlüssel neu erzeugt), die neue Zeile in `psagent.env`
      eintragen und `sudo ./sicherungsziel.sh` und `sudo ./sftp-abnahme.sh` laufen lassen.
