@@ -194,11 +194,13 @@ def test_parity_17_return_with_comment(
 ) -> None:
     booking = _lent(make_part, borrower, lender)
 
-    lender_client.post(
+    response = lender_client.post(
         reverse("lending:booking_return", args=[booking.pk]),
         return_data(booking, comment="alles gut"),
+        follow=True,
     )
 
+    assert "Sperrlager" not in response.content.decode()  # #206: nur bei Sperre
     loan = booking.loans.get()
     assert loan.status == LoanStatus.RETURNED
     event = loan.events.get(kind=LoanEventKind.RETURNED)
@@ -218,6 +220,7 @@ def test_parity_17_lock_only_marked_parts(
     )
 
     assert "davon 1 gesperrt" in response.content.decode()
+    assert "ins Sperrlager" in response.content.decode()  # #206
     assert first.part.is_locked() and not second.part.is_locked()
     assert first.part.events.get(kind=EventKind.LOCKED).comment == "Naht offen"
 

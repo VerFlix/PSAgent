@@ -480,6 +480,12 @@ def _since_recording(result: InspectionResult) -> str:
     was seit der Erfassung geschehen ist (`recorded_at`, bei einer Korrektur deren Zeitpunkt);
     strenger darf sie es stellen. „In Ordnung“ hebt also keine Sperre auf, die danach kam, auch
     wenn sie inzwischen wieder aufgehoben ist. Ein ausgesondertes Teil bleibt ausgesondert.
+
+    Maßgeblich ist bewusst der Zeitpunkt der Sperre (`PartEvent.at`), bei nacherfassten Sperren
+    also das Datum vom Papier, nicht der Zeitpunkt der Nacherfassung (#206, Felix, 20.12.2026).
+    Eine Papiersperre von vor der Erfassung hält „in Ordnung“ deshalb nicht auf, auch wenn sie
+    erst danach nacherfasst wird. Dafür sorgen das Sperrlager und der Blick in die
+    Papierformulare vor der Prüfung.
     """
     part = result.part
     if part.is_retired():

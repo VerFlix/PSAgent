@@ -285,6 +285,27 @@ def test_lender_locks_with_comment(client: Client, make_product: MakeProduct) ->
     assert (event.kind, event.comment, event.actor) == (EventKind.LOCKED, "Naht offen", lender)
 
 
+def test_lock_points_to_the_storage_for_locked_parts(
+    client: Client, make_product: MakeProduct
+) -> None:
+    """#206 (Felix, 20.12.2026): Gesperrte Teile kommen ins Sperrlager."""
+    client.force_login(make_inspector(role=Role.LENDER, qualified=False))
+    part, other = make_product("TST-K5"), make_product("TST-K6")
+
+    response = client.post(
+        reverse("inventory:part_lock", args=[part.pk]), {"comment": "Naht offen"}, follow=True
+    )
+
+    page = response.content.decode()
+    assert "gesperrt." in page
+    assert page.count("Gesperrte Teile kommen ins Sperrlager") == 1  # Hinweis, nicht doppelt
+    assert "gültiger Sachkunde" in page
+    locked_page = client.get(reverse("inventory:part_detail", args=[part.pk])).content.decode()
+    assert "ins Sperrlager" in locked_page
+    other_page = client.get(reverse("inventory:part_detail", args=[other.pk])).content.decode()
+    assert "Sperrlager" not in other_page
+
+
 def test_lock_needs_comment(client: Client, make_product: MakeProduct) -> None:
     client.force_login(make_inspector(role=Role.LENDER, qualified=False))
     part = make_product("TST-K2")

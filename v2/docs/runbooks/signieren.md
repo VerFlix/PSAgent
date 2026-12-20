@@ -61,6 +61,11 @@ Suchpfad muss dafür nicht geändert werden (#199).
 
 ## 2. Je Prüfungsrunde
 
+Vor dem Prüfen (#206): Gesperrte Teile liegen im Sperrlager. Liegen noch Papierformulare aus
+dem Notbetrieb („Sperrung“, „Ausgabe und Rückgabe“), die nicht nacherfasst sind, diese zum Teil
+durchsehen. Eine Sperre auf Papier zählt wie eine Sperre in PSAgent; das Teil nur dann „in
+Ordnung“ setzen, wenn der Grund der Sperre geprüft und behoben ist.
+
 1. In PSAgent im Prüfmodus die Runde abschließen und **„Prüfprotokoll zum Signieren (PDF)“**
    herunterladen.
 2. YubiKey anstecken (nur einen) und signieren:
@@ -82,6 +87,9 @@ Wurde ein Teil nach der Erfassung gesperrt oder ausgesondert, wird die Runde tro
 aber dieses Ergebnis wirkt nicht (#165). Die Meldung nennt Teil und Grund als Warnung, der Fall
 steht auf der Klärungsliste. Ein gesperrtes Teil in einer neuen Prüfungsrunde prüfen (oder mit
 Sachkunde auf der Teileseite entsperren); ein ausgesondertes bleibt ausgesondert.
+
+Sperrt die Runde ein Teil mit „Mangel“, weist die Meldung aufs Sperrlager hin: Das Teil kommt
+dorthin, bis es mit Sachkunde entsperrt oder ausgesondert wird (#206).
 
 ## 3. Wenn etwas nicht klappt
 

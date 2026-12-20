@@ -1,6 +1,7 @@
 <section id="runde" class="card">
   <h2>{{ round }}</h2>
   {% if messages %}<ul class="messages" role="status">{% for message in messages %}<li class="message {{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
+  <p class="hint">Vor dem Prüfen: Papierformulare aus dem Notbetrieb („Sperrung“, „Ausgabe und Rückgabe“), die noch nicht nacherfasst sind, nach dem Teil durchsehen. Eine Sperre auf Papier zählt wie eine Sperre in PSAgent: Das Teil gehört ins Sperrlager.</p>
 
   <h3>Noch ohne Ergebnis ({{ pending|length }})</h3>
   {% for part in pending %}

@@ -28,8 +28,11 @@ mit Formularnummer und Scan nacherfasst.
   - Ausgegeben wird nur, was laut dieser Mappe nicht gesperrt ist und dessen nächste Prüfung
     nach dem Rückgabedatum liegt. Teile mit „keine PSA“ brauchen keine Prüfung.
   - Neue Teile („neu, nicht freigegeben“) werden nicht ausgegeben.
-  - Sperren darf jede Person ab Verleiher, mit Grund, auf dem Formular „Sperrung“.
+  - Sperren darf jede Person ab Verleiher, mit Grund, auf dem Formular „Sperrung“. Das
+    gesperrte Teil kommt sofort ins Sperrlager.
   - Entsperren und Aussondern macht nur der PSA-Prüfer, auf dem Prüfprotokoll mit Unterschrift.
+    Vor der Prüfung die ausgefüllten Formulare „Sperrung“ und „Ausgabe und Rückgabe“ zum Teil
+    ansehen; eine Sperre auf Papier gilt wie eine Sperre in PSAgent.
   - Neue Reservierungen werden nur vorgemerkt und nach der Wiederherstellung geprüft.
   - Für jede Ausgabe ein eigenes Formular „Ausgabe und Rückgabe“; kein Blatt wegwerfen,
     verschriebene Blätter durchstreichen und behalten.
@@ -116,7 +119,7 @@ Laufende Ausleihen und Reservierungen, die in den nächsten vier Wochen beginnen
     feld[Datum Rückgabe], feld[Kurzkontrolle bei Rückgabe #kaestchen],
   )
   #feld[Rückgabe-Kommentar (besondere Vorkommnisse, harter Sturz, Kontakt mit Chemikalien)]
-  #feld[#kaestchen Sperrung nötig, Teil (EI) und Grund:]
+  #feld[#kaestchen Sperrung nötig (Teil sofort ins Sperrlager), Teil (EI) und Grund:]
   #grid(
     columns: (1fr, 1fr),
     gutter: 16pt,
@@ -128,7 +131,8 @@ Laufende Ausleihen und Reservierungen, die in den nächsten vier Wochen beginnen
 #let sperrung(blatt) = [
   #kopf(blatt)
   #v(4pt)
-  Je Zeile eine Sperrung. Das gesperrte Teil wird nicht mehr ausgegeben.
+  Je Zeile eine Sperrung. Das gesperrte Teil kommt sofort ins Sperrlager und wird nicht mehr
+  ausgegeben, bis der PSA-Prüfer es entsperrt oder aussondert.
   #table(
     columns: (1fr, 2.2fr, auto, 1fr, 1fr),
     inset: 5pt,
@@ -140,7 +144,8 @@ Laufende Ausleihen und Reservierungen, die in den nächsten vier Wochen beginnen
 #let pruefprotokoll(blatt) = [
   #kopf(blatt)
   #v(4pt)
-  Nur für PSA-Prüfer mit gültiger Sachkunde. Ergebnis je Teil ankreuzen.
+  Nur für PSA-Prüfer mit gültiger Sachkunde. Vorher die ausgefüllten Formulare „Sperrung“ und
+  „Ausgabe und Rückgabe“ zum Teil ansehen. Ergebnis je Teil ankreuzen.
   #table(
     columns: (1fr, auto, auto, auto, 1.6fr, auto, auto),
     inset: 5pt,

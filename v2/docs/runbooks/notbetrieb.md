@@ -56,8 +56,12 @@ Die Regeln stehen auch auf dem Deckblatt der Mappe:
 - Neue Teile („neu, nicht freigegeben“) werden nicht ausgegeben.
 - **Für jede Ausgabe ein eigenes Formular A.** Teile mit EI, Entleiher mit Adresse und Telefon
   oder E-Mail, Zeitraum, beide Unterschriften. Die Rückgabe kommt auf dasselbe Blatt.
-- **Sperren** auf Formular S, mit Grund. Entsperren und Aussondern nur der PSA-Prüfer auf dem
+- **Sperren** auf Formular S, mit Grund. Das gesperrte Teil kommt **sofort ins Sperrlager**, bis
+  eine Person mit gültiger Sachkunde es entsperrt oder aussondert (#206). Das gilt auch für eine
+  Sperre bei der Rückgabe auf Formular A. Entsperren und Aussondern nur der PSA-Prüfer auf dem
   Prüfprotokoll P.
+- **Vor jeder Prüfung** die ausgefüllten Formulare S und A zum Teil ansehen. Eine Sperre auf
+  Papier zählt wie eine Sperre in PSAgent, auch bevor sie nacherfasst ist (#206).
 - Neue Reservierungen nur vormerken; sie werden nach dem Ausfall geprüft und eingetragen.
 - Kein Blatt wegwerfen. Verschriebene Blätter durchstreichen und behalten: Eine fehlende Nummer
   landet sonst auf der Klärungsliste.
@@ -71,6 +75,12 @@ Sobald PSAgent wieder läuft, möglichst **innerhalb von 7 Tagen**, unter „Not
 
 1. **Sperrungen** (Formular S), damit gesperrte Teile nicht wieder ausgegeben werden. Erfassen
    darf jede Person ab Verleiher.
+   Die Sperre gilt mit dem Datum vom Papier. Hat eine Prüfungsrunde das Teil nach diesem Datum,
+   aber vor der Nacherfassung als „in Ordnung“ erfasst, hebt sie die Sperre beim Signieren auf
+   (#206, bewusst so festgelegt). Darum liegt das Teil bis dahin im Sperrlager, und vor dem
+   Prüfen werden die Papierformulare angesehen. Wer im Normalbetrieb prüft, solange noch
+   Formulare aus dem Notbetrieb offen sind, sieht sie vorher durch; der Prüfmodus erinnert
+   daran.
 2. **Ausgaben und Rückgaben** (Formular A). Erfassen darf, wer verleihen darf: Verleiher und
    Trainer/Materialwart ihre eigenen Formulare, PSA-Sachkundige und Admin alle.
 3. **Prüfprotokolle** (Formular P), „Prüfprotokolle nacherfassen“ (#80):

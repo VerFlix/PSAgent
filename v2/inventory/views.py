@@ -48,6 +48,7 @@ from inventory.models import (
     normalize_ei,
 )
 from inventory.services import (
+    LOCK_STORAGE,
     InventoryError,
     attach_document,
     create_product,
@@ -160,6 +161,7 @@ def part_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "may_ppe_documents": has_right(user, Right.PPE_DOCUMENTS),
         "may_lend": status != PartStatus.RETIRED and has_right(user, Right.LEND),
         "comment_form": CommentForm(),
+        "lock_storage": LOCK_STORAGE,
     }
     return render(request, "inventory/part_detail.html", context)
 
@@ -287,7 +289,7 @@ def _event(request: HttpRequest, pk: int, kind: EventKind, done: str) -> HttpRes
     except InventoryError as error:
         messages.error(request, str(error))
     else:
-        messages.success(request, f"{part} {done}.")
+        messages.success(request, f"{part} {done}.")  # Sperrlager-Hinweis steht auf der Seite
     return redirect("inventory:part_detail", pk=part.pk)
 
 

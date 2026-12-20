@@ -83,6 +83,7 @@ def test_return_by_scanning_with_damage(page: Page, site: str) -> None:
     finish_return(page)
 
     expect(page.get_by_text("Zurückgenommen: 1 Teil, davon 1 gesperrt.")).to_be_visible()
+    expect(page.get_by_text("Gesperrte Teile kommen ins Sperrlager")).to_be_visible()  # #206
     event = PartEvent.objects.get(part=helmet.part, kind=EventKind.LOCKED)
     assert event.comment == "Sturz belastet"
 
@@ -107,5 +108,6 @@ def test_report_damage(page: Page, site: str) -> None:
     page.get_by_role("button", name="Sperren").click()
 
     expect(page.get_by_text("Gesperrt: Einfachseil 50 m DAV-HL-S-21.")).to_be_visible()
+    expect(page.get_by_text("Gesperrte Teile kommen ins Sperrlager")).to_be_visible()  # #206
     event = PartEvent.objects.get(part=rope, kind=EventKind.LOCKED)
     assert event.comment == "Chemikalien / Hitze: Mantel verfärbt"

@@ -58,6 +58,7 @@ def test_lender_locks_on_phone(device_page: Page, site: str) -> None:
     device_page.get_by_role("button", name="Sperren").click()
 
     expect(device_page.get_by_text("gesperrt", exact=True).first).to_be_visible()
+    expect(device_page.get_by_text("Gesperrte Teile kommen ins Sperrlager")).to_be_visible()  # #206
     assert_fits_width(device_page)
     assert part.is_locked()
 

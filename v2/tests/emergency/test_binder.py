@@ -141,6 +141,19 @@ def test_parity_22_rules_on_first_page(make_part: MakePart) -> None:
     assert "Notfallmappe" in first
     assert "nicht gesperrt" in first and "nach dem Rückgabedatum" in first
     assert "nur vorgemerkt" in first
+    assert "Sperrlager" in first  # #206
+
+
+def test_lock_and_inspection_forms_point_to_storage_and_papers(make_part: MakePart) -> None:
+    """#206 (Felix, 20.12.2026): Sperrlager auf Formular S, Papierformulare vor der Prüfung."""
+    make_part()
+
+    all_pages = pages(pdf_of(service.create_binder(actor=None)))
+
+    lock_form = next(page for page in all_pages if "Formular S-" in page)
+    assert "Sperrlager" in lock_form
+    inspection_form = next(page for page in all_pages if "Formular P-" in page)
+    assert "Sperrung" in inspection_form and "Ausgabe und Rückgabe" in inspection_form
 
 
 def test_binder_file_matches_checksum(make_part: MakePart) -> None:
