@@ -381,5 +381,6 @@ def test_probe_checks_the_app_user_and_every_timer_command() -> None:
 
     assert 'datenbankbenutzer.sh" --pruefen' in probe
     assert "run --rm migrate" in probe
+    assert "WAL-Archiv: Zustand nicht lesbar" in probe  # zustand.sh fragt als Besitzer
     for command in sorted(SCHEDULED):
         assert f'"{command}' in probe, command

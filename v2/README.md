@@ -211,8 +211,12 @@ Images unter `ghcr.io/verflix/psagent:sha-<commit>` und `ghcr.io/verflix/psagent
 (PostgreSQL 17 mit WAL-G) ab, je für amd64 und arm64. Die Dateien für den Server liegen in `deploy/`:
 
 - `compose.yaml`: App (nur auf `127.0.0.1:8000`) und PostgreSQL, Geheimnisse aus
-  `/etc/psagent/psagent.env` (Vorlage `psagent.env.example`)
-- `update.sh sha-<commit>`: Version holen, migrieren, starten, auf `/healthz` warten
+  `/etc/psagent/psagent.env` (Vorlage `psagent.env.example`); das Passwort des
+  Datenbank-Besitzers nur in `/etc/psagent/db.env`, die App sieht es nie (#169)
+- `update.sh sha-<commit>`: Version holen, als Besitzer migrieren, Rechte vergeben, starten, auf
+  `/healthz` warten, Datenbankbenutzer prüfen
+- `datenbankbenutzer.sh [--pruefen]`: App-Benutzer `psagent_app` ohne Superuser-Rechte
+  einrichten oder prüfen (#169)
 - `manage.sh <befehl>`: Verwaltungsbefehl im laufenden Container
 - `sicherung.sh`: nächtliche Sicherung nach Unraid (#23); WAL-Abschnitte gehen laufend raus,
   alles mit dem öffentlichen PGP-Schlüssel verschlüsselt, Kettenköpfe lesbar
@@ -224,10 +228,11 @@ Images unter `ghcr.io/verflix/psagent:sha-<commit>` und `ghcr.io/verflix/psagent
 - `systemd/`: Timer für `kettenkopf`, `kette_pruefen`, die Sicherung, `loeschfristen`,
   `erinnerungen`, `notfallmappe` und den Zustand
 
-Einrichtung, Update und Prüfliste: `docs/runbooks/server-einrichten.md`. Sicherung, Probe und
-Ernstfall: `docs/runbooks/sicherung.md`. Monitoring mit Uptime Kuma und ntfy:
-`docs/runbooks/monitoring.md`. Den ganzen Ablauf spielt der CI-Job „Sicherung und
-Wiederherstellung (Probe)“ mit Wegwerf-Schlüsseln einmal echt durch.
+Einrichtung, Update und Prüfliste: `docs/runbooks/server-einrichten.md`. Datenbankbenutzer der
+App: `docs/runbooks/datenbankbenutzer.md`. Sicherung, Probe und Ernstfall:
+`docs/runbooks/sicherung.md`. Monitoring mit Uptime Kuma und ntfy: `docs/runbooks/monitoring.md`.
+Den ganzen Ablauf spielt der CI-Job „Sicherung und Wiederherstellung (Probe)“ mit
+Wegwerf-Schlüsseln einmal echt durch.
 
 ## Testdaten im Format des Altsystems
 

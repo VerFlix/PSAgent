@@ -11,12 +11,13 @@
 # --kopf       Kettenkopf aus der letzten Zeugen-Mail; `kette_pruefen` prüft, ob er noch passt.
 #
 # Voraussetzungen: docs/runbooks/server-einrichten.md, Schritte 1–5 (Docker, Tailscale,
-# /etc/psagent mit psagent.env, image.env und sicherung/), leere Ordner postgres/ und media/ unter
-# /var/lib/psagent. Nichts wird überschrieben. Die Passphrase fragt das Skript ab (oder aus
-# WALG_PGP_KEY_PASSPHRASE); der private Schlüssel bleibt nur in kurzlebigen Containern.
+# /etc/psagent mit psagent.env, db.env, image.env und sicherung/), leere Ordner postgres/ und
+# media/ unter /var/lib/psagent. Nichts wird überschrieben. Die Passphrase fragt das Skript ab
+# (oder aus WALG_PGP_KEY_PASSPHRASE); der private Schlüssel bleibt nur in kurzlebigen Containern.
 #
 # Ablauf: Schlüssel prüfen, neueste Vollsicherung holen, WAL bis zum letzten Stand nachspielen,
-# Dateien holen, migrieren, starten, Hash-Kette prüfen. Rückgabewert wie `kette_pruefen`
+# Dateien holen, als Besitzer migrieren, Rechte und Passwort des App-Benutzers setzen
+# (datenbankbenutzer.sh, #169), starten, Hash-Kette prüfen. Rückgabewert wie `kette_pruefen`
 # (0 unverändert, 1 verändert, 2 nicht prüfbar); andere Fehler enden mit 1.
 set -euo pipefail
 
@@ -54,7 +55,7 @@ started="$(date +%s)"
 
 [[ -f "$key" && -r "$key" ]] || die "Schlüsseldatei nicht lesbar: $key"
 key="$(cd "$(dirname "$key")" && pwd)/$(basename "$key")"
-for file in image.env psagent.env sicherung/public.asc; do
+for file in image.env psagent.env db.env sicherung/public.asc; do
     [[ -f "$etc/$file" ]] || die "$etc/$file fehlt (Runbook server-einrichten.md, Schritt 5)."
 done
 for dir in postgres media; do
@@ -132,7 +133,8 @@ fi
 echo "5/6 Migrieren und starten"
 unset WALG_PGP_KEY_PASSPHRASE
 "${compose[@]}" up -d db
-"${compose[@]}" run --rm app python manage.py migrate --noinput
+"${compose[@]}" run --rm migrate
+"$here/datenbankbenutzer.sh"
 "${compose[@]}" up -d app
 for ((i = 0; ; i++)); do
     health="$(docker inspect --format '{{.State.Health.Status}}' psagent-app-1 2>/dev/null)" \
@@ -141,6 +143,7 @@ for ((i = 0; ; i++)); do
     ((i < 60)) || die "App meldet sich nicht gesund; Protokoll: docker compose logs app"
     sleep 5
 done
+"$here/datenbankbenutzer.sh" --pruefen || die "Datenbankbenutzer der App stimmt nicht (siehe oben)."
 
 if [[ "$mode" == --ernstfall ]]; then
     # Die neue Zeitlinie in die Sicherung, dann sofort eine frische Vollsicherung.

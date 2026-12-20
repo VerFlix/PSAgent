@@ -36,7 +36,8 @@ APP = "psagent_app"
 def query(sql: str, params: list[Any] | None = None) -> list[tuple[Any, ...]]:
     with connection.cursor() as cursor:
         cursor.execute(sql, params)
-        return cursor.fetchall()
+        rows: list[tuple[Any, ...]] = cursor.fetchall()
+        return rows
 
 
 def grant_rights() -> None:
@@ -58,7 +59,7 @@ def as_app(db: None) -> Iterator[None]:
     become(None)
 
 
-def error_of(statement: str) -> type[Exception] | None:
+def error_of(statement: str) -> type[BaseException] | None:
     """Führt `statement` in einem Sicherungspunkt aus; gibt die Fehlerklasse von psycopg zurück."""
     try:
         with transaction.atomic(), connection.cursor() as cursor:
@@ -186,7 +187,7 @@ def test_rights_on_every_table(as_app: None) -> None:
         query(
             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
             " WHERE n.nspname = 'public' AND c.relkind = 'S'"
-            " AND NOT has_sequence_privilege(c.oid, 'USAGE')"
+            " AND NOT CASE WHEN c.relkind = 'S' THEN has_sequence_privilege(c.oid, 'USAGE') END"
         )
         == []
     )
@@ -224,6 +225,8 @@ def test_tables_of_later_migrations_get_their_rights(db: None) -> None:
     assert error_of("DELETE FROM neu_alt") is psycopg.errors.InsufficientPrivilege
     assert error_of("UPDATE neu_alt SET wert = wert") is psycopg.errors.InsufficientPrivilege
     assert error_of("SELECT 1 FROM neu_alt FOR UPDATE") is None
+    # UPDATE auf id darf die App nur für FOR UPDATE; ein echtes UPDATE hält der Trigger auf.
+    assert error_of("UPDATE neu_alt SET id = id") is psycopg.errors.RestrictViolation
 
 
 # --- Betrieb als App-Benutzer ---

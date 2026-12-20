@@ -5,6 +5,9 @@
 # - Die Datenbank hat keinen Port nach außen.
 # - Geheimnisse stehen nur in /etc/psagent/psagent.env (Vorlage: psagent.env.example), die
 #   Version der Images in /etc/psagent/image.env (PSAGENT_IMAGE_TAG=sha-…).
+# - Zwei Datenbankbenutzer (#169): Die App verbindet sich als psagent_app ohne Superuser-Rechte
+#   (Rechte: datenbankbenutzer.sql). Besitzer der Tabellen ist psagent; sein Passwort steht nur in
+#   /etc/psagent/db.env (Vorlage: db.env.example), die nur db und migrate lesen, nie die App.
 # - Sicherung nach Unraid: docs/runbooks/sicherung.md; Schlüssel in /etc/psagent/sicherung/.
 name: psagent
 
@@ -24,7 +27,9 @@ services:
       - archive_command=test -e /etc/psagent/sicherung/probe || wal-g wal-push %p
       - -c
       - archive_timeout=60
-    env_file: [/etc/psagent/psagent.env]
+    # psagent.env für die WAL-G-Werte, db.env zuletzt: Ihr POSTGRES_PASSWORD (Besitzer) gilt. Es
+    # wirkt nur beim ersten Start mit leerem Datenordner.
+    env_file: [/etc/psagent/psagent.env, /etc/psagent/db.env]
     # Nameserver fest auf MagicDNS von Tailscale (#194). Docker übernimmt den Nameserver des Hosts
     # nur beim Start eines Containers; nach einem Neustart des Servers starten die Container, bevor
     # Tailscale ihn einträgt, und blieben bis zum nächsten Start ohne DNS (WAL-G fände Unraid nicht,
@@ -57,11 +62,12 @@ services:
   app:
     image: ghcr.io/verflix/psagent:${PSAGENT_IMAGE_TAG:?PSAGENT_IMAGE_TAG fehlt (/etc/psagent/image.env)}
     restart: unless-stopped
-    env_file: [/etc/psagent/psagent.env]
+    env_file: [/etc/psagent/psagent.env] # nie db.env (#169)
     dns: [100.100.100.100] # wie bei db (#194): Zeitstempeldienst, Mail über Microsoft 365
     environment:
       DJANGO_SETTINGS_MODULE: psagent.settings.prod
       POSTGRES_HOST: db
+      POSTGRES_USER: psagent_app # ohne Superuser-Rechte (#169); Passwort in psagent.env
       PSAGENT_MEDIA_ROOT: /var/lib/psagent/media
       PSAGENT_WITNESS_DIR: /var/lib/psagent/kettenkopf
       # Anfragen von `tailscale serve` kommen über das Gateway des Docker-Netzes (unten).
@@ -91,6 +97,23 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+
+  # Migrationen als Besitzer der Tabellen (#169). Startet nie von selbst (Profil), nur kurz mit
+  # `docker compose run --rm migrate` aus update.sh, wiederherstellen.sh und der Sicherungsprobe;
+  # danach vergibt datenbankbenutzer.sh die Rechte für neue Tabellen.
+  migrate:
+    image: ghcr.io/verflix/psagent:${PSAGENT_IMAGE_TAG:?PSAGENT_IMAGE_TAG fehlt (/etc/psagent/image.env)}
+    profiles: [migrate]
+    env_file: [/etc/psagent/psagent.env, /etc/psagent/db.env]
+    environment:
+      DJANGO_SETTINGS_MODULE: psagent.settings.prod
+      POSTGRES_HOST: db
+      POSTGRES_USER: psagent
+    command: [python, manage.py, migrate, --noinput]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [psagent]
 
 networks:
   psagent:
