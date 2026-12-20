@@ -56,6 +56,18 @@ def test_app_comes_from_ghcr_with_a_pinned_version() -> None:
     assert image.startswith("ghcr.io/verflix/psagent:${PSAGENT_IMAGE_TAG:?")
 
 
+def test_app_runs_as_user_and_group_10001() -> None:
+    """#190: Runbook und Probe geben /etc/psagent/certs der Gruppe 10001; ohne --gid bekam die App
+    eine Systemgruppe (999) und konnte die Zertifikate nicht lesen (Fehler 500 beim Passkey)."""
+    dockerfile = (V2 / "Dockerfile").read_text()
+    assert re.search(r"groupadd --system --gid 10001 psagent", dockerfile)
+    assert re.search(r"useradd --system --uid 10001 --gid 10001 ", dockerfile)
+    assert "USER psagent" in dockerfile
+    probe = (DEPLOY / "probe" / "sicherungsprobe.sh").read_text()
+    assert '"$kennung" == 10001:10001' in probe
+    assert "-g 10001 -m 640" in probe  # graph.pem wie in mail-m365.md
+
+
 def test_secrets_come_from_a_file_outside_the_repo() -> None:
     services = compose()["services"]
 
