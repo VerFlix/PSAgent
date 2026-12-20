@@ -15,6 +15,7 @@ from inspections.models import (
     RoundEvent,
     RoundEventKind,
     RoundState,
+    SkippedEffect,
 )
 from inspections.services import (
     InspectionError,
@@ -274,10 +275,14 @@ def test_retired_part_cannot_be_inspected(make_part: MakePart, inspector: User) 
         signed_inspection(inspector, [part])
 
 
-def test_part_retired_before_signing_aborts_whole_round(
+def test_part_retired_before_signing_is_skipped_and_round_still_signed(
     make_part: MakePart, inspector: User
 ) -> None:
-    """Abbruch mitten im Abschluss: Die Wirkung auf das erste Teil wird zurückgenommen."""
+    """Inzwischen ausgesondert (#165, Felix, 20.12.2026): Die Runde bricht nicht mehr ab.
+
+    Das ausgesonderte Teil bleibt ohne Wirkung (`SkippedEffect`), das andere wird freigegeben.
+    Dass ein Abbruch mitten im Signieren nichts hinterlässt, prüft der Test danach.
+    """
     first, second = make_part(), make_part()
     round_ = start_round(actor=inspector)
     record_result(round_, first, Outcome.PASSED, actor=inspector, next_due=in_days(365))
@@ -285,12 +290,13 @@ def test_part_retired_before_signing_aborts_whole_round(
     close_round(round_, actor=inspector)
     record_event(second, EventKind.RETIRED, actor=inspector, comment="inzwischen ausgesondert")
 
-    with pytest.raises(ValueError, match="ausgesondert"):
-        sign(round_, actor=inspector)
+    sign(round_, actor=inspector)
 
-    assert round_.state() == RoundState.CLOSED
-    assert first.status() == PartStatus.NEW
-    assert not PartEvent.objects.filter(inspection_result__isnull=False).exists()
+    assert round_.state() == RoundState.SIGNED
+    assert (first.status(), second.status()) == (PartStatus.RELEASED, PartStatus.RETIRED)
+    assert next_inspection_due(second) is None
+    assert SkippedEffect.objects.get().result.part == second
+    assert not PartEvent.objects.filter(part=second, inspection_result__isnull=False).exists()
 
 
 def test_failure_in_the_middle_of_signing_leaves_nothing(

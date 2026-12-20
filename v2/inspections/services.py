@@ -108,6 +108,14 @@ def _validate(
         raise InspectionError(f"{part} ist ausgesondert.")
     if result in OUTCOMES_WITH_COMMENT and not comment.strip():
         raise InspectionError(f"„{result.label}“ braucht einen Kommentar.")
+    # Fachregel (#165, Felix, 20.12.2026): Wer ein gesperrtes Teil für in Ordnung erklärt, sagt
+    # warum. Nicht bei Übernahmen aus dem Altsystem (ohne Konto) und Papierprotokollen (#80).
+    regular = actor is not None and performed_on is None
+    if result == Outcome.PASSED and regular and not comment.strip() and part.is_locked():
+        raise InspectionError(
+            f"{part} ist gesperrt. Bitte im Kommentar angeben, warum das Teil wieder benutzt "
+            "werden darf."
+        )
     if result == Outcome.PASSED and next_due is None:
         raise InspectionError("„in Ordnung“ braucht das Datum der nächsten Prüfung.")
     if result == Outcome.RETIRE and next_due is not None:
@@ -120,6 +128,15 @@ def _validate(
         if performed_on is None and next_due <= timezone.localdate():
             raise InspectionError("Die nächste Prüfung muss in der Zukunft liegen.")
     return result
+
+
+def _lock_part(part: Part) -> None:
+    """Sperrt die Zeile des Teils, bevor ein Ergebnis geprüft wird (#165).
+
+    Eine gleichzeitige Sperre liegt dann vor oder nach der Prüfung, nie dazwischen.
+    Reihenfolge wie beim Signieren: erst die Runde, dann das Teil.
+    """
+    Part.objects.select_for_update().get(pk=part.pk)
 
 
 def _performed_on(round_: InspectionRound) -> date | None:
@@ -263,6 +280,7 @@ def record_result(
         raise InspectionError(
             f"{part} ist in {round_} bereits erfasst; Änderungen sind Korrekturen."
         )
+    _lock_part(part)
     checked = _validate(
         part, outcome, comment, next_due, actor=actor, performed_on=_performed_on(round_)
     )
@@ -313,6 +331,7 @@ def correct_result(
     _require_state(target, RoundState.OPEN)
     if target.pk != previous.round_id and target.results.filter(part=previous.part).exists():
         raise InspectionError(f"{previous.part} ist in {target} bereits erfasst.")
+    _lock_part(previous.part)
     checked = _validate(
         previous.part, outcome, comment, next_due, actor=actor, performed_on=_performed_on(target)
     )
@@ -454,17 +473,58 @@ def _later_activity(part: Part, since: datetime, round_: InspectionRound) -> str
     return ""
 
 
+def _since_recording(result: InspectionResult) -> str:
+    """Warum ein Ergebnis beim Signieren nicht wirken darf; leer, wenn nichts dagegen spricht.
+
+    Fachregel (#165, Felix, 20.12.2026): Eine Unterschrift stellt ein Teil nie lockerer als das,
+    was seit der Erfassung geschehen ist (`recorded_at`, bei einer Korrektur deren Zeitpunkt);
+    strenger darf sie es stellen. „In Ordnung“ hebt also keine Sperre auf, die danach kam, auch
+    wenn sie inzwischen wieder aufgehoben ist. Ein ausgesondertes Teil bleibt ausgesondert.
+    """
+    part = result.part
+    if part.is_retired():
+        return "Das Teil wurde nach der Erfassung ausgesondert."
+    if result.outcome == Outcome.PASSED:
+        locks = part.events.filter(kind=EventKind.LOCKED, at__gt=result.recorded_at)
+        if (lock := locks.order_by("at", "id").last()) is not None:
+            return (
+                f"Das Teil wurde nach der Erfassung gesperrt "
+                f"({timezone.localtime(lock.at):%d.%m.%Y %H:%M}: {lock.comment}). "
+                "Für die Freigabe braucht es eine neue Prüfung."
+            )
+    return ""
+
+
+def _lock_parts_of(round_: InspectionRound) -> None:
+    """Sperrt die Zeilen der Teile in fester Reihenfolge, bevor ihr Zustand geprüft wird.
+
+    Eine gleichzeitige Sperre (`record_event`) wartet so auf das Signieren oder kommt vorher
+    zum Zug; die Prüfung sieht sie dann. Gleiche Reihenfolge wie beim Verleih.
+    """
+    parts = round_.current_results().values("part_id")
+    list(Part.objects.select_for_update().filter(pk__in=parts).order_by("pk"))
+
+
 def _apply(round_: InspectionRound, *, actor: User | None, at: datetime) -> None:
     """Überträgt die Ergebnisse auf die Teile. Läuft in der Transaktion des Aufrufers.
 
     Nacherfasste Runden (#80) wirken mit dem Datum vom Papier, aber nur, wenn am Teil seitdem
-    nichts geschah; sonst bleibt das Ergebnis ohne Wirkung und kommt auf die Klärungsliste.
+    nichts geschah. Reguläre Runden wirken nur, soweit sie das Teil nicht lockerer stellen als
+    das, was seit der Erfassung geschah (#165). Sonst bleibt das Ergebnis ohne Wirkung und kommt
+    auf die Klärungsliste; die übrigen Teile wirken normal. Übernahmen aus dem Altsystem wirken
+    wie bisher.
     """
+    _lock_parts_of(round_)
     backfilled = round_.performed_at is not None
+    regular = not backfilled and round_.inspector_id is not None
     effect_at = min(round_.performed_at, at) if round_.performed_at is not None else at
     for result in round_.current_results():
         part = result.part
-        if backfilled and (reason := _later_activity(part, effect_at, round_)):
+        if backfilled:
+            reason = _later_activity(part, effect_at, round_)
+        else:
+            reason = _since_recording(result) if regular else ""
+        if reason:
             SkippedEffect.objects.create(result=result, reason=reason)
             continue
 

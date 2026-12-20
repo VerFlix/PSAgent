@@ -10,8 +10,11 @@
   <input id="due-{{ part.pk }}{% if result %}-c{% endif %}" type="date" name="next_due" value="{% if result and result.next_due %}{{ result.next_due|date:'Y-m-d' }}{% else %}{{ suggestion|date:'Y-m-d' }}{% endif %}">
   <button type="button" data-set-date="{{ suggestion_short|date:'Y-m-d' }}">+6 Monate</button>
   <button type="button" data-set-date="{{ suggestion|date:'Y-m-d' }}">+1 Jahr</button>
-  <label for="comment-{{ part.pk }}{% if result %}-c{% endif %}">Kommentar (Pflicht bei Mangel und Aussondern)</label>
-  <input id="comment-{{ part.pk }}{% if result %}-c{% endif %}" name="comment" maxlength="2000" value="{{ result.comment|default:'' }}">
+  {% with lock=part.current_lock %}
+  {% if lock %}<p class="message warning">{{ part.name }} ist gesperrt seit {{ lock.at|date:"d.m.Y H:i" }}: {{ lock.comment }}<br>Bei „in Ordnung“ bitte im Kommentar angeben, warum das Teil wieder benutzt werden darf.</p>{% endif %}
+  <label for="comment-{{ part.pk }}{% if result %}-c{% endif %}">Kommentar (Pflicht bei Mangel und Aussondern{% if lock %}, bei diesem gesperrten Teil auch bei „in Ordnung“{% endif %})</label>
+  <input id="comment-{{ part.pk }}{% if result %}-c{% endif %}" name="comment" maxlength="2000" value="{{ result.comment|default:'' }}"{% if lock %} required{% endif %}>
+  {% endwith %}
   <p class="hint">{{ no_names }}</p>
   <button type="submit" class="primary">Speichern</button>
 </form>

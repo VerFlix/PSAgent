@@ -110,5 +110,6 @@ braucht einen Text und wird nur angehängt. Typische Fälle:
 | Doppelbuchung: Ausgabe aus Formular … nicht eingetragen | Die überschneidende Reservierung stornieren und die Ausgabe übernehmen, oder die Ausgabe mit Begründung verwerfen |
 | Ausgabe/Rückgabe aus Formular … prüfen | Z. B. gesperrtes Teil oder Prüfung überfällig: Teil prüfen lassen, Fall mit Ergebnis klären |
 | Prüfprotokoll …: Ergebnis für … nicht übernommen | Am Teil geschah nach dem Datum vom Papier schon etwas. Teil ansehen und, falls nötig, in einer neuen Prüfungsrunde prüfen; dann mit Ergebnis klären |
+| Prüfungsrunde #… vom …: Ergebnis für … (EI …) nicht übernommen | Kein Notbetrieb: Das Teil wurde nach der Erfassung gesperrt oder ausgesondert (#165). Grund ansehen, Teil in einer neuen Prüfungsrunde prüfen; dann mit Ergebnis klären |
 
 Die Liste sollte nach jedem Notbetrieb leer werden. Bleibt etwas offen, Felix informieren.

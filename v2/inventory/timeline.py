@@ -49,18 +49,24 @@ def timeline(part: Part, *, with_names: bool) -> list[Entry]:
     results = (
         InspectionResult.objects.filter(part=part, round_id__in=effective)
         .exclude(correction__round_id__in=effective)
-        .select_related("round__inspector")
+        .select_related("round__inspector", "skipped")
     )
     for result in results:
-        detail = f"nächste Prüfung {result.next_due:%d.%m.%Y}" if result.next_due else ""
+        details = [f"nächste Prüfung {result.next_due:%d.%m.%Y}"] if result.next_due else []
         if result.comment:
-            detail = f"{detail} · {result.comment}" if detail else result.comment
+            details.append(result.comment)
+        title = f"PSA-Prüfung: {result.get_outcome_display()}"
+        # Ohne Wirkung auf das Teil (#80, #165): sichtbar, aber gekennzeichnet.
+        skipped = getattr(result, "skipped", None)
+        if skipped is not None:
+            title += " (nicht übernommen)"
+            details.append(skipped.reason)
         entries.append(
             Entry(
                 result.recorded_at,
                 "pruefung",
-                f"PSA-Prüfung: {result.get_outcome_display()}",
-                detail,
+                title,
+                " · ".join(details),
                 result.round.inspector_display,
             )
         )
