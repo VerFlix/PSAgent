@@ -6,6 +6,8 @@
 #   - auf /var/lib/psagent ist genug Platz frei
 #   - die SSD meldet sich gesund (SMART-Gesamturteil, keine neu zugewiesenen oder schwebenden
 #     Sektoren); viele SSDs melden ihre Abnutzung nicht, darum zählen diese Werte
+#   - db und app lösen den Namen von Unraid auf (#194): ohne Nameserver im Container scheitert das
+#     WAL-Archiv, obwohl beide gesund sind
 #   - das SFTP-Ziel auf Unraid ist erreichbar und hat den erwarteten Host-Schlüssel
 #     (sicherungsziel.sh); die WAL-Abschnitte gehen laufend raus, ohne diese Prüfung
 #
@@ -22,12 +24,22 @@ min_free="${PSAGENT_MIN_FREI_PROZENT:-15}"
 max_waiting="${PSAGENT_MAX_WAL_WARTEND:-10}"
 compose=(docker compose --project-directory "$here" --env-file "$etc/image.env")
 
+wert() { # wie sicherungsziel.sh: nur den einen Wert lesen, die Datei nie ausführen
+    grep -E "^$1=" "$etc/psagent.env" 2>/dev/null | tail -n 1 | cut -d= -f2- \
+        | sed -E "s/^\"(.*)\"$/\\1/; s/^'(.*)'$/\\1/" || true
+}
+
 problems=()
+healthy=()
 
 for service in app db; do
     health="$(docker inspect --format '{{.State.Health.Status}}' "psagent-$service-1" 2>/dev/null)" \
         || health="läuft nicht"
-    [[ "$health" == healthy ]] || problems+=("$service: $health")
+    if [[ "$health" == healthy ]]; then
+        healthy+=("$service")
+    else
+        problems+=("$service: $health")
+    fi
 done
 
 if [[ ! " ${problems[*]} " =~ " db: " ]]; then
@@ -43,6 +55,18 @@ if [[ ! " ${problems[*]} " =~ " db: " ]]; then
     else
         problems+=("WAL-Archiv: Zustand nicht lesbar")
     fi
+fi
+
+# DNS in den Containern (#194). getent ahosts statt hosts: hosts fragte bei einer IP-Adresse
+# rückwärts und scheiterte ohne Eintrag; ahosts nimmt eine IP-Adresse ohne DNS an.
+unraid="$(wert WALG_SSH_PREFIX)"
+unraid="${unraid#ssh://}"
+unraid="${unraid%%/*}"
+if [[ -n "$unraid" ]]; then
+    for service in "${healthy[@]}"; do
+        timeout 30 "${compose[@]}" exec -T "$service" getent ahosts "$unraid" </dev/null >/dev/null 2>&1 \
+            || problems+=("$service: kann $unraid nicht auflösen (DNS im Container; monitoring.md, Abschnitt 5)")
+    done
 fi
 
 used="$(df --output=pcent "$var" 2>/dev/null | tail -n 1 | tr -dc '0-9')" || used=""

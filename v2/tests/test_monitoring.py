@@ -6,6 +6,7 @@ ntfy aufs Handy, Zustand stündlich. Erreichbarkeit und HTTPS-Zertifikat prüft 
 """
 
 import configparser
+import json
 import shutil
 import subprocess
 import sys
@@ -264,6 +265,8 @@ def test_status_is_fine_when_everything_is_healthy(host: Path) -> None:
         ({"FAKE_SMART_NEU": "8"}, "SMART /dev/sda: Reallocated_Sector_Ct 8"),
         ({"FAKE_SMART_SCAN": ""}, "SMART: kein Laufwerk gefunden"),
         ({"FAKE_KEY": ""}, f"SFTP-Ziel nicht erreichbar ({target.HOST}:822)"),
+        ({"FAKE_KEIN_DNS": "db"}, f"db: kann {target.HOST} nicht auflösen"),
+        ({"FAKE_KEIN_DNS": "app"}, f"app: kann {target.HOST} nicht auflösen"),
     ],
 )
 def test_status_names_what_is_wrong(host: Path, env: dict[str, str], reason: str) -> None:
@@ -289,6 +292,52 @@ def test_status_skips_the_archive_while_the_database_is_down(host: Path) -> None
     assert result.returncode == 1
     assert "WAL-Archiv" not in result.stderr
     assert "pg_stat_archiver" not in (host / "aufrufe.jsonl").read_text()
+
+
+def lookups(base: Path) -> list[list[str]]:
+    """Die getent-Aufrufe aus dem Protokoll des falschen docker."""
+    calls = (json.loads(line)["args"] for line in (base / "aufrufe.jsonl").read_text().splitlines())
+    return [args for args in calls if "getent" in args]
+
+
+def test_status_resolves_the_backup_target_in_both_containers(host: Path) -> None:
+    """#194: Nach einem Neustart waren beide Container gesund, lösten aber nichts auf."""
+    result = status(host)
+
+    assert result.returncode == 0, result.stderr
+    assert [args[-6:] for args in lookups(host)] == [
+        ["exec", "-T", "app", "getent", "ahosts", target.HOST],
+        ["exec", "-T", "db", "getent", "ahosts", target.HOST],
+    ]
+
+
+def test_status_names_every_container_without_dns(host: Path) -> None:
+    result = status(host, FAKE_KEIN_DNS="db app")
+
+    assert result.returncode == 1
+    assert f"Zustand: app: kann {target.HOST} nicht auflösen" in result.stderr
+    assert f"Zustand: db: kann {target.HOST} nicht auflösen" in result.stderr
+
+
+def test_status_resolves_an_ip_address_as_in_the_probe(host: Path) -> None:
+    """In der Sicherungsprobe ist das Ziel das Gateway des Compose-Netzes. `getent hosts` fragte
+    bei einer IP-Adresse rückwärts und scheiterte; `ahosts` nimmt sie ohne DNS an."""
+    env = host / "etc" / "psagent.env"
+    env.write_text(env.read_text() + "WALG_SSH_PREFIX='ssh://172.30.0.1/psagent'\n")
+
+    status(host)
+
+    assert {args[-1] for args in lookups(host)} == {"172.30.0.1"}
+    assert {args[-2] for args in lookups(host)} == {"ahosts"}
+
+
+def test_status_skips_dns_in_containers_that_are_down(host: Path) -> None:
+    """Ein gestoppter Container ist schon gemeldet; exec ginge ins Leere."""
+    result = status(host, FAKE_HEALTH="psagent-app-1=unhealthy psagent-db-1=")
+
+    assert result.returncode == 1
+    assert "nicht auflösen" not in result.stderr
+    assert lookups(host) == []
 
 
 def test_old_entries_in_the_error_log_are_no_alarm(host: Path) -> None:

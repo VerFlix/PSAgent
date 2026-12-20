@@ -8,8 +8,9 @@
 #
 # Ablauf wie im Betrieb. Das Ziel ist der SFTP-Container von Unraid (#177) mit den Startparametern
 # aus der Unraid-Vorlage; socat auf dem Gateway des Compose-Netzes spielt `tailscale serve`.
-#   1. Ziel, Schlüssel und /etc/psagent anlegen, PSAgent starten; die App liest die Zertifikate
-#      mit den Rechten aus dem Runbook (#190); Daten anlegen
+#   1. Ziel, Schlüssel und /etc/psagent anlegen, PSAgent starten; beide Container haben den
+#      Nameserver aus compose.yaml, finden db und lösen das Ziel auf wie zustand.sh (#194); die App
+#      liest die Zertifikate mit den Rechten aus dem Runbook (#190); Daten anlegen
 #   2. sicherung.sh; erst mit falschem Fingerabdruck (sichert nichts), dann sftp-abnahme.sh, dann
 #      richtig; prüfen: alles da, nur Kettenköpfe lesbar
 #   3. weitere Daten nur im WAL, dann alles löschen
@@ -119,6 +120,35 @@ step "1. PSAgent starten und Daten anlegen"
 "${compose[@]}" up -d --wait db
 "${compose[@]}" run --rm app python manage.py migrate --noinput >/dev/null
 "${compose[@]}" up -d --wait app
+
+step "1. DNS in den Containern wie im Betrieb (#194)"
+# Docker schreibt den Nameserver aus compose.yaml als ExtServers in /etc/resolv.conf; ohne ihn
+# stünde dort nach einem Neustart des Servers „NO EXTERNAL NAMESERVERS DEFINED“.
+for service in db app; do
+    "${compose[@]}" exec -T "$service" \
+        grep -Eq '^(# ExtServers: \[100\.100\.100\.100\]|nameserver 100\.100\.100\.100)$' /etc/resolv.conf \
+        || die "In $service fehlt der Nameserver 100.100.100.100 (compose.yaml, dns)."
+done
+"${compose[@]}" exec -T app getent ahosts db >/dev/null || die "Die App findet den Dienst db nicht."
+# Den Host aus WALG_SSH_PREFIX (hier eine IP-Adresse) muss zustand.sh in beiden Containern auflösen;
+# der übrige Zustand zählt hier nicht (auf dem Rechner der CI fehlt etwa SMART).
+zustand="$("$deploy/zustand.sh" 2>&1)" || true
+printf '%s\n' "$zustand"
+grep -q '^Zustand: ' <<<"$zustand" || die "zustand.sh ist nicht bis zum Ende gelaufen."
+if grep -F "nicht auflösen" <<<"$zustand"; then
+    die "zustand.sh meldet fehlendes DNS in den Containern."
+fi
+# Gegenprobe wie nach dem Neustart: Ohne Tailscale löst hier kein Container einen Namen außerhalb
+# des Compose-Netzes auf; das muss zustand.sh für jeden Container melden.
+ohne_dns="$work/etc-ohne-dns"
+install -d -m 700 "$ohne_dns"
+cp /etc/psagent/image.env "$ohne_dns/"
+echo "WALG_SSH_PREFIX=ssh://ziel.invalid/psagent" >"$ohne_dns/psagent.env"
+zustand="$(PSAGENT_ETC="$ohne_dns" "$deploy/zustand.sh" 2>&1)" || true
+for service in db app; do
+    grep -qF "$service: kann ziel.invalid nicht auflösen" <<<"$zustand" \
+        || die "zustand.sh meldet fehlendes DNS in $service nicht."
+done
 
 step "1. Rechte wie im Betrieb: Zertifikate (root:10001) und Dateien eines älteren Images (#190)"
 kennung="$("${compose[@]}" exec -T app id -u):$("${compose[@]}" exec -T app id -g)"

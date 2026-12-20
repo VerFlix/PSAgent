@@ -534,7 +534,7 @@ Die App läuft im Container als Benutzer 10001 mit Gruppe 10001 (Images ab #190)
 | `psagent-loeschfristen.timer` | `loeschfristen` | täglich 03:00 |
 | `psagent-erinnerungen.timer` | `erinnerungen` | täglich 09:00 |
 | `psagent-notfallmappe.timer` | `notfallmappe` | montags 06:00 |
-| `psagent-zustand.timer` | `zustand.sh` (App, Datenbank, WAL-Archiv, Platz) | stündlich, :17 |
+| `psagent-zustand.timer` | `zustand.sh` (App, Datenbank, WAL-Archiv, DNS, Platz, SMART, SFTP-Ziel) | stündlich, :17 |
 
 Verpasste Läufe (Server aus) holt systemd nach dem Start nach. Vor dem Einschalten die Befehle
 unten einmal von Hand laufen lassen, Löschfristen und Erinnerungen als Probelauf
@@ -620,15 +620,18 @@ man sie nur selten braucht.
 - [ ] SSH mit Passwort wird abgewiesen
 - [ ] Anmeldung mit Passkey funktioniert
 - [ ] Fehlversuch zeigt die Tailscale-Adresse des Geräts (Schritt 6.7)
-- [ ] `stat -c '%a %U:%G' /etc/psagent/certs` zeigt `750 root:10001`, und die App liest jede Datei
-      darin (Schritt 6.5)
+- [ ] `stat -c '%a %u:%g' /etc/psagent/certs` zeigt `750 0:10001`, und die App liest jede Datei
+      darin (Schritt 6.5). Mit Zahlen, weil es die Gruppe 10001 nur im Image gibt; `%U:%G` zeigt
+      auf dem Server `root:UNKNOWN`
 - [ ] `systemctl list-timers 'psagent-*'` zeigt sieben Timer
 - [ ] Monitoring abgenommen (`monitoring.md`, Abschnitt 4)
 - [ ] Erste Sicherung vollständig (`sicherung.md`, Abschnitt 3), `failed_count` steigt nicht
 - [ ] Am Morgen nach der ersten Sicherung liegt auf Unraid ein Versionsstand (`sicherung.md`,
       Abschnitt 2), es gibt keine Meldung von „User Scripts“, und der Monitor „Versionsstände“ ist grün
 - [ ] Nach `sudo reboot` startet der Server **ohne Passphrase** (TPM), und App, Datenbank und
-      `tailscale serve` laufen wieder
+      `tailscale serve` laufen wieder. Einige Minuten danach meldet
+      `sudo /opt/psagent/v2/deploy/zustand.sh` „Zustand: alles in Ordnung.“ `/healthz` allein reicht
+      nicht: Es war auch grün, als die Container nach dem Neustart kein DNS hatten (#194)
 - [ ] `sudo clevis luks list -d /dev/sda3` zeigt die TPM-Bindung; die Passphrase liegt im Tresor
 - [ ] `systemctl list-timers apt-daily-upgrade.timer` zeigt 04:00; Docker steht in den
       „Allowed origins“ von `unattended-upgrade --dry-run --debug`

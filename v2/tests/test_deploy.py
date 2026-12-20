@@ -68,6 +68,16 @@ def test_app_runs_as_user_and_group_10001() -> None:
     assert "-g 10001 -m 640" in probe  # graph.pem wie in mail-m365.md
 
 
+def test_containers_resolve_names_through_tailscale_only() -> None:
+    """#194: Docker übernimmt den Nameserver des Hosts nur beim Start eines Containers; nach einem
+    Neustart des Servers trug Tailscale ihn zu spät ein. Kein öffentlicher Ersatz: Er kennt die
+    Tailnet-Namen nicht und bekäme sie zu sehen."""
+    services = compose()["services"]
+
+    for name in ("app", "db"):
+        assert services[name]["dns"] == ["100.100.100.100"], name
+
+
 def test_secrets_come_from_a_file_outside_the_repo() -> None:
     services = compose()["services"]
 
