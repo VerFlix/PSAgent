@@ -4,10 +4,15 @@
 [Unit]
 Description=PSAgent: Zustand für das Monitoring
 Requires=docker.service
-After=docker.service
+# Nach Tailscale, damit Unraid und Uptime Kuma erreichbar sind; nur die Reihenfolge, keine
+# Abhängigkeit: Ohne Tailscale soll der Dienst laufen und den Fehler melden (#195).
+After=docker.service tailscaled.service
 
 [Service]
 Type=oneshot
+# Kurz nach dem Hochfahren warten, bis App, Datenbank und Tailscale bereit sind, höchstens
+# 5 Minuten (#195). „-“: Scheitert das Warten, läuft der Dienst trotzdem.
+ExecStartPre=-/opt/psagent/v2/deploy/warten.sh
 ExecStart=/opt/psagent/v2/deploy/zustand.sh
 # Herzschlag an Uptime Kuma, auch nach einem Fehler (monitoring.env).
 ExecStopPost=/opt/psagent/v2/deploy/melden.sh zustand %n
