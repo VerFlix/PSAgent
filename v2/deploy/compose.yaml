@@ -25,6 +25,14 @@ services:
       - -c
       - archive_timeout=60
     env_file: [/etc/psagent/psagent.env]
+    # Nameserver fest auf MagicDNS von Tailscale (#194). Docker übernimmt den Nameserver des Hosts
+    # nur beim Start eines Containers; nach einem Neustart des Servers starten die Container, bevor
+    # Tailscale ihn einträgt, und blieben bis zum nächsten Start ohne DNS (WAL-G fände Unraid nicht,
+    # die App keinen Zeitstempeldienst). Mit dem festen Eintrag scheitern nur die ersten Anfragen,
+    # bis Tailscale läuft; PostgreSQL wiederholt die Archivierung von selbst. Kein öffentlicher
+    # Nameserver als Ersatz: Er kennt die Tailnet-Namen nicht und bekäme sie zu sehen. Dienstnamen
+    # wie `db` löst weiter Dockers eigenes DNS auf.
+    dns: [100.100.100.100]
     environment:
       POSTGRES_DB: psagent
       POSTGRES_USER: psagent
@@ -50,6 +58,7 @@ services:
     image: ghcr.io/verflix/psagent:${PSAGENT_IMAGE_TAG:?PSAGENT_IMAGE_TAG fehlt (/etc/psagent/image.env)}
     restart: unless-stopped
     env_file: [/etc/psagent/psagent.env]
+    dns: [100.100.100.100] # wie bei db (#194): Zeitstempeldienst, Mail über Microsoft 365
     environment:
       DJANGO_SETTINGS_MODULE: psagent.settings.prod
       POSTGRES_HOST: db
