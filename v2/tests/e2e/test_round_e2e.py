@@ -49,6 +49,7 @@ def test_parity_7_round_on_devices(device_page: Page, site: str) -> None:
         page.get_by_role("button", name="Hinzufügen").click()
         expect(page.get_by_label("EI (tippen, Handscanner oder Kamera)")).to_have_value("")
     expect(page.get_by_role("heading", name="Noch ohne Ergebnis (2)")).to_be_visible()
+    expect(page.get_by_text("Papierformulare aus dem Notbetrieb")).to_be_visible()  # #206
     assert_fits_width(page)
 
     first = page.locator("article.round-part").first

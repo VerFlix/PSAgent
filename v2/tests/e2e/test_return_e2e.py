@@ -67,6 +67,7 @@ def test_reserve_checkout_return(site: str, device: Callable[[str], Page]) -> No
     phone.get_by_role("button", name="Zurücknehmen").click()
 
     expect(phone.get_by_text("Zurückgenommen: 1 Teil(e), davon 1 gesperrt.")).to_be_visible()
+    expect(phone.get_by_text("Gesperrte Teile kommen ins Sperrlager")).to_be_visible()  # #206
     expect(phone.locator("svg.signature-view")).to_have_count(2)
     assert_fits_width(phone)
     assert Loan.objects.get().status == LoanStatus.RETURNED
