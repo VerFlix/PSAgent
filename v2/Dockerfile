@@ -24,7 +24,10 @@ COPY . .
 # Statische Dateien einsammeln (WhiteNoise, #22); ohne Geheimnisse und ohne Datenbank.
 RUN DJANGO_SETTINGS_MODULE=psagent.settings.collect .venv/bin/python manage.py collectstatic --noinput
 
-RUN useradd --system --uid 10001 --no-create-home psagent
+# Gruppe ausdrücklich 10001 (#190): Runbook und Probe geben /etc/psagent/certs (750) und graph.pem
+# (640) der Gruppe 10001. Ohne --gid bekäme psagent eine Systemgruppe wie 999.
+RUN groupadd --system --gid 10001 psagent \
+    && useradd --system --uid 10001 --gid 10001 --no-create-home psagent
 USER psagent
 
 ENV PATH="/app/.venv/bin:$PATH" \

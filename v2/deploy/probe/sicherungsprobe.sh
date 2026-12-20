@@ -8,7 +8,8 @@
 #
 # Ablauf wie im Betrieb. Das Ziel ist der SFTP-Container von Unraid (#177) mit den Startparametern
 # aus der Unraid-Vorlage; socat auf dem Gateway des Compose-Netzes spielt `tailscale serve`.
-#   1. Ziel, Schlüssel und /etc/psagent anlegen, PSAgent starten, Daten anlegen
+#   1. Ziel, Schlüssel und /etc/psagent anlegen, PSAgent starten; die App liest die Zertifikate
+#      mit den Rechten aus dem Runbook (#190); Daten anlegen
 #   2. sicherung.sh; erst mit falschem Fingerabdruck (sichert nichts), dann sftp-abnahme.sh, dann
 #      richtig; prüfen: alles da, nur Kettenköpfe lesbar
 #   3. weitere Daten nur im WAL, dann alles löschen
@@ -118,6 +119,36 @@ step "1. PSAgent starten und Daten anlegen"
 "${compose[@]}" up -d --wait db
 "${compose[@]}" run --rm app python manage.py migrate --noinput >/dev/null
 "${compose[@]}" up -d --wait app
+
+step "1. Rechte wie im Betrieb: Zertifikate (root:10001) und Dateien eines älteren Images (#190)"
+kennung="$("${compose[@]}" exec -T app id -u):$("${compose[@]}" exec -T app id -g)"
+[[ "$kennung" == 10001:10001 ]] || die "Die App läuft als $kennung statt 10001:10001 (Dockerfile)."
+# Wie zertifikate.md und mail-m365.md: Wurzeln 644, graph.pem root:10001 640; Ordner 750 (oben).
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
+    -subj "/CN=PSAgent Sicherungsprobe CA" -keyout "$work/probe-ca.key" -out "$work/probe-ca.pem" 2>/dev/null
+install -m 644 "$work/probe-ca.pem" /etc/psagent/certs/yubico-fido-ca.pem
+install -m 644 "$work/probe-ca.pem" /etc/psagent/certs/tsa-ca.pem
+install -o root -g 10001 -m 640 "$work/probe-ca.key" /etc/psagent/certs/graph.pem
+"${compose[@]}" exec -T -e PSAGENT_YUBICO_FIDO_CA_PATH=/etc/psagent/certs/yubico-fido-ca.pem app \
+    python manage.py shell -c 'from accounts.webauthn import yubico_fido_roots; assert len(yubico_fido_roots()) == 1' \
+    </dev/null >/dev/null || die "Die App kann yubico-fido-ca.pem nicht lesen (Gruppe 10001?)."
+"${compose[@]}" exec -T app cat /etc/psagent/certs/tsa-ca.pem /etc/psagent/certs/graph.pem >/dev/null \
+    || die "Die App kann tsa-ca.pem oder graph.pem (root:10001, 640) nicht lesen."
+if "${compose[@]}" exec -T -u 12345:12345 app cat /etc/psagent/certs/graph.pem >/dev/null 2>&1; then
+    die "graph.pem ist für einen fremden Benutzer lesbar."
+fi
+rm -f /etc/psagent/certs/yubico-fido-ca.pem /etc/psagent/certs/tsa-ca.pem /etc/psagent/certs/graph.pem
+# Das Image vor #190 legte Dateien mit Gruppe 999 an; sie gehören aber uid 10001 und bleiben nutzbar.
+for dir in /var/lib/psagent/media /var/lib/psagent/kettenkopf; do
+    install -d -o 10001 -g 999 -m 750 "$dir/altes-image"
+    install -o 10001 -g 999 -m 640 /dev/null "$dir/altes-image/datei"
+    # shellcheck disable=SC2016 # läuft im Container, $1 und $d gelten dort
+    "${compose[@]}" exec -T app sh -c 'd="$1/altes-image"; echo neu >>"$d/datei" && cat "$d/datei" >/dev/null &&
+        echo neu >"$d/neu" && rm "$d/neu" "$d/datei" && rmdir "$d"' _ "$dir" \
+        || die "Dateien des älteren Images in $dir sind nicht les- und schreibbar."
+done
+
+step "1. Daten anlegen"
 shell 'from inventory import services
 services.create_product({"ei": "PROBE-1", "designation": "Sicherungsprobe"})
 doc = services.store_document_file(b"%PDF-1.4 Sicherungsprobe", "probe.pdf", title="GAL Probe")
