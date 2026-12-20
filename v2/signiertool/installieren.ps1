@@ -8,6 +8,9 @@
 #     powershell -ExecutionPolicy Bypass -File .\v2\signiertool\installieren.ps1
 #
 # Danach gibt es den Befehl `signieren` in jeder neuen Eingabeaufforderung.
+#
+# Windows PowerShell 5.1 liest diese Datei (UTF-8 ohne BOM) als ANSI: Umlaute nur in Kommentaren,
+# nie in ausgeführten Texten (#198).
 
 $ErrorActionPreference = "Stop"
 
@@ -23,7 +26,9 @@ $Python = Join-Path $Target "Scripts\python.exe"
 $Bin = Join-Path $env:USERPROFILE ".local\bin"
 
 # Eine frühere Installation mit `uv tool install` entfernen, sonst verdeckt sie den neuen Befehl.
-& uv tool uninstall psagent-signieren 2>$null | Out-Null
+# Gibt es keine, meldet uv das auf der Fehlerausgabe. Über cmd, weil Windows PowerShell 5.1 mit
+# "Stop" aus umgeleiteter Fehlerausgabe (`2>$null`) einen abbrechenden Fehler macht (#198).
+& cmd /c "uv tool uninstall psagent-signieren >nul 2>nul"
 
 if (Test-Path $Target) { Remove-Item -Recurse -Force $Target }
 Run @("uv", "venv", "--python", "3.13", $Target)
