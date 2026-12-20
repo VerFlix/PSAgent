@@ -36,6 +36,7 @@ echo "$*" >>"$FAKE_LOG"
 case "$1 $2" in
     "status --json") printf '{"BackendState":"%s"}\\n' "${FAKE_BACKEND:-Running}" ;;
     "serve status") cat "$FAKE_SERVE" ;;
+    "ip ") printf '%s\n' 100.101.102.103 fd7a:115c:a1e0::6565:6666 ;;
     "serve --bg")
         php -r '$f = getenv("FAKE_SERVE"); $c = json_decode(file_get_contents($f), true) ?: [];
                 $c["TCP"][$argv[1]] = ["TCPForward" => substr($argv[2], 6)];
@@ -323,18 +324,37 @@ def ssh_banner() -> Iterator[int]:
     server.close()
 
 
+def listen(address: str, port: int, process: str) -> str:
+    """Eine Zeile wie von `ss -ltnpH` auf Unraid (#191)."""
+    peer = "[::]:*" if address.startswith("[") else "0.0.0.0:*"
+    return f'LISTEN 0 4096 {address}:{port} {peer} users:(("{process}",pid=4711,fd=7))\\n'
+
+
+# Eigene Tailscale-Adressen, wie sie das nachgebildete `tailscale ip` ausgibt.
+OWN_V4 = "100.101.102.103%tailscale1"
+OWN_V6 = "[fd7a:115c:a1e0::6565:6666]%tailscale1"
+ANY_V4 = "0.0.0.0"  # noqa: S104 (nur Text einer ss-Zeile, nichts lauscht)
+
+
 def eingerichtet(unraid: dict[str, str], port: int) -> dict[str, str]:
+    """Wie auf Unraid: Docker auf 127.0.0.1, tailscale serve auf den Tailscale-Adressen."""
     env = {**unraid, "PSAGENT_SFTP_PORT": str(port)}
     assert run(env, "einrichten", SERVER_KEY).returncode == 0
-    zeile = f'LISTEN 0 4096 127.0.0.1:{port} 0.0.0.0:* users:(("docker-proxy",pid=4711,fd=7))\\n'
-    return {**env, "FAKE_SS": zeile}
+    lines = [
+        listen("127.0.0.1", port, "docker-proxy"),
+        listen(OWN_V4, port, "tailscaled"),
+        listen(OWN_V6, port, "tailscaled"),
+    ]
+    return {**env, "FAKE_SS": "".join(lines)}
 
 
 def test_status_is_fine_when_everything_runs(unraid: dict[str, str], ssh_banner: int) -> None:
+    """Auch mit tailscaled auf den eigenen Adressen (IPv4 und IPv6), das ist tailscale serve."""
     result = run(eingerichtet(unraid, ssh_banner), "status")
 
     assert result.returncode == 0, result.stdout
     assert "FEHLER" not in result.stdout
+    assert f"ok      Port {ssh_banner}: Docker auf 127.0.0.1" in result.stdout
     assert fingerprint_line(Path(unraid["PSAGENT_SFTP_STICK"])) in result.stdout
 
 
@@ -351,6 +371,46 @@ def test_status_reports_another_process_on_the_port(
 
     assert result.returncode == 1
     assert "python3" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("lines", "reason"),
+    [
+        ([("127.0.0.1", "docker-proxy"), (OWN_V4, "python3")], "python3"),
+        ([("127.0.0.1", "docker-proxy"), (ANY_V4, "docker-proxy")], ANY_V4),
+        ([("127.0.0.1", "docker-proxy"), ("[::]", "docker-proxy")], "[::]"),
+        ([("127.0.0.1", "docker-proxy"), (ANY_V4, "tailscaled")], ANY_V4),
+        ([("127.0.0.1", "docker-proxy"), ("[::]", "tailscaled")], "[::]"),
+        ([("127.0.0.1", "docker-proxy"), ("192.168.1.10", "tailscaled")], "192.168.1.10"),
+        ([("192.168.1.10", "docker-proxy")], "192.168.1.10"),
+        ([("127.0.0.1", "docker-proxy"), ("100.64.0.9%tailscale1", "tailscaled")], "100.64.0.9"),
+        ([(OWN_V4, "tailscaled"), (OWN_V6, "tailscaled")], "Docker lauscht nicht"),
+    ],
+    ids=[
+        "fremder-prozess-auf-tailscale-adresse",
+        "docker-auf-0.0.0.0",
+        "docker-auf-ipv6-wildcard",
+        "tailscaled-auf-0.0.0.0",
+        "tailscaled-auf-ipv6-wildcard",
+        "tailscaled-im-lan",
+        "docker-nur-im-lan",
+        "tailscaled-auf-fremder-tailscale-adresse",
+        "nur-tailscaled-ohne-docker",
+    ],
+)
+def test_status_reports_unexpected_listeners_on_the_port(
+    unraid: dict[str, str], ssh_banner: int, lines: list[tuple[str, str]], reason: str
+) -> None:
+    """Nur Docker auf 127.0.0.1 und tailscaled auf den eigenen Tailscale-Adressen sind erlaubt."""
+    env = eingerichtet(unraid, ssh_banner)
+    env["FAKE_SS"] = "".join(listen(address, ssh_banner, process) for address, process in lines)
+
+    result = run(env, "status")
+
+    assert result.returncode == 1
+    port_line = next(line for line in result.stdout.splitlines() if f"Port {ssh_banner}" in line)
+    assert port_line.startswith("FEHLER")
+    assert reason in port_line
 
 
 def test_status_reports_a_stopped_container(unraid: dict[str, str], ssh_banner: int) -> None:
