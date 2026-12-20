@@ -397,7 +397,8 @@ sudo install -d -m 755 /etc/psagent
 sudo install -d -g 10001 -m 750 /etc/psagent/certs
 ```
 
-Die App läuft im Container als Benutzer 10001; PostgreSQL richtet seinen Ordner selbst ein.
+Die App läuft im Container als Benutzer 10001 mit Gruppe 10001 (Images ab #190); darum gehören
+`certs` und später `graph.pem` der Gruppe 10001. PostgreSQL richtet seinen Ordner selbst ein.
 
 1. Repo klonen (öffentlich, ohne Zugangsdaten):
 
@@ -492,7 +493,18 @@ Die App läuft im Container als Benutzer 10001; PostgreSQL richtet seinen Ordner
 
    **Nie `tailscale funnel`.** Das stellte die App ins Internet.
 5. Von einem anderen Gerät im Tailnet: `https://psagent.<tailnet>.ts.net/healthz` muss
-   `{"status": "ok", …}` zeigen.
+   `{"status": "ok", …}` zeigen. `/healthz` sagt nichts über die Zertifikate; ob die App sie
+   lesen kann, zeigt (`id` muss `uid=10001(psagent) gid=10001(psagent)` ausgeben, jede Datei
+   „ok“):
+
+   ```bash
+   cd /opt/psagent/v2/deploy
+   sudo docker compose --env-file /etc/psagent/image.env exec app id
+   sudo docker compose --env-file /etc/psagent/image.env exec app sh -c 'cd /etc/psagent/certs &&
+       for f in *; do [ -e "$f" ] || continue; [ -r "$f" ] && echo "ok      $f" || echo "FEHLER  $f"; done'
+   ```
+
+   Sonst endet z. B. die Einrichtung eines Passkeys mit Fehler 500 (#190).
 6. Erstes Admin-Konto und Passkey (README, „Anmeldung“):
 
    ```bash
@@ -553,6 +565,8 @@ Kuma, ein Fehler sofort (`deploy/melden.sh`, `docs/runbooks/monitoring.md`).
 3. Wie in Schritt 6.3: Klon auf den Commit, dann `sudo v2/deploy/update.sh sha-<commit>`.
 4. Haben sich Dateien unter `deploy/systemd/` geändert, sie erneut kopieren und
    `sudo systemctl daemon-reload`.
+5. Einmalig beim ersten Image mit #190 (Gruppe 10001): Wurde `/etc/psagent/certs` als Umgehung
+   auf 755 gesetzt, wieder `sudo chmod 750 /etc/psagent/certs`, dann die Prüfung aus Schritt 6.5.
 
 ### Wenn die neue Version Fehler hat
 
@@ -606,6 +620,8 @@ man sie nur selten braucht.
 - [ ] SSH mit Passwort wird abgewiesen
 - [ ] Anmeldung mit Passkey funktioniert
 - [ ] Fehlversuch zeigt die Tailscale-Adresse des Geräts (Schritt 6.7)
+- [ ] `stat -c '%a %U:%G' /etc/psagent/certs` zeigt `750 root:10001`, und die App liest jede Datei
+      darin (Schritt 6.5)
 - [ ] `systemctl list-timers 'psagent-*'` zeigt sieben Timer
 - [ ] Monitoring abgenommen (`monitoring.md`, Abschnitt 4)
 - [ ] Erste Sicherung vollständig (`sicherung.md`, Abschnitt 3), `failed_count` steigt nicht
