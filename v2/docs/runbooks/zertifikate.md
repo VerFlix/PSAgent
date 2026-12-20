@@ -73,21 +73,45 @@ fremden Schlüssel unter.
 
 ## 2. Schlüssel und Zertifikat auf dem YubiKey (nur Felix)
 
-Für jeden der beiden YubiKeys (Haupt- und Reserveschlüssel):
+Für jeden der beiden YubiKeys (Haupt- und Reserveschlüssel), jeweils in einem eigenen Ordner:
+Beide erzeugen Dateien mit denselben Namen.
 
-```bash
-ykman piv keys generate --algorithm ECCP256 --pin-policy ALWAYS --touch-policy ALWAYS 9c pub.pem
-ykman piv certificates generate --subject "CN=<Name des Sachkundigen>" --valid-days 1825 9c pub.pem
-ykman piv certificates export 9c zertifikat.pem
-ykman piv keys attest 9c bescheinigung-9c.pem
-ykman piv certificates export f9 zwischenzertifikat-f9.pem
-```
+1. **PIN, PUK und Management-Key ändern** (#200), bevor der Schlüssel entsteht. Ab Werk gelten
+   öffentlich bekannte Werte (PIN `123456`, PUK `12345678`, Standard-Management-Key). Ohne diesen
+   Schritt muss ein Finder des YubiKeys keine PIN erraten, und „PIN und Berührung bei jeder
+   Signatur“ schützt nicht.
 
-Die drei `.pem`-Dateien enthalten nur Öffentliches. Den SHA-256-Fingerabdruck notieren:
+   ```powershell
+   ykman piv access change-pin
+   ykman piv access change-puk
+   ykman piv access change-management-key --generate --protect
+   ykman piv info
+   ```
 
-```bash
-openssl x509 -in zertifikat.pem -noout -fingerprint -sha256
-```
+   - `--protect` legt den neuen Management-Key im YubiKey ab, geschützt durch die PIN. Es gibt
+     also kein weiteres Geheimnis aufzubewahren; `ykman` fragt danach die PIN statt des
+     Management-Keys.
+   - `ykman piv info` darf danach keine Warnung „Using default …“ mehr zeigen.
+   - Diese PIN (PIV, zum Signieren) ist eine andere als die PIN für die Anmeldung mit Passkey
+     (FIDO2, Abschnitt 3).
+   - PIN und PUK gehören in den Passwort-Manager, nie ins Repo.
+
+2. **Schlüssel und Zertifikat erzeugen.** `ykman piv keys generate` ersetzt einen vorhandenen
+   Schlüssel in Slot 9c: nur einmal je YubiKey ausführen.
+
+   ```bash
+   ykman piv keys generate --algorithm ECCP256 --pin-policy ALWAYS --touch-policy ALWAYS 9c pub.pem
+   ykman piv certificates generate --subject "CN=<Name des Sachkundigen>" --valid-days 1825 9c pub.pem
+   ykman piv certificates export 9c zertifikat.pem
+   ykman piv keys attest 9c bescheinigung-9c.pem
+   ykman piv certificates export f9 zwischenzertifikat-f9.pem
+   ```
+
+   Die drei `.pem`-Dateien enthalten nur Öffentliches. Den SHA-256-Fingerabdruck notieren:
+
+   ```bash
+   openssl x509 -in zertifikat.pem -noout -fingerprint -sha256
+   ```
 
 ## 3. YubiKey als Passkey des Admins (einmalig, #95)
 

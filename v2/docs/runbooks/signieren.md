@@ -2,6 +2,14 @@
 
 Gilt ab #38 (Schritt 3). **Erproben mit echtem YubiKey: lokal (#21).** Android: #101 (später).
 
+**Stand der Erprobung (20.12.2026, #21):** Unter Windows 11 mit einem YubiKey 5C NFC und dem
+Yubico PIV Tool 2.7.3 (x64) sind drei Prüfprotokolle signiert und vom Server angenommen worden.
+Schlüssel, Zertifikat und Herstellerbescheinigung entstanden nach geänderter PIN, PUK und
+geändertem Management-Key (`zertifikate.md`, Abschnitt 2). Zwei Fehler brauchten dabei noch
+Umgehungen: Die Erstinstallation brach ab (#198), und `libykcs11.dll` fand ihre Hilfs-DLLs nur
+mit dem Ordner des Yubico PIV Tool im Suchpfad (#199). Die Korrekturen dafür kommen mit #198 und
+#199; die Abnahme mit ihnen steht noch aus (lokal).
+
 ## Wozu
 
 Eine Prüfungsrunde wirkt erst, wenn der Prüfer ihr Prüfprotokoll mit seinem YubiKey signiert und
@@ -32,9 +40,10 @@ Das Tool braucht keine Zugangsdaten zu PSAgent. Hochgeladen wird im Browser.
    `v2/uv.lock`, in CI mit geprüft) und prüft dabei jede Prüfsumme (#105). Das Tool selbst
    kopiert es als Python-Code, ohne Build; so läuft kein ungeprüftes Build-Werkzeug. `uv tool
    install` nicht mehr verwenden: Es nähme die Versionen, prüfte die Prüfsummen aber nicht.
-   **Noch nicht unter Windows erprobt** (lokal mit Felix).
-4. **Schlüssel und Zertifikat** im YubiKey (Slot 9c) wie im Runbook `zertifikate.md` erzeugen,
-   am besten mit `--algorithm ECCP256`. Das Zertifikat in PSAgent aufnehmen lassen (Admin).
+4. **Schlüssel und Zertifikat** im YubiKey (Slot 9c) wie im Runbook `zertifikate.md`,
+   Abschnitt 2 erzeugen, am besten mit `--algorithm ECCP256`. **Vorher PIN, PUK und
+   Management-Key ändern** (dort Schritt 1); ab Werk gelten öffentlich bekannte Werte. Das
+   Zertifikat in PSAgent aufnehmen lassen (Admin).
 5. **Unterschrift als Bild** einmal hinterlegen, z. B. ein Scan der Unterschrift auf weißem
    Papier, zugeschnitten (PNG oder JPG):
 
