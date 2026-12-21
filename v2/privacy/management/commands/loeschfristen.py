@@ -1,6 +1,8 @@
 """Verwaltungsbefehl: Personendaten nach Ablauf der Löschfrist löschen (für den täglichen Timer).
 
-Nennt Entleiher nur mit Nummer, damit im Protokoll des Timers keine Namen stehen.
+Nennt Entleiher nur mit Nummer, damit im Protokoll des Timers keine Namen stehen. Löscht im
+selben Lauf alte Anmeldeprotokolle (Theke und Passwort-Anmeldung, #171) und nennt nur Anzahlen.
+`--entleiher` löscht nur diesen einen Entleiher.
 """
 
 from datetime import date
@@ -13,7 +15,10 @@ from privacy import services
 
 
 class Command(BaseCommand):
-    help = "Löscht Personendaten aller Entleiher, deren Löschfrist abgelaufen ist (#63)."
+    help = (
+        "Löscht Personendaten aller Entleiher, deren Löschfrist abgelaufen ist (#63), und alte "
+        "Anmeldeprotokolle (#171)."
+    )
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
@@ -43,6 +48,12 @@ class Command(BaseCommand):
             self.stdout.write(f"Probelauf: {len(due)} Entleiher würden gelöscht.")
         else:
             self.stdout.write(f"{len(due)} Entleiher gelöscht.")
+        logs = services.run_login_retention(options["stichtag"], dry_run=dry_run)
+        self.stdout.write(
+            f"{'Probelauf: ' if dry_run else ''}Anmeldeprotokolle vor dem {logs.before:%d.%m.%Y}: "
+            f"{logs.counter} an der Theke, {logs.access_log} mit Passwort, {logs.failures} "
+            f"Fehlversuche {'würden gelöscht' if dry_run else 'gelöscht'}."
+        )
 
     def _erase_one(self, number: int) -> None:
         borrower = Borrower.objects.filter(pk=number).first()

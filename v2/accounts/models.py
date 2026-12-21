@@ -537,13 +537,28 @@ class CounterEventKind(models.TextChoices):
     PIN_CLEARED = "pin_cleared", "PIN gelöscht"
     QR_ISSUED = "qr_issued", "QR-Code ausgegeben"
     QR_REVOKED = "qr_revoked", "QR-Code widerrufen"
+    # Seit #171 im Anmeldeprotokoll (`CounterLoginAttempt`); hier nur noch alte Zeilen.
     LOGIN = "login", "an der Theke angemeldet"
     FAILED = "failed", "falsche PIN"
     LOCKED = "locked", "PIN gesperrt"
 
 
+# Vorgänge, die neu in `CounterEvent` (Hash-Kette) kommen dürfen (#171).
+COUNTER_ADMIN_KINDS = (
+    CounterEventKind.PIN_SET,
+    CounterEventKind.PIN_CLEARED,
+    CounterEventKind.QR_ISSUED,
+    CounterEventKind.QR_REVOKED,
+)
+
+
 class CounterEvent(AppendOnlyModel):
-    """Protokoll der Theke-Anmeldung (#126): nur angehängt, ohne PIN oder Kennung."""
+    """Verwaltung von PIN und QR-Code der Theke (#126): nur angehängt, ohne PIN oder Kennung.
+
+    Bis #171 standen hier auch Anmeldungen und Fehlversuche. Diese alten Zeilen bleiben
+    unverändert; die Prüfregel `accounts_counter_event_admin_kind` gilt nur für neue Zeilen
+    (in PostgreSQL `NOT VALID`, Migration 0010).
+    """
 
     user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+", verbose_name="Konto")
     kind = models.CharField("Vorgang", max_length=20, choices=CounterEventKind.choices)
@@ -571,7 +586,47 @@ class CounterEvent(AppendOnlyModel):
         ordering = ("at", "id")
         constraints = (
             models.CheckConstraint(
-                condition=Q(kind__in=CounterEventKind.values), name="accounts_counter_event_kind"
+                condition=Q(kind__in=COUNTER_ADMIN_KINDS), name="accounts_counter_event_admin_kind"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()}: {self.user}"
+
+
+class CounterLoginKind(models.TextChoices):
+    LOGIN = "login", "an der Theke angemeldet"
+    FAILED = "failed", "falsche PIN"
+    LOCKED = "locked", "PIN gesperrt"
+
+
+class CounterLoginAttempt(models.Model):
+    """Anmeldeprotokoll der Theke (#171): Anmeldungen, falsche PINs, Sperren nach Fehlversuchen.
+
+    Bewusst ohne Hash-Kette und nicht nur angehängt: `loeschfristen` löscht Einträge nach
+    `privacy.services.LOGIN_RETENTION_DAYS` (Speicherbegrenzung, Art. 5 Abs. 1 lit. e DSGVO).
+    Nicht in der ZIP-Sicherung (`psagent.backup.LEFT_OUT`).
+    """
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+", verbose_name="Konto")
+    kind = models.CharField("Vorgang", max_length=20, choices=CounterLoginKind.choices)
+    device = models.ForeignKey(
+        ClubDevice,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="Gerät",
+    )
+    at = models.DateTimeField("Zeitpunkt", default=timezone.now, db_index=True)
+
+    class Meta:
+        verbose_name = "Theke-Anmeldung"
+        verbose_name_plural = "Theke-Anmeldungen"
+        ordering = ("at", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(kind__in=CounterLoginKind.values), name="accounts_counter_login_kind"
             ),
         )
 
