@@ -18,6 +18,10 @@ Runde, Prüfsumme des Inhalts und Kettenkopf stehen zusätzlich maschinenlesbar 
 Schlüsselwörtern des PDFs (`keywords`, `read_anchor`, #19). Die Signatur deckt sie mit ab; so
 vergleicht der Prüfknopf die Datenbank mit dem, was signiert wurde, nicht mit Spalten, die man
 zusammen mit der Kette neu berechnen könnte.
+
+Das Format der Prüfsumme steht als eigenes Schlüsselwort dabei (`psagent-format`, #166). Fehlt
+es, stammt das Protokoll von vor #166 (Format 1). Ein eigenes Schlüsselwort statt eines Präfixes
+in `psagent-inhalt`, damit ältere Signier-Tools (`signieren pruefen`) die Werte weiter lesen.
 """
 
 import hashlib
@@ -42,6 +46,9 @@ from core.chain import Head
 from inspections.models import InspectionRound, Outcome
 
 TEMPLATE = Path(settings.BASE_DIR) / "templates" / "typst" / "pruefprotokoll.typ"
+# Format der Prüfsumme des Inhalts (`services.round_content`). 1: vor #166, mit Teilname, EI und
+# Name des Prüfers; 2: nur Spalten, die nie geändert werden. Bei jeder Änderung hochzählen.
+CONTENT_FORMAT = 2
 SIGNATURE_FIELD = "Sachkundiger"
 # Signaturfeld auf der letzten Seite (A4), in cm vom oberen linken Seitenrand.
 FIELD_CM = {"left": 1.5, "top": 24.6, "width": 9.0, "height": 3.2}
@@ -65,6 +72,7 @@ class Anchor:
     round_id: int
     content_sha256: str
     head: Head
+    content_format: int = 1
 
 
 def keywords(round_id: int, *, content_sha256: str, head: Head) -> list[str]:
@@ -73,6 +81,7 @@ def keywords(round_id: int, *, content_sha256: str, head: Head) -> list[str]:
         f"psagent-runde:{round_id}",
         f"psagent-inhalt:{content_sha256}",
         f"psagent-kettenkopf:{head}",
+        f"psagent-format:{CONTENT_FORMAT}",
     ]
 
 
@@ -83,11 +92,15 @@ def read_anchor(pdf: bytes) -> Anchor | None:
         values = dict(item.strip().partition(":")[::2] for item in text.split(","))
         content = values["psagent-inhalt"]
         anchor = Anchor(
-            int(values["psagent-runde"]), content, Head.parse(values["psagent-kettenkopf"])
+            int(values["psagent-runde"]),
+            content,
+            Head.parse(values["psagent-kettenkopf"]),
+            int(values.get("psagent-format", "1")),
         )
     except Exception:
         return None
-    return anchor if _SHA256.match(content) and _SHA256.match(anchor.head.hash) else None
+    valid = _SHA256.match(content) and _SHA256.match(anchor.head.hash)
+    return anchor if valid and anchor.content_format >= 1 else None
 
 
 def _date(value: Any) -> str:

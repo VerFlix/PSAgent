@@ -45,7 +45,7 @@ from inspections.models import (
     RoundProtocol,
     SignedProtocol,
 )
-from inspections.protocol import Anchor, read_anchor
+from inspections.protocol import CONTENT_FORMAT, Anchor, read_anchor
 from inventory.models import normalize_ei
 from legacy.models import LegacyReport
 
@@ -121,6 +121,14 @@ def _check_anchor(signed: SignedProtocol, result: CheckResult) -> Anchor | None:
 def _check_content(signed: SignedProtocol, result: CheckResult, anchor: Anchor | None) -> None:
     from inspections.services import content_sha256
 
+    if anchor is not None and anchor.content_format != CONTENT_FORMAT:
+        # Ältere Formate (Format 1: vor #166) rechnet PSAgent nicht mehr nach. Kein Befund:
+        # Zeilen, Kette und Signatur des Berichts prüfen die übrigen Schritte weiter.
+        result.unchecked.append(
+            f"Die Prüfsumme der Ergebnisse hat Format {anchor.content_format}; PSAgent rechnet "
+            f"nur Format {CONTENT_FORMAT} nach (#166)."
+        )
+        return
     round_ = signed.round
     closed = RoundEvent.objects.filter(round=round_, kind=RoundEventKind.CLOSED).first()
     digest = content_sha256(round_)
