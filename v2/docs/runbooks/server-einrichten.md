@@ -26,6 +26,7 @@ echten Gerät.
 | --- | --- |
 | `/opt/psagent` | Klon des Repos, Stand passend zum Image |
 | `/etc/psagent/psagent.env` | Geheimnisse und Einstellungen (Vorlage `deploy/psagent.env.example`) |
+| `/etc/psagent/db.env` | Passwort des Datenbank-Besitzers, nie für die App (Vorlage `deploy/db.env.example`, #169) |
 | `/etc/psagent/image.env` | Laufende Version, schreibt `update.sh` |
 | `/etc/psagent/certs/` | Zertifikate der Vertrauensstellen, Graph-Schlüssel |
 | `/etc/psagent/sicherung/` | Öffentlicher Sicherungsschlüssel, SSH-Schlüssel für Unraid |
@@ -406,16 +407,20 @@ Die App läuft im Container als Benutzer 10001 mit Gruppe 10001 (Images ab #190)
    sudo git clone https://github.com/VerFlix/PSAgent.git /opt/psagent
    ```
 
-2. Einstellungen aus der Vorlage anlegen und ausfüllen; die Datei bleibt nur für root lesbar:
+2. Einstellungen aus den Vorlagen anlegen und ausfüllen; die Dateien bleiben nur für root lesbar:
 
    ```bash
    sudo install -m 600 /opt/psagent/v2/deploy/psagent.env.example /etc/psagent/psagent.env
+   sudo install -m 600 /opt/psagent/v2/deploy/db.env.example /etc/psagent/db.env
    sudo nano /etc/psagent/psagent.env
+   sudo nano /etc/psagent/db.env
    ```
 
-   Passwort und Schlüssel mit `openssl rand -base64 32` bzw. `48` erzeugen (Felix, nicht
-   Claude) und zusätzlich im Tresor ablegen. Ohne `POSTGRES_PASSWORD` lässt sich die Datenbank
-   nicht wiederherstellen (#25).
+   Passwörter und Schlüssel mit `openssl rand -base64 32` bzw. `48` erzeugen (Felix, nicht
+   Claude) und zusätzlich im Tresor ablegen. Zwei verschiedene Datenbank-Passwörter (#169):
+   `db.env` für den Besitzer der Tabellen, `psagent.env` für die App
+   (`docs/runbooks/datenbankbenutzer.md`). Ohne das Passwort in `db.env` lässt sich die
+   Datenbank nicht wiederherstellen (#25).
 
    **Spätere Änderungen an `/etc/psagent/psagent.env`** wirken erst, wenn die Container neu
    erstellt sind: Docker übernimmt die Werte nur beim Erstellen. `manage.sh` und die Timer
@@ -430,8 +435,9 @@ Die App läuft im Container als Benutzer 10001 mit Gruppe 10001 (Images ab #190)
      Ändern sie sich, `db` mit nennen: `… up -d --force-recreate db app`. Nach einer Änderung an
      der Datei erstellt Compose `db` meist ohnehin mit neu, weil beide Dienste sie lesen (in der
      Cloud mit Compose 5.7 beobachtet); die Daten bleiben.
-   - `POSTGRES_PASSWORD` wirkt nur beim allerersten Start der Datenbank und darf danach nicht
-     geändert werden.
+   - `POSTGRES_PASSWORD` in `db.env` wirkt nur beim allerersten Start der Datenbank und darf
+     danach nicht geändert werden. Das Passwort der App in `psagent.env` ändern:
+     `datenbankbenutzer.md`.
    - Nicht `update.sh` mit der laufenden Version nehmen: Es überschreibt
      `/etc/psagent/image.env.vorher`, und der Weg zurück auf die vorige Version (Schritt 8) fehlt.
 
@@ -478,8 +484,10 @@ Die App läuft im Container als Benutzer 10001 mit Gruppe 10001 (Images ab #190)
    sudo v2/deploy/update.sh sha-<commit>
    ```
 
-   `update.sh` holt das Image, startet die Datenbank, migriert, startet die App und wartet, bis
-   `/healthz` antwortet. Die vorige Version steht danach in `/etc/psagent/image.env.vorher`.
+   `update.sh` holt das Image, startet die Datenbank und migriert als Besitzer. Dann richtet es
+   den Datenbankbenutzer der App ein (`datenbankbenutzer.sh`, #169), startet die App, wartet, bis
+   `/healthz` antwortet, und prüft, dass die App ohne Superuser-Rechte läuft. Die vorige Version
+   steht danach in `/etc/psagent/image.env.vorher`.
    Ältere Images löscht es; die laufende und die vorige Version bleiben für ein Zurück.
 
    Danach die Sicherung prüfen: `sicherung.md`, Abschnitt 3, „Prüfen und erste Sicherung“, ohne
@@ -574,6 +582,9 @@ Kuma, ein Fehler sofort (`deploy/melden.sh`, `docs/runbooks/monitoring.md`).
    `sudo systemctl daemon-reload`.
 5. Einmalig beim ersten Image mit #190 (Gruppe 10001): Wurde `/etc/psagent/certs` als Umgehung
    auf 755 gesetzt, wieder `sudo chmod 750 /etc/psagent/certs`, dann die Prüfung aus Schritt 6.5.
+6. Einmalig beim ersten Image mit #169 (eigener Datenbankbenutzer der App): statt Punkt 3 der
+   Umstieg in `datenbankbenutzer.md`. `update.sh` bricht ohne `/etc/psagent/db.env` ab, bevor
+   es etwas ändert.
 
 ### Wenn die neue Version Fehler hat
 
@@ -630,6 +641,8 @@ man sie nur selten braucht.
 - [ ] `stat -c '%a %u:%g' /etc/psagent/certs` zeigt `750 0:10001`, und die App liest jede Datei
       darin (Schritt 6.5). Mit Zahlen, weil es die Gruppe 10001 nur im Image gibt; `%U:%G` zeigt
       auf dem Server `root:UNKNOWN`
+- [ ] `sudo /opt/psagent/v2/deploy/datenbankbenutzer.sh --pruefen` endet mit „Datenbankbenutzer in
+      Ordnung.“ (#169)
 - [ ] `systemctl list-timers 'psagent-*'` zeigt sieben Timer
 - [ ] Monitoring abgenommen (`monitoring.md`, Abschnitt 4)
 - [ ] Erste Sicherung vollständig (`sicherung.md`, Abschnitt 3), `failed_count` steigt nicht

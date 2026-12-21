@@ -3,6 +3,10 @@
 #
 #     sudo ./update.sh sha-<commit>
 #
+# Migriert wird als Besitzer der Tabellen (Dienst migrate mit db.env), danach vergibt
+# datenbankbenutzer.sh die Rechte des App-Benutzers, auch für neue Tabellen (#169). Zum Schluss
+# prüft es, dass die App ohne Superuser-Rechte läuft.
+#
 # Die vorige Version steht danach in /etc/psagent/image.env.vorher; zurück geht es mit
 # `sudo ./update.sh <vorige Version>` (Migrationen laufen nur vorwärts, siehe Runbook). Ältere
 # Images löscht das Skript, wenn die neue Version läuft (kleine SSD); die vorige bleibt.
@@ -15,8 +19,15 @@ if [[ ! "$tag" =~ ^(sha-[0-9a-f]{40}|v2)$ ]]; then
 fi
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-image_env="${PSAGENT_ETC:-/etc/psagent}/image.env"
+etc="${PSAGENT_ETC:-/etc/psagent}"
+image_env="$etc/image.env"
 compose=(docker compose --project-directory "$here" --env-file "$image_env")
+
+if [[ ! -f "$etc/db.env" ]]; then
+    echo "$etc/db.env fehlt (Passwort des Datenbank-Besitzers, #169). Erst der einmalige" \
+        "Umstieg: docs/runbooks/datenbankbenutzer.md" >&2
+    exit 1
+fi
 
 if [[ -f "$image_env" ]]; then
     cp "$image_env" "$image_env.vorher"
@@ -26,7 +37,8 @@ printf 'PSAGENT_IMAGE_TAG=%s\n' "$tag" > "$image_env"
 
 "${compose[@]}" pull app db
 "${compose[@]}" up -d db
-"${compose[@]}" run --rm app python manage.py migrate --noinput
+"${compose[@]}" run --rm migrate
+"$here/datenbankbenutzer.sh"
 "${compose[@]}" up -d app
 
 healthy=0
@@ -39,6 +51,10 @@ for _ in $(seq 1 30); do
 done
 if ((!healthy)); then
     echo "PSAgent $tag meldet sich nicht gesund; Protokoll: docker compose logs app" >&2
+    exit 1
+fi
+if ! "$here/datenbankbenutzer.sh" --pruefen; then
+    echo "PSAgent $tag läuft, aber der Datenbankbenutzer stimmt nicht (siehe oben)." >&2
     exit 1
 fi
 
