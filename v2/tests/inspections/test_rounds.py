@@ -29,8 +29,8 @@ from inspections.services import (
     suggest_next_due,
 )
 from inventory.models import EventKind, PartEvent, PartStatus
-from inventory.services import record_event, update_component
-from tests.helpers import make_inspector, signed_inspection
+from inventory.services import record_event
+from tests.helpers import make_inspector, signed_inspection, tamper
 from tests.inspections.conftest import MakePart, in_days
 from tests.signing import sign
 
@@ -189,12 +189,20 @@ def test_close_needs_hash_in_database(make_part: MakePart, inspector: User) -> N
 
 
 def test_changed_content_after_close_blocks_signing(make_part: MakePart, inspector: User) -> None:
-    """Ändert sich die EI zwischen Abschluss und Signatur, passt der Inhalt nicht mehr."""
+    """Ändert sich ein Ergebnis zwischen Abschluss und Signatur, passt der Inhalt nicht mehr.
+
+    #166: Stammdaten (Name, EI) gehören nicht mehr zum Inhalt; dafür gilt
+    `test_content_format.py::test_master_data_change_after_closing_does_not_block_signing`.
+    """
     part = make_part()
     round_ = start_round(actor=inspector)
     record_result(round_, part, Outcome.PASSED, actor=inspector, next_due=in_days(365))
     close_round(round_, actor=inspector)
-    update_component(part.components.get(), actor=inspector, ei="TST-GEAENDERT")
+    tamper(
+        "inspections_inspectionresult",
+        "UPDATE inspections_inspectionresult SET next_due = next_due + 365 WHERE round_id = %s",
+        [round_.pk],
+    )
 
     with pytest.raises(InspectionError, match="geändert"):
         sign(round_, actor=inspector)

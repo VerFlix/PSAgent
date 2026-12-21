@@ -95,7 +95,10 @@ def test_protocol_carries_its_values_machine_readable(inspector: User, make_part
     anchor = protocol.read_anchor(bytes(entry.pdf))
 
     assert anchor == protocol.Anchor(
-        entry.round_id, entry.content_sha256, chain.Head(entry.chain_seq, entry.chain_hash)
+        entry.round_id,
+        entry.content_sha256,
+        chain.Head(entry.chain_seq, entry.chain_hash),
+        content_format=2,  # #166
     )
 
 
