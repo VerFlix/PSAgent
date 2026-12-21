@@ -353,17 +353,23 @@ def _utc(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat()
 
 
+# Format der Prüfsumme (#166); steht als `psagent-format` im Prüfprotokoll.
+CONTENT_FORMAT = protocol.CONTENT_FORMAT
+
+
 def round_content(round_: InspectionRound) -> bytes:
     """Kanonischer Inhalt der Runde als JSON (UTF-8, Schlüssel sortiert, ohne Leerraum).
 
-    Grundlage der Prüfsumme beim Abschluss und später von Signatur und Hash-Kette (Phase 3).
+    Grundlage der Prüfsumme beim Abschluss, im signierten Protokoll und für den Prüfknopf.
+    Format 2 (#166): nur Spalten von Runde und Ergebnissen, die nur angehängt und nie geändert
+    werden. Teilname, EI und Name des Prüfers stehen im Text des signierten Protokolls; im
+    Bestand ändern sie sich (Umbenennen, EI-Korrektur), deshalb gehören sie nicht hierher.
+    Ändert sich das Format, `protocol.CONTENT_FORMAT` hochzählen.
     """
     results = [
         {
             "id": result.pk,
             "part": result.part_id,
-            "part_name": result.part.name,
-            "ei": list(result.part.components.values_list("ei", flat=True)),
             "outcome": result.outcome,
             "comment": result.comment,
             "next_due": result.next_due.isoformat() if result.next_due else None,
@@ -374,16 +380,16 @@ def round_content(round_: InspectionRound) -> bytes:
         for result in round_.current_results()
     ]
     content = {
+        "format": CONTENT_FORMAT,
         "round": round_.pk,
         "inspector": round_.inspector_id,
-        "inspector_name": round_.inspector_display,
+        # Nur bei Übernahmen aus dem Altsystem gesetzt (ohne Konto); die Spalte ändert sich nie.
+        "inspector_name": round_.inspector_name,
         "started_at": _utc(round_.started_at),
+        "performed_at": _utc(round_.performed_at) if round_.performed_at else None,
         "legacy_report_id": round_.legacy_report_id,
         "results": results,
     }
-    if round_.performed_at is not None:
-        # Nur nacherfasste Runden (#80); ältere Runden behalten so ihre Prüfsumme.
-        content["performed_at"] = _utc(round_.performed_at)
     return json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
 
 
@@ -436,11 +442,19 @@ def _create_protocol(
 
 def _verify_unchanged(round_: InspectionRound) -> None:
     closed = round_.events.get(kind=RoundEventKind.CLOSED)
-    if content_sha256(round_) != closed.content_sha256:
+    if content_sha256(round_) == closed.content_sha256:
+        return
+    entry = RoundProtocol.objects.filter(round=round_).first()
+    anchor = protocol.read_anchor(bytes(entry.pdf)) if entry is not None else None
+    if anchor is not None and anchor.content_format != CONTENT_FORMAT:
         raise InspectionError(
-            f"Der Inhalt von {round_} hat sich seit dem Abschluss geändert; bitte abbrechen "
-            "und neu erfassen."
+            f"{round_} wurde vor dem Update abgeschlossen; ihre Prüfsumme hat ein altes Format "
+            "(#166). Bitte abbrechen und neu erfassen."
         )
+    raise InspectionError(
+        f"Der Inhalt von {round_} hat sich seit dem Abschluss geändert; bitte abbrechen "
+        "und neu erfassen."
+    )
 
 
 # Vorgänge, deren Reihenfolge über Sperr- und Prüfstatus entscheidet (wie bei Sperrungen, #52).

@@ -28,6 +28,8 @@ from accounts.models import (
     CounterCredential,
     CounterEvent,
     CounterEventKind,
+    CounterLoginAttempt,
+    CounterLoginKind,
     User,
 )
 from accounts.rights import Right, may_use, require
@@ -48,10 +50,14 @@ def _sha(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _log(
-    user: User, kind: str, *, actor: User | None = None, device: ClubDevice | None = None
-) -> None:
-    CounterEvent.objects.create(user=user, kind=kind, actor=actor, device=device)
+def _log(user: User, kind: str, *, actor: User | None) -> None:
+    """PIN und QR-Code verwalten: in die Hash-Kette (`CounterEvent`)."""
+    CounterEvent.objects.create(user=user, kind=kind, actor=actor)
+
+
+def _attempt(user: User, kind: str, device: ClubDevice) -> None:
+    """Anmeldung oder Fehlversuch: ins Anmeldeprotokoll mit Löschfrist (#171)."""
+    CounterLoginAttempt.objects.create(user=user, kind=kind, device=device)
 
 
 def weak_pin(pin: str) -> bool:
@@ -159,17 +165,17 @@ def _check(device: ClubDevice, token: str, pin: str) -> _Outcome:
     if check_password(pin, credential.pin_hash):
         credential.failed_attempts = 0
         credential.save(update_fields=["failed_attempts"])
-        _log(user, CounterEventKind.LOGIN, device=device)
+        _attempt(user, CounterLoginKind.LOGIN, device)
         return _Outcome(user)
     credential.failed_attempts += 1
     left = MAX_FAILURES - credential.failed_attempts
     if left <= 0:
         credential.locked_at = timezone.now()
         credential.save(update_fields=["failed_attempts", "locked_at"])
-        _log(user, CounterEventKind.LOCKED, device=device)
+        _attempt(user, CounterLoginKind.LOCKED, device)
         return _Outcome(None, "Fünfmal falsch: Die PIN ist jetzt gesperrt.")
     credential.save(update_fields=["failed_attempts"])
-    _log(user, CounterEventKind.FAILED, device=device)
+    _attempt(user, CounterLoginKind.FAILED, device)
     return _Outcome(None, f"Falsche PIN. Noch {left} Versuch{'e' if left > 1 else ''}.")
 
 

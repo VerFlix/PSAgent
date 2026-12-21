@@ -18,7 +18,14 @@ from django.urls import reverse
 
 from accounts import counter
 from accounts.devices import register_device
-from accounts.models import ClubDevice, CounterCredential, CounterEvent, Role, User
+from accounts.models import (
+    ClubDevice,
+    CounterCredential,
+    CounterEvent,
+    CounterLoginAttempt,
+    Role,
+    User,
+)
 from core import chain
 from tests.accounts.conftest import MakeUser
 from tests.yubikey_client import login_with_yubikey
@@ -101,7 +108,9 @@ def test_qr_code_and_pin_log_in_at_the_counter(lender: User, admin: User) -> Non
     code = ready(lender)
 
     assert counter.authenticate(counter_device(admin), code, PIN) == lender
-    assert CounterEvent.objects.filter(user=lender, kind="login").count() == 1
+    # #171: Anmeldungen stehen im Anmeldeprotokoll, nicht in der Hash-Kette.
+    assert CounterLoginAttempt.objects.filter(user=lender, kind="login").count() == 1
+    assert not CounterEvent.objects.filter(user=lender, kind="login").exists()
 
 
 @pytest.mark.parametrize("theke", [False, None])
@@ -125,7 +134,9 @@ def test_five_wrong_pins_lock_until_a_new_pin(lender: User, admin: User) -> None
         counter.authenticate(device, code, "111999")
     with pytest.raises(counter.CounterError, match="gesperrt"):
         counter.authenticate(device, code, PIN)
-    assert CounterEvent.objects.filter(user=lender, kind="locked").count() == 1
+    assert CounterLoginAttempt.objects.filter(user=lender, kind="locked").count() == 1  # #171
+    assert CounterLoginAttempt.objects.filter(user=lender, kind="failed").count() == 4
+    assert not CounterEvent.objects.filter(user=lender, kind__in=["failed", "locked"]).exists()
 
     counter.set_pin(lender, "730264", actor=lender)
     assert counter.authenticate(device, code, "730264") == lender

@@ -11,17 +11,22 @@ dem Notbetrieb oder Löschsperre.
 
 Freitext (Kommentare an Vorgängen) bleibt, weil er PSA-relevant sein kann; die Formulare bitten,
 dort keine Namen einzutragen.
+
+Anmeldeprotokolle (#171): Anmeldungen und Fehlversuche an der Theke (`CounterLoginAttempt`) und
+bei der Passwort-Anmeldung (django-axes) löscht derselbe tägliche Lauf nach
+`LOGIN_RETENTION_DAYS` Tagen.
 """
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time, timedelta
 
+from axes.models import AccessAttempt, AccessFailureLog, AccessLog
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import CounterLoginAttempt, User
 from accounts.rights import Right, require
 from emergency.backfill import borrowers_of, erase_scans, open_cases
 from lending.models import ACTIVE_STATUSES, Borrower, Loan
@@ -151,3 +156,40 @@ def _hold(borrower: Borrower, reason: str, *, active: bool, actor: User | None) 
     return ErasureHold.objects.create(
         borrower=borrower, active=active, reason=reason.strip(), actor=actor
     )
+
+
+# --- Anmeldeprotokolle (#171) ---
+
+# Frist für Anmeldeprotokolle in Tagen: Vorschlag aus #171, von Felix noch nicht festgelegt.
+LOGIN_RETENTION_DAYS = 90
+
+
+@dataclass(frozen=True)
+class LoginLogs:
+    """Einträge der Anmeldeprotokolle vor dem Tag `before` (gelöscht oder im Probelauf gezählt)."""
+
+    before: date
+    counter: int
+    access_log: int
+    failures: int
+
+
+def run_login_retention(on: date | None = None, *, dry_run: bool = False) -> LoginLogs:
+    """Täglicher Lauf: löscht Anmeldeprotokolle, die älter als die Frist sind.
+
+    Betroffen sind alle Einträge vor dem Tag „Stichtag minus Frist“ (Ortszeit). Eine laufende
+    Sperre von django-axes ist nie so alt (`AXES_COOLOFF_TIME`, 15 Minuten) und bleibt; ein
+    pauschales `axes_reset` gibt es hier nicht.
+    """
+    before = (on or today()) - timedelta(days=LOGIN_RETENTION_DAYS)
+    moment = timezone.make_aware(datetime.combine(before, time.min))
+    entries = (
+        CounterLoginAttempt.objects.filter(at__lt=moment),
+        AccessLog.objects.filter(attempt_time__lt=moment),
+        AccessAttempt.objects.filter(attempt_time__lt=moment),
+        AccessFailureLog.objects.filter(attempt_time__lt=moment),
+    )
+    with transaction.atomic():
+        counts = [entry.count() if dry_run else entry.delete()[0] for entry in entries]
+    counter, access_log, attempts, failures = counts
+    return LoginLogs(before, counter, access_log, attempts + failures)

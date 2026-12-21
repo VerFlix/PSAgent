@@ -26,6 +26,14 @@ Ergebnis und Rückgabewert:
 Ein Befund ist ein Sicherheitsvorfall: nichts ändern, Ausgabe aufheben, Vorstand informieren.
 Wie es weitergeht: `docs/runbooks/vorfall-kette.md`.
 
+**Prüfsumme der Ergebnisse (#166):** Sie umfasst die Runde, den Prüfer als Konto und je Ergebnis
+das Teil als Nummer, Ergebnis, Kommentar, nächste Prüfung und Erfassung. Teilname, EI und Name
+des Prüfers gehören nicht dazu; sie stehen im Text des signierten Protokolls. Umbenennen, eine
+korrigierte EI oder ein geänderter Name lösen deshalb keinen Befund aus. Das Format der
+Prüfsumme steht im PDF (Schlüsselwort `psagent-format`). Berichte von vor #166 (Format 1, ohne
+dieses Schlüsselwort) meldet die Prüfung als „nicht prüfbar“ mit Grund, nicht als „verändert“;
+Zeilen, Kette, Signatur und Zeitstempel prüft sie weiter.
+
 ## 1. Einstellungen
 
 Für einen vollständigen Lauf braucht der Server:

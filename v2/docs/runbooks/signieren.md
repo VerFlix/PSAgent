@@ -1,14 +1,21 @@
 # Runbook: Prüfprotokolle am PC mit dem YubiKey signieren
 
-Gilt ab #38 (Schritt 3). **Erproben mit echtem YubiKey: lokal (#21).** Android: #101 (später).
+Gilt ab #38 (Schritt 3). **Mit echtem YubiKey erprobt: lokal (#21).** Android: #101 (später).
 
-**Stand der Erprobung (20.12.2026, #21):** Unter Windows 11 mit einem YubiKey 5C NFC und dem
-Yubico PIV Tool 2.7.3 (x64) sind drei Prüfprotokolle signiert und vom Server angenommen worden.
-Schlüssel, Zertifikat und Herstellerbescheinigung entstanden nach geänderter PIN, PUK und
-geändertem Management-Key (`zertifikate.md`, Abschnitt 2). Zwei Fehler brauchten dabei noch
-Umgehungen: Die Erstinstallation brach ab (#198), und `libykcs11.dll` fand ihre Hilfs-DLLs nur
-mit dem Ordner des Yubico PIV Tool im Suchpfad (#199). Die Korrekturen dafür kommen mit #198 und
-#199; die Abnahme mit ihnen steht noch aus (lokal).
+**Stand der Erprobung (20.12.2026, #21, abgenommen):** Windows 11, YubiKey 5C NFC, Yubico PIV
+Tool 2.7.3 (x64), lokale Testinstanz mit künstlichen Daten. Schlüssel, Zertifikat und
+Herstellerbescheinigung entstanden nach geänderter PIN, PUK und geändertem Management-Key
+(`zertifikate.md`, Abschnitt 2). Mit den Korrekturen aus #198 und #199:
+
+- Das Signier-Tool wurde frisch mit `installieren.ps1` installiert; Erstinstallation und zweiter
+  Lauf enden fehlerfrei (#198).
+- Der Ordner des Yubico PIV Tool stand nicht im Suchpfad; das Tool hat den YubiKey trotzdem
+  erkannt (#199).
+- Eine Testrunde wurde mit PIN und Berührung signiert und angenommen. `kette_pruefen` meldete
+  danach alle Prüfberichte unverändert.
+
+Der Reserve-YubiKey ist ebenfalls eingerichtet. Auf dem Server fehlt noch das Einrichten
+(Zertifikate beider YubiKeys aufnehmen, Sachkunde eintragen); das gehört zur Inbetriebnahme.
 
 ## Wozu
 
