@@ -2,7 +2,7 @@
 
 Inhalt:
 - `daten.json`: alle Tabellen von PSAgent im JSON-Format von Django (wie `dumpdata`).
-- `dateien/`: die GAL-PDFs.
+- `dateien/`: die GAL-PDFs; unter `dateien/fotos/` die Fotos der Ausrüstung (#216).
 - `pruefsummen.sha256`: SHA-256 jeder Datei im ZIP, im Format von `sha256sum`.
 
 Ersetzt nicht das verschlüsselte Datenbank-Backup (#23). Zugangsdaten bleiben draußen:
@@ -14,6 +14,7 @@ Anmeldedaten.
 import hashlib
 import io
 import json
+import logging
 import zipfile
 from collections.abc import Iterator
 from typing import Any
@@ -22,7 +23,9 @@ from django.apps import apps
 from django.core import serializers
 from django.db import models
 
-from inventory.models import Document
+from inventory.models import Document, Photo
+
+logger = logging.getLogger(__name__)
 
 APPS = ("accounts", "inventory", "inspections", "lending", "emergency", "legacy")
 LEFT_OUT = {
@@ -54,6 +57,17 @@ def data() -> list[dict[str, Any]]:
     return records
 
 
+def _photos() -> Iterator[tuple[str, bytes]]:
+    """Fotos unter dem Namen aus `daten.json`. Ein fehlendes Foto hält die Sicherung nicht auf."""
+    for photo in Photo.objects.order_by("pk"):
+        for file in (photo.image, photo.thumbnail):
+            try:
+                with file.open("rb") as handle:
+                    yield f"dateien/{file.name}", handle.read()
+            except FileNotFoundError:
+                logger.warning("Vollständige Sicherung ohne Fotodatei %s: fehlt", file.name)
+
+
 def build() -> bytes:
     """Das ZIP als Bytes; GAL-Dateien unter ihrem SHA-256."""
     files: dict[str, bytes] = {
@@ -62,6 +76,7 @@ def build() -> bytes:
     for document in Document.objects.exclude(file="").order_by("pk"):
         with document.file.open("rb") as handle:
             files[f"dateien/{document.sha256}.pdf"] = handle.read()
+    files.update(_photos())
     sums = "".join(
         f"{hashlib.sha256(content).hexdigest()}  {name}\n" for name, content in files.items()
     )

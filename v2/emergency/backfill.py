@@ -33,6 +33,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, has_right, require
+from core.images import MAX_PIXELS
 from emergency.models import (
     Binder,
     Clarification,
@@ -72,9 +73,6 @@ MAX_SCAN_FILES = 10
 MAX_SCAN_BYTES = 25 * 1024 * 1024
 MAX_LOCK_ROWS = 10  # Zeilen auf dem Formular „Sperrung“
 MAX_INSPECTION_ROWS = 12  # Zeilen auf dem Formular „Prüfprotokoll“
-# Obergrenze je Foto, gelesen aus dem Dateikopf vor dem Entpacken (Schutz vor Pixelbomben).
-# Handykameras liefern meist 12–50 Megapixel.
-MAX_PIXELS = 60_000_000
 # Obergrenze für alle Fotos eines Formulars zusammen (z. B. 10 Fotos mit 12 Megapixeln).
 MAX_TOTAL_PIXELS = 150_000_000
 # JPEG-Marker mit Bildgröße (SOF0–SOF15 ohne DHT, JPG und DAC).
