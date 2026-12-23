@@ -67,6 +67,8 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Anmeldeseite). Dort gelten höchstens Verleiher-Rechte; Admin, PSA-Sachkundige und Viewer werden
   abgewiesen. PIN und QR-Karte (PDF) richtet jede Person unter „Konto“ ein, nach Anmeldung mit
   Passwort oder Passkey; nach 5 falschen PINs ist die PIN gesperrt. Gespeichert sind nur Hashes.
+  Die QR-Karte liest die Kamera des Geräts (#172, eingebauter `BarcodeDetector`, sonst jsQR lokal;
+  braucht HTTPS) oder ein Handscanner; danach fehlt nur die PIN. Die Kennung bleibt im Feld verdeckt.
 - Vereinsgerät (z. B. Tablet an der Ausgabe): Ein Admin legt es unter „Konto“ fest. Dort endet
   die Sitzung nach 3 Minuten ohne Eingabe und nach jedem abgeschlossenen Vorgang; sonst gilt
   sie 8 Stunden.
