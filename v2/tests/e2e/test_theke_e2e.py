@@ -248,14 +248,15 @@ def test_size_buttons_keep_their_text_inside(page: Page, site: str, width: int) 
     expect(page.get_by_text("Größe Kindergurt 1 · Vorschlag, passt genau")).to_be_visible()
 
 
-# Aussehen einer Kachel: Lage, Größe und Schrift; `gap` ist der Abstand zwischen Überschrift
+# Aussehen einer Kachel: Größe und Schrift; `gap` ist der Abstand zwischen Überschrift
 # (Textknoten) und Beschreibung (`span`), negativ, wenn beide in einer Zeile stehen.
 TILE = """tile => {
   const style = getComputedStyle(tile), box = tile.getBoundingClientRect();
   const heading = document.createRange();
   heading.selectNodeContents(tile.firstChild);
   return {
-    look: [box.top, box.height, style.fontSize, style.lineHeight, style.fontFamily],
+    look: [box.width, box.height, style.fontSize, style.lineHeight, style.fontFamily],
+    top: box.top,
     height: box.height,
     gap: tile.querySelector("span").getBoundingClientRect().top
          - heading.getBoundingClientRect().bottom,
@@ -263,9 +264,11 @@ TILE = """tile => {
 }"""
 
 
-@pytest.mark.parametrize("width", [1280, 1024])
+@pytest.mark.parametrize(("width", "rows"), [(1280, 1), (1024, 1), (390, 2)])
 @pytest.mark.parametrize("theke_device", [True, False], ids=["theke-geraet", "normal"])
-def test_home_tiles_look_alike(page: Page, site: str, theke_device: bool, width: int) -> None:
+def test_home_tiles_look_alike(
+    page: Page, site: str, theke_device: bool, width: int, rows: int
+) -> None:
     """Alle vier Kacheln (ein Knopf, drei Links) gleich hoch, gleiche Schrift, Überschrift über
     der Beschreibung – auch am Vereinsgerät, wo app.css alle Links und Knöpfe vergrößert."""
     page.set_viewport_size({"width": width, "height": 800})
@@ -279,6 +282,7 @@ def test_home_tiles_look_alike(page: Page, site: str, theke_device: bool, width:
     measured = {t.inner_text().split("\n")[0]: t.evaluate(TILE) for t in tiles.all()}
 
     assert len({tuple(tile["look"]) for tile in measured.values()}) == 1, measured
+    assert len({tile["top"] for tile in measured.values()}) == rows, measured
     for name, tile in measured.items():
         assert tile["height"] >= 16 * 16, name
         assert tile["gap"] >= 0, name

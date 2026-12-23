@@ -30,7 +30,10 @@ main { max-width: 82rem; }
 /* Startseite */
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
 .tiles form { margin: 0; display: flex; }
-.tile { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.5rem; min-height: 16rem; padding: 1.25rem; border: none; border-radius: 1.25rem; color: #fff; font-size: 2rem; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
+/* „Ausgabe“ ist ein Knopf, die anderen Kacheln sind Links. Mit .theke, sonst gewinnen
+   `.theke button` und am Vereinsgerät `.touch main a` aus app.css; Außenabstand, Schriftart und
+   Zeilenhöhe eigens, weil Knöpfe sie anders vorgeben als Links. */
+.theke .tile { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.5rem; min-height: 16rem; margin: 0; padding: 1.25rem; border: none; border-radius: 1.25rem; color: #fff; font-family: inherit; font-size: 2rem; font-weight: 700; line-height: 1.25; text-align: left; text-decoration: none; cursor: pointer; }
 .tile span { font-size: 1.05rem; font-weight: 400; }
 .tile-out { background: var(--theke-out); }
 .tile-ret { background: var(--theke-ret); }
@@ -98,6 +101,11 @@ main { max-width: 82rem; }
   .theke-cols { grid-template-columns: minmax(0, 1fr); }
   .sizes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .keys.kinds, .keys.digits { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Handy: „Rückgabe“ passt in 2rem nicht in eine halbe Bildschirmbreite. */
+@media (max-width: 30rem) {
+  .theke .tile { font-size: 1.4rem; }
 }
 
 /* Teil 2: Rückgabe und Schaden melden */
