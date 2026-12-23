@@ -8,6 +8,9 @@
   --theke-line: #a9b3ad;
 }
 
+/* Nur Theke-Seiten laden diese Datei: Hier gilt nicht die Breite aus app.css (52rem), sondern
+   80rem für den Inhalt plus 2 × 1rem Innenabstand von `main` (#214). */
+main { max-width: 82rem; }
 .theke { max-width: 80rem; margin: 0 auto; }
 .theke h1 { font-size: 1.75rem; margin: 0.5rem 0 1rem; }
 .theke button, .theke .button, .theke input, .theke select, .theke textarea { min-height: 3rem; font-size: 1.1rem; }
@@ -108,7 +111,8 @@ a.hit { display: block; padding: 0.6rem 1rem; text-align: left; }
 .reason input { width: 1.5rem; height: 1.5rem; min-height: 0; }
 .reason:has(input:checked) { border-color: var(--theke-dmg); background: #fbe9e2; color: #8a3313; }
 .scan summary { min-height: 3rem; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
-.danger-fill { background: var(--theke-dmg); border-color: var(--theke-dmg); color: #fff; }
+/* Mit .theke, sonst gewinnt `button.primary` aus app.css (#214). */
+.theke .danger-fill { background: var(--theke-dmg); border-color: var(--theke-dmg); color: #fff; }
 
 /* #129: Verlängern neben der Rückgabe */
 .hit-row { display: flex; gap: 0.5rem; align-items: stretch; }
