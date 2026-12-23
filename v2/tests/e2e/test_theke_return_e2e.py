@@ -15,7 +15,7 @@ from inventory.models import EventKind, PartEvent
 from lending.models import Loan, LoanStatus
 from lending.services import lend
 from tests.e2e.conftest import assert_fits_width, sign_in
-from tests.e2e.test_theke_e2e import TABLET, known_borrower, ready_part, sign
+from tests.e2e.test_theke_e2e import TABLET, known_borrower, ready_part, sign, use_theke_device
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 
@@ -111,3 +111,21 @@ def test_report_damage(page: Page, site: str) -> None:
     expect(page.get_by_text("Gesperrte Teile kommen ins Sperrlager")).to_be_visible()  # #206
     event = PartEvent.objects.get(part=rope, kind=EventKind.LOCKED)
     assert event.comment == "Chemikalien / Hitze: Mantel verfärbt"
+
+
+def test_lock_button_is_filled_in_the_damage_colour(page: Page, site: str) -> None:
+    """„Sperren“ hat die Schadensfarbe `--theke-dmg`, nicht das Grün von `button.primary`."""
+    page.set_viewport_size(TABLET)
+    use_theke_device(page, site)
+    sign_in(page, site, Role.LENDER)
+    rope = ready_part("DAV-HL-S-21", "Einfachseil 50 m")
+
+    page.goto(f"{site}/theke/schaden/")
+    page.locator("#ei-eingabe").fill("DAV-HL-S-21")
+    page.get_by_role("button", name="Teil wählen").click()
+    expect(page.get_by_role("heading", name=f"DAV-HL-S-21 {rope.name}")).to_be_visible()
+
+    button = page.get_by_role("button", name="Sperren")
+    expect(button).to_have_css("background-color", "rgb(163, 64, 28)")
+    expect(button).to_have_css("border-top-color", "rgb(163, 64, 28)")
+    expect(button).to_have_css("color", "rgb(255, 255, 255)")
