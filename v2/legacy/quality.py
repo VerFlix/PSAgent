@@ -261,11 +261,16 @@ def _groups(names: Iterable[str], relation: Callable[[str, str], str]) -> list[l
 
 
 def _describe(
-    what: str, group: list[str], uses: dict[str, list[Entry]], relation: Callable[[str, str], str]
+    what: str,
+    group: list[str],
+    uses: dict[str, list[Entry]],
+    relation: Callable[[str, str], str],
+    maker: str = "",
 ) -> str:
     """Häufigste Schreibweise zuerst, darunter jede andere mit ihren Teilen."""
     usual, *others = sorted(group, key=lambda name: (-len(uses[name]), name))
-    lines = [f"{what.format(_quote(usual))} ({_amount(len(uses[usual]))}), ähnlich:"]
+    origin = f" von {_quote(maker)}" if maker else ""
+    lines = [f"{what} {_quote(usual)}{origin} ({_amount(len(uses[usual]))}), ähnlich:"]
     for name in others:
         reason = relation(usual, name) or "ähnlich einer anderen Schreibweise hier"
         refs = ", ".join(entry.ref for entry in uses[name])
@@ -285,7 +290,7 @@ def _spellings(entries: Sequence[Entry]) -> list[str]:
     makers = _by_name(entries, lambda entry: entry.manufacturer)
     maker_groups = _groups(sorted(makers), _manufacturer_relation)
     lines = [
-        _describe("Hersteller {}", group, makers, _manufacturer_relation)
+        _describe("Hersteller", group, makers, _manufacturer_relation)
         for group in maker_groups
         if len(group) > 1
     ]
@@ -296,7 +301,7 @@ def _spellings(entries: Sequence[Entry]) -> list[str]:
         models = _by_name(own, lambda entry: entry.model_name)
         relation = _model_relation(group)
         lines += [
-            _describe(f"Produktname {{}} von {_quote(usual)}", names, models, relation)
+            _describe("Produktname", names, models, relation, maker=usual)
             for names in _groups(sorted(models), relation)
             if len(names) > 1
         ]

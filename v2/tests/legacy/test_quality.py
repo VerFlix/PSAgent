@@ -224,6 +224,16 @@ def test_free_text_does_not_break_the_report() -> None:
     assert not any(line.startswith("## Falle") for line in lines)
 
 
+@pytest.mark.parametrize("name", ["Muster {} Alpin", "Muster {0.item} Alpin", "Muster { Alpin"])
+def test_braces_in_names_are_plain_text(name: str) -> None:
+    """Namen aus dem Altsystem sind nie Formatvorlagen; der Import darf daran nicht scheitern."""
+    [maker] = check_quality(manufacturers(name, name.upper())).spellings
+    [model] = check_quality(models("Testa {} Pro", "TESTA {} Pro", manufacturer=name)).spellings
+
+    assert maker.startswith(f"Hersteller „{name}“ (2 Bauteile), ähnlich:")
+    assert model.startswith(f"Produktname „Testa {{}} Pro“ von „{name}“ (2 Bauteile), ähnlich:")
+
+
 def test_empty_stock_says_none() -> None:
     text = "\n".join(check_quality([]).lines())
 
