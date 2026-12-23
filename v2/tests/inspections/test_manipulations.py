@@ -34,7 +34,17 @@ from inspections.models import (
 )
 from inspections.signature import SignatureError, stamp
 from inventory.models import Component
-from inventory.services import InventoryError, update_component
+from inventory.services import (
+    InventoryError,
+    attach_document,
+    create_product,
+    link_document,
+    update_component,
+)
+from legacy import seal
+from legacy.models import ImportSeal
+from lending.models import Borrower
+from lending.services import create_borrower
 from tests.helpers import make_inspector, tamper
 from tests.inspections.conftest import MakePart, in_days
 from tests.signing import sign, sign_pdf, signed_protocol, signing_environment, yubikey_of
@@ -515,6 +525,85 @@ def test_m23_tampering_is_not_laundered_by_a_later_edit(make_part: MakePart) -> 
     code, text = check()
     assert code == 1
     assert "Herstellungsjahr weicht vom festgehaltenen Stand ab" in text
+
+
+def execute(sql: str, *params: int | str) -> None:
+    """Ändert eine Tabelle ohne Trigger, wie ein Angreifer mit Datenbankzugang."""
+    with connection.cursor() as cursor:
+        cursor.execute(sql, params)
+
+
+def test_m24_part_renamed_in_database_is_found(make_part: MakePart) -> None:
+    part = make_part()
+    execute("UPDATE inventory_part SET name = 'Anderes Seil' WHERE id = %s", part.pk)
+
+    code, text = check()
+    assert code == 1
+    assert f"Teil #{part.pk}: Bezeichnung weicht vom festgehaltenen Stand ab" in text
+    assert "Anderes Seil" not in text
+
+
+def test_m25_swapped_document_is_found(make_part: MakePart) -> None:
+    """GAL am Teil gegen eine andere getauscht, dazu eine GAL auf eine andere Adresse gelenkt."""
+    first, second = make_part(), make_part()
+    right = link_document("https://example.org/richtig.pdf", title="GAL")
+    wrong = link_document("https://example.org/falsch.pdf", title="GAL")
+    attach_document([first], right, actor=None)
+    attach_document([second], wrong, actor=None)
+    execute(
+        "UPDATE inventory_part_documents SET document_id = %s WHERE part_id = %s",
+        wrong.pk,
+        first.pk,
+    )
+    execute("UPDATE inventory_document SET url = %s WHERE id = %s", right.url + "x", wrong.pk)
+
+    code, text = check()
+    assert code == 1
+    for part in (first, second):
+        assert f"Teil #{part.pk}: GAL weicht vom festgehaltenen Stand ab" in text
+
+
+def sealed_import(expert: User) -> tuple[ImportSeal, Borrower]:
+    """Kleiner Altbestand mit signiertem Import-Siegel (#223)."""
+    create_product({"ei": "TST-SIEGEL"}, legacy_kind="product", legacy_id=1)
+    borrower = create_borrower("Kim Beispiel")
+    entry = seal.create_seal(sources=[("psa.db", "a" * 64)], counts={})
+    assert entry is not None
+    with signing_environment():
+        pdf = sign_pdf(bytes(entry.pdf), yubikey_of(expert))
+        seal.sign_seal(entry, actor=expert, signed_pdf=pdf)
+    assert check()[0] == 0
+    return entry, borrower
+
+
+def test_m26_imported_row_changed_in_database_is_found(inspector: User) -> None:
+    """Zeilen außerhalb der Kette (hier: Entleiher) schützt erst das Import-Siegel."""
+    _, borrower = sealed_import(inspector)
+    execute("UPDATE lending_borrower SET created_at = now() WHERE id = %s", borrower.pk)
+
+    code, text = check()
+    assert code == 1
+    assert f"Import-Siegel: Entleiher #{borrower.pk}: „angelegt am“ geändert" in text
+
+
+def test_m27_imported_row_seal_and_chain_recomputed(inspector: User) -> None:
+    """Auch wer Zeile, Siegel in der Datenbank und Kette passend neu berechnet, fällt auf."""
+    entry, borrower = sealed_import(inspector)
+    execute("UPDATE lending_borrower SET created_at = now() WHERE id = %s", borrower.pk)
+    snapshot, content = entry.snapshot, entry.content
+    rows = seal.current_rows(Borrower, snapshot["lending.Borrower"]["fields"])
+    snapshot["lending.Borrower"]["rows"] = rows
+    content["tables"]["lending.Borrower"]["sha256"] = seal.rows_digest(rows)
+    tamper(
+        "legacy_importseal",
+        "UPDATE legacy_importseal SET snapshot = %s, content = %s, content_sha256 = %s",
+        [json.dumps(snapshot), json.dumps(content), seal.content_digest(content)],
+    )
+    recompute_chain()
+
+    code, text = check()
+    assert code == 1
+    assert "Import-Siegel: Der Inhalt passt nicht zum signierten Siegel." in text
 
 
 def test_every_catalog_entry_has_a_numbered_test() -> None:

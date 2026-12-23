@@ -602,7 +602,7 @@ def _sign(round_: InspectionRound, *, actor: User, signed_pdf: bytes) -> RoundEv
     if entry is None:
         raise InspectionError(f"Zu {round_} gibt es kein Prüfprotokoll.")
     moment = timezone.now()
-    checked = signature.verify_and_stamp(entry, signed_pdf, at=moment)
+    checked = signature.verify_and_stamp(signature.protocol_subject(entry), signed_pdf, at=moment)
     SignedProtocol.objects.create(
         round=round_,
         protocol=entry,

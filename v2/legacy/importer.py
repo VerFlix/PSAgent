@@ -6,6 +6,7 @@ Ablauf (Konzept, Abschnitt 4):
   So funktionieren alle Schema-Varianten (`docs/altsystem-testdaten.md`).
 - Alles läuft in einer Transaktion. Der Probelauf (`dry_run=True`) rollt am Ende zurück und
   speichert keine GAL-Dateien; der Bericht ist derselbe.
+- Am Ende hält das Import-Siegel den Stand fest, in derselben Transaktion (`legacy.seal`, #223).
 - Ist die Zieldatenbank nicht leer (Teile, Entleiher, Prüfungen, Altberichte), bricht der
   Import ab. Benutzerkonten dürfen schon da sein.
 
@@ -40,7 +41,7 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -56,6 +57,7 @@ from inventory.models import Document, EventKind, Part, PartKind, normalize_ei
 from inventory.services import (
     PDF_MAGIC,
     InventoryError,
+    attach_document,
     create_product,
     create_system,
     link_document,
@@ -64,6 +66,7 @@ from inventory.services import (
 )
 from legacy.models import LegacyReport, LegacyReportItem
 from legacy.quality import Entry, Quality, check_quality
+from legacy.seal import create_seal
 from lending.models import (
     Booking,
     Borrower,
@@ -149,6 +152,7 @@ class ImportReport:
     warnings: list[str] = field(default_factory=list)
     clarifications: list[str] = field(default_factory=list)
     quality: Quality = field(default_factory=Quality)
+    seal_sha256: str = ""
 
     def render(self) -> str:
         title = "Probelauf" if self.dry_run else "Import"
@@ -182,6 +186,17 @@ class ImportReport:
             lines += ["", f"## {heading} ({len(entries)})", ""]
             lines += [f"- {entry}" for entry in entries] or ["keine"]
         lines += ["", *self.quality.lines()]
+        if self.seal_sha256 and not self.dry_run:
+            lines += [
+                "",
+                "## Import-Siegel",
+                "",
+                f"SHA-256 des PDFs: `{self.seal_sha256}`",
+                "",
+                "**Nächster Schritt:** Vor der ersten Buchung signiert eine Person mit gültiger "
+                "Sachkunde das Siegel (Startseite, „Import-Siegel“). Erst dann ist der Stand "
+                "belegt.",
+            ]
         return "\n".join(lines) + "\n"
 
 
@@ -351,6 +366,12 @@ class LegacyImporter:
 
         with transaction.atomic():
             self._import(main, archive)
+            # Auch im Probelauf, damit ein Fehler schon dort auffällt; er rollt gleich zurück.
+            entry = create_seal(
+                sources=self.report.sources,
+                counts={table: asdict(counts) for table, counts in self.report.counts.items()},
+            )
+            self.report.seal_sha256 = entry.sha256 if entry else ""
             if self.dry_run:
                 transaction.set_rollback(True)
         return self.report
@@ -607,16 +628,18 @@ class LegacyImporter:
         if gal_file:
             document = self._gal_file(gal_file, item.ei_ref, title)
             if document is not None:
-                item.created.documents.add(document)
+                attach_document([item.created], document, actor=None)
         if gal_link:
             try:
                 if len(gal_link) > 500:
                     raise InventoryError("zu lang")
-                item.created.documents.add(link_document(gal_link, title=title))
+                document = link_document(gal_link, title=title)
             except InventoryError:
                 self.report.clarifications.append(
                     f"{item.ei_ref}: GAL-Link ungültig (nur http/https), nicht übernommen"
                 )
+            else:
+                attach_document([item.created], document, actor=None)
 
     def _gal_location(self, raw: str) -> tuple[Path | None, str]:
         """Datei im Ordner GAL/ zu einem Pfad des Altsystems, oder None mit dem Grund."""

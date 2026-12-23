@@ -85,11 +85,16 @@ def keywords(round_id: int, *, content_sha256: str, head: Head) -> list[str]:
     ]
 
 
+def read_keywords(pdf: bytes) -> dict[str, str]:
+    """Die Schlüsselwörter des PDFs als Wertepaare; wirft bei einem unlesbaren PDF."""
+    text = str(PdfFileReader(BytesIO(pdf)).trailer_view["/Info"].get("/Keywords", ""))
+    return dict(item.strip().partition(":")[::2] for item in text.split(","))
+
+
 def read_anchor(pdf: bytes) -> Anchor | None:
     """Liest die Werte aus den Schlüsselwörtern; `None`, wenn sie fehlen oder unlesbar sind."""
     try:
-        text = str(PdfFileReader(BytesIO(pdf)).trailer_view["/Info"].get("/Keywords", ""))
-        values = dict(item.strip().partition(":")[::2] for item in text.split(","))
+        values = read_keywords(pdf)
         content = values["psagent-inhalt"]
         anchor = Anchor(
             int(values["psagent-runde"]),
@@ -191,6 +196,22 @@ def field_box() -> tuple[int, int, int, int]:
     )
 
 
+def with_signature_field(pdf: bytes) -> bytes:
+    """Hängt das leere Signaturfeld unten auf der letzten Seite an (Protokoll, Siegel #223)."""
+    writer = IncrementalPdfFileWriter(BytesIO(pdf))
+    append_signature_field(
+        writer, SigFieldSpec(sig_field_name=SIGNATURE_FIELD, on_page=-1, box=field_box())
+    )
+    # Wie nach dem Signieren (SignaturesExist | AppendOnly): Sonst ändert schon das Signieren
+    # das Formular über das Ausfüllen hinaus, und die Prüfung beim Hochladen (#38) lehnt ab.
+    form = writer.root["/AcroForm"]
+    form["/SigFlags"] = generic.NumberObject(3)  # type: ignore[no-untyped-call]
+    writer.update_container(form)
+    out = BytesIO()
+    writer.write(out)  # type: ignore[no-untyped-call]
+    return out.getvalue()
+
+
 def render(
     round_: InspectionRound,
     *,
@@ -205,18 +226,7 @@ def render(
     )
     pdf = typst.compile(TEMPLATE, format="pdf", sys_inputs={"data": data})
     assert isinstance(pdf, bytes)  # noqa: S101 – ein Dokument, eine Datei
-    writer = IncrementalPdfFileWriter(BytesIO(pdf))
-    append_signature_field(
-        writer, SigFieldSpec(sig_field_name=SIGNATURE_FIELD, on_page=-1, box=field_box())
-    )
-    # Wie nach dem Signieren (SignaturesExist | AppendOnly): Sonst ändert schon das Signieren
-    # das Formular über das Ausfüllen hinaus, und die Prüfung beim Hochladen (#38) lehnt ab.
-    form = writer.root["/AcroForm"]
-    form["/SigFlags"] = generic.NumberObject(3)  # type: ignore[no-untyped-call]
-    writer.update_container(form)
-    out = BytesIO()
-    writer.write(out)  # type: ignore[no-untyped-call]
-    return out.getvalue()
+    return with_signature_field(pdf)
 
 
 def sha256(pdf: bytes) -> str:

@@ -8,8 +8,9 @@ findet, und den Test, der das festschreibt. Angreifer ist, wer die Datenbank an 
 Werkzeuge:
 
 - **Prüfknopf** „Unverändert?“ an jedem Prüfbericht (#39)
-- **`kette_pruefen`** (#15, #19, #20): ganze Kette, festgehaltene Köpfe, Stammdaten der Bauteile
-  gegen ihren festgehaltenen Stand, alle Prüfberichte, mit
+- **`kette_pruefen`** (#15, #19, #20, #223): ganze Kette, festgehaltene Köpfe, Stammdaten der
+  Teile und Bauteile gegen ihren festgehaltenen Stand, alle Prüfberichte, der Altbestand gegen
+  das Import-Siegel, mit
   `--zeugen` die Zeugen-Mails bzw. Kopf-Dateien, mit `--fingerabdruecke` die Papierliste.
   Ablauf: `docs/runbooks/pruefwerkzeug.md`
 - **Hochladen** des signierten Protokolls (#38): lehnt ab, bevor etwas gespeichert wird
@@ -45,6 +46,10 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
 | M21 | Bauteil an der App vorbei angelegt | Stammdaten: „kein festgehaltener Stand“ | `test_m21_component_inserted_in_database_is_found`, `test_component_inserted_in_database_is_found` |
 | M22 | Bauteil und sein festgehaltener Stand gemeinsam geändert | Kette: „Vorgang wurde geändert“ (`ComponentRecord`) | `test_m22_component_and_its_record_changed_together`, `test_record_rewritten_in_database_is_found_by_the_chain` |
 | M23 | Manipulation an einem Bauteil durch eine spätere, erlaubte Änderung in der App „verdeckt“ | App lehnt die Änderung ab („passt nicht zum festgehaltenen Stand“), der Befund bleibt; zwischen zwei Ständen ändern sich nur vermerkte Felder | `test_m23_tampering_is_not_laundered_by_a_later_edit`, `test_tampered_component_is_not_laundered_by_a_later_edit`, `test_unlisted_change_between_records_is_found`, `test_history_must_start_with_creation` |
+| M24 | Bezeichnung eines Teils in der Datenbank geändert | Stammdaten: „Bezeichnung weicht vom festgehaltenen Stand ab“ (`PartRecord`) | `test_m24_part_renamed_in_database_is_found`, `tests/inventory/test_part_records.py::test_name_changed_in_database_is_found`, `test_part_inserted_in_database_is_found` |
+| M25 | GAL eines Teils getauscht oder auf eine andere Adresse gelenkt | Stammdaten: „GAL weicht vom festgehaltenen Stand ab“ | `test_m25_swapped_document_is_found`, `test_document_attached_in_database_is_found`, `test_document_redirected_in_database_is_found` |
+| M26 | Zeile des übernommenen Altbestands geändert oder gelöscht (z. B. Zeitraum einer alten Ausleihe) | Import-Siegel: „geändert, ohne passenden Vorgang“ | `test_m26_imported_row_changed_in_database_is_found`, `tests/legacy/test_seal_check.py::test_every_sealed_table_notices_a_change`, `test_deleted_row_is_found` |
+| M27 | Altbestand geändert, dazu das Siegel in der Datenbank und die ganze Kette neu berechnet | Import-Siegel: „Der Inhalt passt nicht zum signierten Siegel“ | `test_m27_imported_row_seal_and_chain_recomputed`, `test_changed_snapshot_is_found`, `test_changed_content_is_found` |
 
 ## Grenzen
 
@@ -61,6 +66,13 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
   die nicht auf dem Server liegt (`--fingerabdruecke`, z. B. vom USB-Stick), oder der Vorstand
   beim Abgleich der Zeugen-Mail mit der Papierliste.
 - **Stammdaten:** Festgehalten werden alle Felder der Bauteile und ihre Zuordnung zum Teil
-  (`ComponentRecord`, #20), nicht die Bezeichnung des Teils und nicht die GAL-Verweise. Bauteile,
-  die vor #20 angelegt wurden, haben keinen festgehaltenen Stand und gelten als „an der App
-  vorbei angelegt“; echte Daten gibt es vor dem Import (#29) nicht.
+  (`ComponentRecord`, #20) sowie Bezeichnung und GAL des Teils (`PartRecord`, #223). Teile und
+  Bauteile von davor haben keinen festgehaltenen Stand und gelten als „an der App vorbei
+  angelegt“; echte Daten gibt es vor dem Import (#29) nicht.
+- **GAL-Dateien:** Das Prüfwerkzeug vergleicht die hinterlegte Prüfsumme, liest die Datei auf der
+  Platte aber nicht. Eine Datei, die jemand dort austauscht, fällt nicht auf.
+- **Import-Siegel (#223):** Es belegt den Stand direkt nach dem Import, nicht, ob die Altdaten
+  vorher verändert wurden. Vor der Signatur meldet das Prüfwerkzeug „nicht prüfbar“.
+- **Kontaktdaten** stehen nicht in der Kette, weil sie gelöscht werden müssen (#63). Weichen sie
+  vom Import ab, zählt ihr Änderungszeitpunkt: Liegt er nach dem Import, ist das nur ein Hinweis.
+  Wer die Datenbank ändern kann, kann auch diesen Zeitpunkt setzen.

@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET
 from accounts.rights import Right, requires
 from inspections import reports
 from inspections.models import SignedProtocol
-from legacy.models import LegacyReport
+from legacy.models import ImportSeal, LegacyReport
 from lending.signatures import svg
 
 DATE = forms.DateInput(attrs={"type": "date"})
@@ -40,7 +40,12 @@ def report_list(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "inspections/reports.html",
-        {"form": form, "entries": entries, "limit": reports.LIST_LIMIT},
+        {
+            "form": form,
+            "entries": entries,
+            "limit": reports.LIST_LIMIT,
+            "has_seal": ImportSeal.objects.exists(),
+        },
     )
 
 

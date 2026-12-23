@@ -1,4 +1,4 @@
-"""Prüfprotokoll lesen, zusammenfassen und signieren (#38 Schritt 3).
+"""Prüfprotokoll oder Import-Siegel (#223) lesen, zusammenfassen, signieren (#38 Schritt 3).
 
 Der Kern kennt nur einen pyHanko-`Signer`: im Betrieb den YubiKey über PKCS#11
 (`psagent_signieren.yubikey`), in Tests einen Software-Schlüssel. Alles Kryptografische
@@ -42,13 +42,18 @@ class Summary:
     parts: str
     chain_head: str
     sha256: str
+    # Nur beim Import-Siegel; ein Prüfprotokoll nennt stattdessen Runde und Teile.
+    imported: str = "–"
 
     def lines(self) -> list[str]:
+        if self.imported != "–":
+            subject = [f"Import am:     {self.imported}"]
+        else:
+            subject = [f"Runde:         {self.round}", f"Geprüfte Teile: {self.parts}"]
         return [
             f"Dokument:      {self.title}",
             f"Seiten:        {self.pages}",
-            f"Runde:         {self.round}",
-            f"Geprüfte Teile: {self.parts}",
+            *subject,
             f"Kettenkopf:    {self.chain_head}",
             f"SHA-256:       {self.sha256}",
         ]
@@ -60,7 +65,7 @@ def _find(pattern: str, text: str) -> str:
 
 
 def summarize(pdf: bytes) -> Summary:
-    """Prüft, dass es ein unsigniertes Prüfprotokoll ist, und fasst es zusammen."""
+    """Prüft, dass es ein unsigniertes PDF aus PSAgent ist, und fasst es zusammen."""
     try:
         reader = PdfFileReader(BytesIO(pdf))
         empty = [name for name, value, _ in fields.enumerate_sig_fields(reader) if value is None]
@@ -69,6 +74,7 @@ def summarize(pdf: bytes) -> Summary:
         text = " ".join(page.extract_text() for page in document.pages)
         pages = len(document.pages)
         title = (document.metadata.title if document.metadata else None) or "–"
+        keywords = str(document.metadata.get("/Keywords", "")) if document.metadata else ""
     except Exception as error:
         raise SigningError("Die Datei ist kein lesbares PDF.") from error
     if signed:
@@ -78,6 +84,7 @@ def summarize(pdf: bytes) -> Summary:
             f"Kein PSAgent-Prüfprotokoll: Das leere Signaturfeld „{SIGNATURE_FIELD}“ fehlt."
         )
     text = re.sub(r"\s+", " ", text)
+    seal = "psagent-siegel:" in keywords
     return Summary(
         title=title,
         pages=pages,
@@ -85,6 +92,7 @@ def summarize(pdf: bytes) -> Summary:
         parts=_find(r"Geprüfte Teile \((\d+)\)", text),
         chain_head=_find(r"Kettenkopf Nummer:\s*(\d+)", text),
         sha256=hashlib.sha256(pdf).hexdigest(),
+        imported=_find(r"Import am:\s*(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2})", text) if seal else "–",
     )
 
 
