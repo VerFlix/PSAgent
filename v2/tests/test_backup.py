@@ -12,9 +12,10 @@ from django.urls import reverse
 
 from accounts.enrollment import create_token
 from accounts.models import Passkey, Role
+from inventory.photos import save_photo
 from inventory.services import create_product, store_document_file
 from lending.services import create_borrower
-from tests.helpers import make_inspector
+from tests.helpers import make_inspector, make_photo
 from tests.yubikey_client import login_with_yubikey
 
 pytestmark = pytest.mark.django_db
@@ -64,6 +65,41 @@ def test_parity_11_checksums_match(client: Client) -> None:
     for line in lines:
         digest, name = line.split("  ", 1)
         assert hashlib.sha256(archive.read(name)).hexdigest() == digest
+
+
+def test_backup_contains_photos_with_checksums(client: Client) -> None:
+    """Fotos der Ausrüstung (#216): unter dem Namen, der in `daten.json` steht."""
+    login_with_yubikey(client, make_inspector(role=Role.ADMIN))
+    photo = save_photo(
+        create_product({"designation": "Helm", "ei": "TST-B2"}), make_photo(), "f.jpg", actor=None
+    )
+
+    archive = download(client)
+
+    (record,) = [
+        r for r in json.loads(archive.read("daten.json")) if r["model"] == "inventory.photo"
+    ]
+    checksums = archive.read("pruefsummen.sha256").decode()
+    for field, file in (("image", photo.image), ("thumbnail", photo.thumbnail)):
+        name = f"dateien/{record['fields'][field]}"
+        content = Path(file.path).read_bytes()
+        assert archive.read(name) == content
+        assert f"{hashlib.sha256(content).hexdigest()}  {name}" in checksums
+
+
+def test_missing_photo_file_does_not_stop_the_backup(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    login_with_yubikey(client, make_inspector(role=Role.ADMIN))
+    part = create_product({"designation": "Helm", "ei": "TST-B3"})
+    photo = save_photo(part, make_photo(), "f.jpg", actor=None)
+    Path(photo.image.path).unlink()
+
+    names = download(client).namelist()
+
+    assert f"dateien/{photo.image.name}" not in names
+    assert f"dateien/{photo.thumbnail.name}" in names
+    assert f"ohne Fotodatei {photo.image.name}" in caplog.text
 
 
 def test_backup_leaves_out_credentials(client: Client) -> None:

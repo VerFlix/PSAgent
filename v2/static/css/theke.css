@@ -8,6 +8,9 @@
   --theke-line: #a9b3ad;
 }
 
+/* Nur Theke-Seiten laden diese Datei: Hier gilt nicht die Breite aus app.css (52rem), sondern
+   80rem für den Inhalt plus 2 × 1rem Innenabstand von `main` (#214). */
+main { max-width: 82rem; }
 .theke { max-width: 80rem; margin: 0 auto; }
 .theke h1 { font-size: 1.75rem; margin: 0.5rem 0 1rem; }
 .theke button, .theke .button, .theke input, .theke select, .theke textarea { min-height: 3rem; font-size: 1.1rem; }
@@ -27,7 +30,10 @@
 /* Startseite */
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
 .tiles form { margin: 0; display: flex; }
-.tile { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.5rem; min-height: 16rem; padding: 1.25rem; border: none; border-radius: 1.25rem; color: #fff; font-size: 2rem; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
+/* „Ausgabe“ ist ein Knopf, die anderen Kacheln sind Links. Mit .theke, sonst gewinnen
+   `.theke button` und am Vereinsgerät `.touch main a` aus app.css; Außenabstand, Schriftart und
+   Zeilenhöhe eigens, weil Knöpfe sie anders vorgeben als Links. */
+.theke .tile { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.5rem; min-height: 16rem; margin: 0; padding: 1.25rem; border: none; border-radius: 1.25rem; color: #fff; font-family: inherit; font-size: 2rem; font-weight: 700; line-height: 1.25; text-align: left; text-decoration: none; cursor: pointer; }
 .tile span { font-size: 1.05rem; font-weight: 400; }
 .tile-out { background: var(--theke-out); }
 .tile-ret { background: var(--theke-ret); }
@@ -78,7 +84,9 @@
 
 /* Schritt 3 und Reservierungen */
 .hits { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.hit { width: 100%; min-height: 4rem; text-align: left; font-size: 1.3rem; font-weight: 700; border-width: 2px; border-radius: 0.75rem; }
+/* Listenzeilen sind Knöpfe oder Links (`.hit.button`) und sehen gleich aus. Mit .theke, sonst
+   gewinnen `.theke button`, `.theke .button` und am Vereinsgerät `.touch main a`. */
+.theke .hit { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: 100%; min-height: 4rem; margin: 0; padding: 0.6rem 1rem; text-align: left; font-family: inherit; font-size: 1.3rem; font-weight: 700; line-height: 1.25; border-width: 2px; border-radius: 0.75rem; }
 .hit span { display: block; font-size: 1rem; font-weight: 400; }
 .person details { margin: 1rem 0; }
 .person summary { min-height: 3rem; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
@@ -97,9 +105,13 @@
   .keys.kinds, .keys.digits { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
+/* Handy: „Rückgabe“ passt in 2rem nicht in eine halbe Bildschirmbreite. */
+@media (max-width: 30rem) {
+  .theke .tile { font-size: 1.4rem; }
+}
+
 /* Teil 2: Rückgabe und Schaden melden */
 .hit.late { border-color: var(--theke-dmg); background: #fbe9e2; color: #8a3313; }
-a.hit { display: block; padding: 0.6rem 1rem; text-align: left; }
 .line.back { border-color: var(--theke-ret); }
 .line .damage { flex-shrink: 0; }
 .reasons { margin-top: 1rem; }
@@ -108,7 +120,8 @@ a.hit { display: block; padding: 0.6rem 1rem; text-align: left; }
 .reason input { width: 1.5rem; height: 1.5rem; min-height: 0; }
 .reason:has(input:checked) { border-color: var(--theke-dmg); background: #fbe9e2; color: #8a3313; }
 .scan summary { min-height: 3rem; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
-.danger-fill { background: var(--theke-dmg); border-color: var(--theke-dmg); color: #fff; }
+/* Mit .theke, sonst gewinnt `button.primary` aus app.css (#214). */
+.theke .danger-fill { background: var(--theke-dmg); border-color: var(--theke-dmg); color: #fff; }
 
 /* #129: Verlängern neben der Rückgabe */
 .hit-row { display: flex; gap: 0.5rem; align-items: stretch; }

@@ -251,6 +251,55 @@ class Component(models.Model):
         return f"{self.ei} ({self.designation or self.model_name or 'Bauteil'})"
 
 
+class Photo(models.Model):
+    """Foto der Ausrüstung: für ein Modell (Hersteller und Produktname) oder für ein Teil (#216).
+
+    Hilft beim Erkennen, ist aber kein Nachweis: Fotos dürfen ersetzt und gelöscht werden. Ein
+    neues Foto ist immer eine neue Zeile, damit seine Adresse wechselt und kein Gerät das alte
+    aus dem Zwischenspeicher zeigt. Speichern, Löschen und welches Foto gilt: `inventory.photos`.
+    """
+
+    part = models.OneToOneField(
+        Part,
+        on_delete=models.PROTECT,
+        related_name="own_photo",
+        null=True,
+        blank=True,
+        verbose_name="Teil (eigenes Foto)",
+    )
+    manufacturer_key = models.CharField("Hersteller (Vergleichsschlüssel)", max_length=400)
+    model_key = models.CharField("Produktname (Vergleichsschlüssel)", max_length=400)
+    image = models.FileField("Foto", upload_to="fotos/")
+    thumbnail = models.FileField("Vorschau", upload_to="fotos/")
+    created_at = models.DateTimeField("angelegt am", default=timezone.now)
+    created_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+
+    class Meta:
+        verbose_name = "Foto"
+        verbose_name_plural = "Fotos"
+        constraints = (
+            models.CheckConstraint(
+                condition=(Q(part__isnull=False) & Q(manufacturer_key="") & Q(model_key=""))
+                | (Q(part__isnull=True) & ~Q(manufacturer_key="") & ~Q(model_key="")),
+                name="inventory_photo_part_xor_model",
+            ),
+            models.UniqueConstraint(
+                fields=["manufacturer_key", "model_key"],
+                condition=Q(part__isnull=True),
+                name="inventory_photo_model_unique",
+            ),
+            models.CheckConstraint(
+                condition=Q(image__endswith=".jpg") & Q(thumbnail__endswith=".jpg"),
+                name="inventory_photo_jpeg",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Foto #{self.pk}"
+
+
 class RecordKind(models.TextChoices):
     CREATED = "created", "angelegt"
     CHANGED = "changed", "geändert"

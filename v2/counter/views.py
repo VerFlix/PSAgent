@@ -335,7 +335,8 @@ def _parts_context(cart: Cart, end: date) -> dict[str, Any]:
             card["sizes"] = [
                 {
                     "value": wanted,
-                    "label": size_label(wanted) if wanted else "ohne",
+                    # Auf dem schmalen Knopf kurz („K1“), vorgelesen ausgeschrieben (#214).
+                    "label": wanted or "ohne",
                     "aria": _wanted_label(wanted),
                     "free": len(stock.for_size(available, wanted, taken)),
                 }

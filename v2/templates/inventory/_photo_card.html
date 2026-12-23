@@ -1,0 +1,60 @@
+{# Foto am Teil (#216): eigenes Foto, sonst Modellfoto, sonst Platzhalter; Pflege ab Trainer/Materialwart. #}
+<section class="card" id="foto">
+  <h2>Foto</h2>
+  <div class="photo-card">
+    {% if photo %}
+      <a class="photo" href="{% url 'inventory:photo_large' photo.pk %}" target="_blank" rel="noopener"><img src="{% url 'inventory:photo_small' photo.pk %}" alt="Foto von {{ part.name }}, groß öffnen"></a>
+    {% else %}
+      <div class="photo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></div>
+    {% endif %}
+    <div class="photo-text">
+      {% if not photo %}
+        <p>Noch kein Foto.</p>
+      {% elif photo.part_id %}
+        <p><strong>Eigenes Foto</strong> dieses Teils; ein Modellfoto gilt hier nicht.</p>
+      {% else %}
+        {% for target in photo_targets %}{% if target.photo == photo %}
+          <p><strong>Modellfoto {{ target.label }}</strong><br>Gilt für alle Teile mit diesem Hersteller und Produktnamen ({{ target.parts }} Teil{{ target.parts|pluralize:"e" }} im Bestand).</p>
+        {% endif %}{% endfor %}
+        <p class="hint">Farbe und Ausführung können abweichen. Es zählt die EI auf dem Etikett.</p>
+      {% endif %}
+
+      {% if may_add_photo %}
+        <details>
+          <summary>Foto aufnehmen oder ersetzen</summary>
+          <form method="post" enctype="multipart/form-data" action="{% url 'inventory:part_photo_save' part.pk %}">
+            {% csrf_token %}
+            <fieldset>
+              <legend>Das Foto gilt für</legend>
+              {% for target in photo_targets %}
+                <label class="check"><input type="radio" name="gilt" value="modell-{{ target.component.pk }}" required{% if forloop.first and not photo %} checked{% endif %}> <span>das Modell {{ target.label }}: {{ target.parts }} Teil{{ target.parts|pluralize:"e" }}{% if target.photo %} (ersetzt das Modellfoto){% endif %}</span></label>
+              {% endfor %}
+              <label class="check"><input type="radio" name="gilt" value="teil" required{% if photo or not photo_targets %} checked{% endif %}> <span>nur dieses Teil{% if photo.part_id %} (ersetzt das eigene Foto){% endif %}</span></label>
+              {% if photo_targets %}<p class="hint">Stimmt die Zahl der Teile nicht, ist Hersteller oder Produktname verschieden geschrieben. Sieht nur dieses Teil anders aus, z. B. eine andere Farbe, dann „nur dieses Teil“ wählen.</p>
+              {% else %}<p class="hint">Ein Modellfoto für alle gleichen Teile braucht Hersteller und Produktname am Bauteil.</p>{% endif %}
+            </fieldset>
+            <label for="photo-file">Foto auswählen (JPEG, PNG)</label>
+            <input id="photo-file" type="file" name="foto" accept="image/jpeg,image/png">
+            <label for="photo-camera">oder mit der Kamera aufnehmen</label>
+            <input id="photo-camera" type="file" name="foto" accept="image/jpeg,image/png" capture="environment">
+            <p class="hint">Bitte keine Personen fotografieren. Aufnahmeort und andere Angaben aus der Kamera werden nicht gespeichert.</p>
+            <button type="submit" class="primary">Foto speichern</button>
+          </form>
+        </details>
+      {% endif %}
+
+      {% if may_delete_photo and photo %}
+        <details>
+          <summary>Foto löschen</summary>
+          <form method="post" action="{% url 'inventory:part_photo_delete' part.pk %}">
+            {% csrf_token %}
+            {% if photo.part_id %}<button type="submit" name="foto" value="{{ photo.pk }}" class="danger">Eigenes Foto löschen</button>{% endif %}
+            {% for target in photo_targets %}{% if target.photo %}
+              <button type="submit" name="foto" value="{{ target.photo.pk }}" class="danger">Modellfoto {{ target.label }} löschen ({{ target.parts }} Teil{{ target.parts|pluralize:"e" }})</button>
+            {% endif %}{% endfor %}
+          </form>
+        </details>
+      {% endif %}
+    </div>
+  </div>
+</section>
