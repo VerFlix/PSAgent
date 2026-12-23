@@ -65,11 +65,18 @@ fi
 code=0
 "${compose[@]}" run --rm -T -v "$folder:/altdaten:ro" -v "$out:/bericht" app \
     python manage.py "${arguments[@]}" </dev/null >/dev/null || code=$?
+# Ab hier fasst root an, was der Container hinterlassen hat. Erst den Ordner zurücknehmen, dann nur
+# eine normale Datei annehmen: Einer Verknüpfung würden chmod und chown zu ihrem Ziel folgen.
+chown "$(id -u):$(id -g)" "$out"
+chmod 700 "$out"
+if [[ -L "$out/bericht.md" || (-e "$out/bericht.md" && ! -f "$out/bericht.md") ]]; then
+    die "$out/bericht.md ist keine normale Datei. Nicht weitermachen und nicht öffnen, erst klären." 3
+fi
 if [[ ! -e "$out/bericht.md" ]]; then
     die "Nichts übernommen, die Datenbank ist unverändert. Der Grund steht oben."
 fi
 chmod 600 "$out/bericht.md"
-chown "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}" "$out/bericht.md"
+chown -h "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}" "$out/bericht.md"
 mv "$out/bericht.md" "$report"
 echo "Bericht: $report"
 if ((code != 0)) && [[ "$mode" == --import ]]; then

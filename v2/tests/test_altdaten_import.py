@@ -150,6 +150,23 @@ def test_abort_after_the_report_does_not_claim_an_unchanged_database(host: Path)
     assert report.read_text() == "# Importbericht\n" and str(report) in result.stdout
 
 
+@pytest.mark.parametrize("exists", [True, False])
+def test_link_instead_of_the_report_is_not_followed(host: Path, exists: bool) -> None:
+    """Das Skript läuft als root: Der Container darf es nicht auf fremde Dateien lenken."""
+    target = host / "geheim"
+    if exists:
+        target.write_text("geheim")
+        target.chmod(0o644)
+
+    result, _ = run(host, str(host / "alt"), "--import", FAKE_IMPORT_LINK=str(target))
+
+    assert result.returncode == 3 and "keine normale Datei" in result.stderr
+    assert "unverändert" not in result.stderr
+    assert reports(host) == []
+    if exists:
+        assert target.stat().st_mode & 0o777 == 0o644 and target.read_text() == "geheim"
+
+
 def test_ci_plays_the_import_through() -> None:
     probe = (DEPLOY / "probe" / "sicherungsprobe.sh").read_text()
 
