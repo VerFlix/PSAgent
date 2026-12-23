@@ -35,6 +35,23 @@ TEXT_OVERFLOW = """button => {
                   box.top - text.top, text.bottom - box.bottom);
 }"""
 
+# Aussehen von Kacheln und Listenzeilen: Überschrift (Textknoten) mit Beschreibung (`span`).
+# `gap` ist der Abstand dazwischen, negativ, wenn beide in einer Zeile stehen; `indent` der
+# Abstand der beiden zum linken Rand.
+HEADED = """element => {
+  const style = getComputedStyle(element), box = element.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(element.firstChild);
+  const heading = range.getBoundingClientRect();
+  const details = element.querySelector("span").getBoundingClientRect();
+  return {
+    width: box.width, height: box.height, top: box.top,
+    font: [style.fontSize, style.lineHeight, style.fontFamily].join(" / "),
+    gap: details.top - heading.bottom,
+    indent: [heading.left - box.left, details.left - box.left].map(Math.round),
+  };
+}"""
+
 
 def use_theke_device(page: Page, site: str) -> None:
     """Macht den Browser zum Vereinsgerät der Art „Theke“ (Klasse `touch`, größere Schrift)."""
@@ -248,22 +265,6 @@ def test_size_buttons_keep_their_text_inside(page: Page, site: str, width: int) 
     expect(page.get_by_text("Größe Kindergurt 1 · Vorschlag, passt genau")).to_be_visible()
 
 
-# Aussehen einer Kachel: Größe und Schrift; `gap` ist der Abstand zwischen Überschrift
-# (Textknoten) und Beschreibung (`span`), negativ, wenn beide in einer Zeile stehen.
-TILE = """tile => {
-  const style = getComputedStyle(tile), box = tile.getBoundingClientRect();
-  const heading = document.createRange();
-  heading.selectNodeContents(tile.firstChild);
-  return {
-    look: [box.width, box.height, style.fontSize, style.lineHeight, style.fontFamily],
-    top: box.top,
-    height: box.height,
-    gap: tile.querySelector("span").getBoundingClientRect().top
-         - heading.getBoundingClientRect().bottom,
-  };
-}"""
-
-
 @pytest.mark.parametrize(("width", "rows"), [(1280, 1), (1024, 1), (390, 2)])
 @pytest.mark.parametrize("theke_device", [True, False], ids=["theke-geraet", "normal"])
 def test_home_tiles_look_alike(
@@ -279,9 +280,10 @@ def test_home_tiles_look_alike(
     page.goto(f"{site}/theke/")
     tiles = page.locator(".tile")
     expect(tiles).to_have_count(4)
-    measured = {t.inner_text().split("\n")[0]: t.evaluate(TILE) for t in tiles.all()}
+    measured = {t.inner_text().split("\n")[0]: t.evaluate(HEADED) for t in tiles.all()}
 
-    assert len({tuple(tile["look"]) for tile in measured.values()}) == 1, measured
+    looks = {(tile["width"], tile["height"], tile["font"]) for tile in measured.values()}
+    assert len(looks) == 1, measured
     assert len({tile["top"] for tile in measured.values()}) == rows, measured
     for name, tile in measured.items():
         assert tile["height"] >= 16 * 16, name
