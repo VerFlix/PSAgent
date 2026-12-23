@@ -112,6 +112,7 @@ def test_dry_run_and_import_give_the_same_report(
         real.warnings,
         real.clarifications,
     )
+    assert dry.quality == real.quality
     assert dry.sources == real.sources
 
 
@@ -193,6 +194,66 @@ def test_report_contains_no_personal_data(generated_sources: Generate) -> None:
     assert [value for value in personal if value in text] == []
     assert "@" not in text
     assert "0000 " not in text  # künstliche Telefonnummern beginnen mit 0000
+
+
+# --- Hinweise zur Datenqualität (#224, #225) ---
+
+
+def test_report_shows_what_to_clean_up_in_the_old_system(fresh_source: Generate) -> None:
+    source = fresh_source("s7", edge_cases=False)
+    execute(source.main_db, "UPDATE products SET hersteller = 'Muster Alpin', keine_psa = 0")
+    execute(
+        source.main_db,
+        "UPDATE products SET herstellungsjahr = '', datum_einsatz = NULL WHERE id = 1",
+    )
+    execute(source.main_db, "UPDATE products SET hersteller = 'MUSTER ALPIN GmbH' WHERE id = 2")
+
+    report = run_import(source.main_db.parent, dry_run=True)
+    text = report.render()
+
+    assert "- Produkt #1 (EI TST-0001): Herstellungsjahr, Datum 1. Einsatz\n" in text
+    assert "„MUSTER ALPIN GmbH“ (1 Bauteil), mit oder ohne Rechtsform: Produkt #2 (EI" in text
+    assert "| MUSTER ALPIN GmbH | 1 |" in text
+    # Die künstlichen EIs beginnen mit TST- und haben darum keine Art an der Theke.
+    assert "- Produkt #1 (EI TST-0001)\n" in text
+
+
+def test_quality_covers_rejected_but_not_archived_parts(generated_sources: Generate) -> None:
+    """Abgelehnte Teile kommen mit dem nächsten Lauf, ausgesonderte ändert niemand mehr."""
+    source = generated_sources()
+    active = rows(source.main_db, "SELECT id FROM products")
+    [rejected] = rows(
+        source.main_db, "SELECT id FROM products WHERE einzelidentifikation = 'tst-0901'"
+    )
+
+    report = run_import(source.main_db.parent, dry_run=True)
+
+    listed = {line for line in report.quality.unknown_kinds if line.startswith("Produkt")}
+    assert any(line.startswith(f"Produkt #{rejected['id']} ") for line in listed)
+    archived = rows(source.archive_db, "SELECT id FROM products")
+    only_archived = {row["id"] for row in archived} - {row["id"] for row in active}
+    assert only_archived
+    assert not any(line.startswith(f"Produkt #{i} ") for line in listed for i in only_archived)
+
+
+def test_invalid_year_counts_as_missing(fresh_source: Generate) -> None:
+    source = fresh_source("s7", edge_cases=False)
+    execute(
+        source.main_db,
+        "UPDATE products SET herstellungsjahr = 'unbekannt', keine_psa = 0 WHERE id = 1",
+    )
+    execute(source.main_db, "UPDATE products SET herstellungsjahr = '', keine_psa = 1 WHERE id = 2")
+
+    missing = run_import(source.main_db.parent, dry_run=True).quality.missing
+
+    assert missing == ["Produkt #1 (EI TST-0001): Herstellungsjahr"]
+
+
+def test_generator_contains_similar_spellings(generated_sources: Generate) -> None:
+    text = run_import(generated_sources().main_db.parent, dry_run=True).render()
+
+    assert "„MUSTER ALPIN“ (1 Bauteil), andere Schreibweise: " in text
+    assert "„Muster Alpin GmbH“ (1 Bauteil), mit oder ohne Rechtsform: " in text
 
 
 # --- Teile, EI und Prüfstatus ---

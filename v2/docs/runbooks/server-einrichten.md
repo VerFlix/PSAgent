@@ -31,7 +31,7 @@ echten Gerät.
 | `/etc/psagent/certs/` | Zertifikate der Vertrauensstellen, Graph-Schlüssel |
 | `/etc/psagent/sicherung/` | Öffentlicher Sicherungsschlüssel, SSH-Schlüssel für Unraid |
 | `/var/lib/psagent/postgres` | Datenbank |
-| `/var/lib/psagent/media` | Hochgeladene Dateien (GAL, Scans, signierte PDFs) |
+| `/var/lib/psagent/media` | Hochgeladene Dateien (GAL, Fotos, Scans, signierte PDFs) |
 | `/var/lib/psagent/kettenkopf` | Tägliche Kopf-Dateien der Hash-Kette |
 
 ## 1. Gerät und Betriebssystem

@@ -19,7 +19,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | Sperren, jederzeit (mit Pflichtkommentar) | ✓ | ✓ | ✓ | ✓ | – |
 | Ausleihen nacherfassen (Notbetrieb) | ✓ | ✓ | eigene | eigene | – |
 | Prüfprotokolle nacherfassen (Notbetrieb) | ✓, nur mit Sachkunde | eigene, nur mit Sachkunde | – | – | – |
-| Teile anlegen, Beschreibung und GAL pflegen, Einsatzdokumentation erzeugen | ✓ | ✓ | ✓ | – | – |
+| Teile anlegen, Beschreibung, Fotos und GAL pflegen, Einsatzdokumentation erzeugen | ✓ | ✓ | ✓ | – | – |
 | PSA-relevante Felder ändern, „keine PSA“ setzen, neues Teil freigeben | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | PD und Haftungsausschluss erzeugen (mit eigenem Namen und Stempel) | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Export mit Personendaten | ✓ | ✓ | – | – | – |
@@ -174,9 +174,13 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   `MemberCardEvent` nennt die Nummer nicht.
 - Entleiher anlegen, auch ohne Ausleihe (#125): ab Verleiher, wie bisher bei der Ausgabe. Danach
   sieht der Verleiher die Kontaktdaten nur bei laufender Ausleihe.
-- Größe am Bauteil (#124, Felix, 02.11.2026): gehört zu „Teile anlegen, Beschreibung und GAL
-  pflegen …“ (ab Trainer/Materialwart), ohne Sachkunde; sie ist kein PSA-relevantes Feld.
-- QR-Etiketten (#14): drucken gehört zu „Teile anlegen, Beschreibung und GAL pflegen …“ (ab
+- Größe am Bauteil (#124, Felix, 02.11.2026): gehört zu „Teile anlegen, Beschreibung,
+  Fotos und GAL pflegen …“ (ab Trainer/Materialwart), ohne Sachkunde; sie ist kein PSA-relevantes Feld.
+- Fotos am Teil (#216, Felix, 23.12.2026): hochladen, ersetzen und löschen gehört zu „Teile
+  anlegen, Beschreibung, Fotos und GAL pflegen …“ (ab Trainer/Materialwart), ansehen darf jede
+  angemeldete Rolle. Modellfotos und eigene Fotos sind keine protokollierten Daten. Bei
+  ausgesonderten Teilen lassen sie sich nur noch löschen.
+- QR-Etiketten (#14): drucken gehört zu „Teile anlegen, Beschreibung, Fotos und GAL pflegen …“ (ab
   Trainer). Der QR-Code enthält nur den Link `/q/<EI>`, keine Personendaten; der Link führt nach
   der Anmeldung zur Teileseite und ist für jede Rolle mit „Verfügbarkeit sehen“ erreichbar.
 - Signaturzertifikate (#18): aufnehmen und widerrufen gehört zu „Nutzer, Rollen,
