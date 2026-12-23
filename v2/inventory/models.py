@@ -345,6 +345,46 @@ class ComponentRecord(AppendOnlyModel):
         return f"{self.get_kind_display()}: Bauteil #{self.component_id} ({self.at:%d.%m.%Y %H:%M})"
 
 
+class PartRecord(AppendOnlyModel):
+    """Festgehaltener Stand eines Teils nach dem Anlegen und nach jeder Änderung (#223).
+
+    Wie `ComponentRecord`, aber für das Teil selbst: Bezeichnung und GAL. Nur anhängen, Teil der
+    Hash-Kette. Eine GAL steht in `values` mit der Prüfsumme der Datei bzw. der Adresse des Links
+    (`inventory.services.part_values`); so fällt auch auf, wenn jemand die GAL selbst austauscht.
+    Passt ein Teil nicht zu seinem letzten Stand, wurde es an der App vorbei geändert
+    (`inventory.services.part_problems`, Prüfwerkzeug).
+    """
+
+    part = models.ForeignKey(
+        Part, on_delete=models.PROTECT, related_name="records", verbose_name="Teil"
+    )
+    kind = models.CharField("Art", max_length=10, choices=RecordKind.choices)
+    changed = models.JSONField("geänderte Felder", default=list, blank=True)
+    values = models.JSONField("Stand")
+    at = models.DateTimeField("Zeitpunkt", default=timezone.now)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="durch",
+    )
+
+    class Meta:
+        verbose_name = "festgehaltener Stand eines Teils"
+        verbose_name_plural = "festgehaltene Stände der Teile"
+        ordering = ("at", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(kind__in=RecordKind.values), name="inventory_part_record_kind_valid"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()}: Teil #{self.part_id}"
+
+
 class PartEvent(AppendOnlyModel):
     """Vorgang am Teil. Wird nur angehängt; daraus ergibt sich der Status."""
 

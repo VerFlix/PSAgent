@@ -279,7 +279,7 @@ def _finish(part: Part, options: PartOptionsForm, actor: User) -> None:
     """GAL anhängen und ggf. „keine PSA“ setzen; Fehler brechen die ganze Anlage ab."""
     document = _store_gal(options, f"GAL {part.name}", actor)
     if document is not None:
-        part.documents.add(document)
+        attach_document([part], document, actor=actor)
     if options.cleaned_data["no_ppe"]:
         record_event(part, EventKind.NO_PPE_SET, actor=actor)
 
