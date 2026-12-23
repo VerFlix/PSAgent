@@ -147,7 +147,7 @@ RIGHTS: dict[Right, Rule] = {
         scope_label="eigene",
     ),
     Right.MANAGE_PARTS: Rule(
-        "Teile anlegen, Beschreibung und GAL pflegen, Einsatzdokumentation erzeugen",
+        "Teile anlegen, Beschreibung, Fotos und GAL pflegen, Einsatzdokumentation erzeugen",
         Role.TRAINER,
     ),
     Right.PPE_FIELDS: Rule(

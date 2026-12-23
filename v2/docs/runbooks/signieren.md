@@ -1,6 +1,21 @@
 # Runbook: Prüfprotokolle am PC mit dem YubiKey signieren
 
-Gilt ab #38 (Schritt 3). **Erproben mit echtem YubiKey: lokal (#21).** Android: #101 (später).
+Gilt ab #38 (Schritt 3). **Mit echtem YubiKey erprobt: lokal (#21).** Android: #101 (später).
+
+**Stand der Erprobung (20.12.2026, #21, abgenommen):** Windows 11, YubiKey 5C NFC, Yubico PIV
+Tool 2.7.3 (x64), lokale Testinstanz mit künstlichen Daten. Schlüssel, Zertifikat und
+Herstellerbescheinigung entstanden nach geänderter PIN, PUK und geändertem Management-Key
+(`zertifikate.md`, Abschnitt 2). Mit den Korrekturen aus #198 und #199:
+
+- Das Signier-Tool wurde frisch mit `installieren.ps1` installiert; Erstinstallation und zweiter
+  Lauf enden fehlerfrei (#198).
+- Der Ordner des Yubico PIV Tool stand nicht im Suchpfad; das Tool hat den YubiKey trotzdem
+  erkannt (#199).
+- Eine Testrunde wurde mit PIN und Berührung signiert und angenommen. `kette_pruefen` meldete
+  danach alle Prüfberichte unverändert.
+
+Der Reserve-YubiKey ist ebenfalls eingerichtet. Auf dem Server fehlt noch das Einrichten
+(Zertifikate beider YubiKeys aufnehmen, Sachkunde eintragen); das gehört zur Inbetriebnahme.
 
 ## Wozu
 
@@ -32,9 +47,10 @@ Das Tool braucht keine Zugangsdaten zu PSAgent. Hochgeladen wird im Browser.
    `v2/uv.lock`, in CI mit geprüft) und prüft dabei jede Prüfsumme (#105). Das Tool selbst
    kopiert es als Python-Code, ohne Build; so läuft kein ungeprüftes Build-Werkzeug. `uv tool
    install` nicht mehr verwenden: Es nähme die Versionen, prüfte die Prüfsummen aber nicht.
-   **Noch nicht unter Windows erprobt** (lokal mit Felix).
-4. **Schlüssel und Zertifikat** im YubiKey (Slot 9c) wie im Runbook `zertifikate.md` erzeugen,
-   am besten mit `--algorithm ECCP256`. Das Zertifikat in PSAgent aufnehmen lassen (Admin).
+4. **Schlüssel und Zertifikat** im YubiKey (Slot 9c) wie im Runbook `zertifikate.md`,
+   Abschnitt 2 erzeugen, am besten mit `--algorithm ECCP256`. **Vorher PIN, PUK und
+   Management-Key ändern** (dort Schritt 1); ab Werk gelten öffentlich bekannte Werte. Das
+   Zertifikat in PSAgent aufnehmen lassen (Admin).
 5. **Unterschrift als Bild** einmal hinterlegen, z. B. ein Scan der Unterschrift auf weißem
    Papier, zugeschnitten (PNG oder JPG):
 
@@ -46,9 +62,16 @@ Das Tool braucht keine Zugangsdaten zu PSAgent. Hochgeladen wird im Browser.
    zeigt das Feld nur den Text.
 
 Liegt `libykcs11.dll` woanders: `--modul <Pfad>` beim Signieren angeben oder die
-Umgebungsvariable `PSAGENT_PKCS11_MODUL` setzen.
+Umgebungsvariable `PSAGENT_PKCS11_MODUL` setzen, jeweils mit dem Ordner. Die Hilfs-DLLs aus
+demselben Ordner (`libykpiv.dll`, `libcrypto-3-x64.dll` u. a.) lädt das Tool selbst mit; der
+Suchpfad muss dafür nicht geändert werden (#199).
 
 ## 2. Je Prüfungsrunde
+
+Vor dem Prüfen (#206): Gesperrte Teile liegen im Sperrlager. Liegen noch Papierformulare aus
+dem Notbetrieb („Sperrung“, „Ausgabe und Rückgabe“), die nicht nacherfasst sind, diese zum Teil
+durchsehen. Eine Sperre auf Papier zählt wie eine Sperre in PSAgent; das Teil nur dann „in
+Ordnung“ setzen, wenn der Grund der Sperre geprüft und behoben ist.
 
 1. In PSAgent im Prüfmodus die Runde abschließen und **„Prüfprotokoll zum Signieren (PDF)“**
    herunterladen.
@@ -67,11 +90,20 @@ Der Server lehnt ab, wenn das PDF nicht genau das heruntergeladene ist, nach dem
 verändert wurde, das Zertifikat nicht hinterlegt oder widerrufen ist oder die Sachkunde beim
 Hochladen nicht gilt. Der Grund steht in der Meldung.
 
+Wurde ein Teil nach der Erfassung gesperrt oder ausgesondert, wird die Runde trotzdem signiert,
+aber dieses Ergebnis wirkt nicht (#165). Die Meldung nennt Teil und Grund als Warnung, der Fall
+steht auf der Klärungsliste. Ein gesperrtes Teil in einer neuen Prüfungsrunde prüfen (oder mit
+Sachkunde auf der Teileseite entsperren); ein ausgesondertes bleibt ausgesondert.
+
+Sperrt die Runde ein Teil mit „Mangel“, weist die Meldung aufs Sperrlager hin: Das Teil kommt
+dorthin, bis es mit Sachkunde entsperrt oder ausgesondert wird (#206).
+
 ## 3. Wenn etwas nicht klappt
 
 | Meldung | Abhilfe |
 | --- | --- |
 | PKCS#11-Modul nicht gefunden | Yubico PIV Tool installieren oder `--modul` angeben |
+| PKCS#11-Modul lässt sich nicht laden | Yubico PIV Tool (64 Bit) neu installieren: Neben `libykcs11.dll` fehlt eine Hilfs-DLL aus ihrem Ordner |
 | Kein YubiKey gefunden | YubiKey anstecken; ggf. ab- und wieder anstecken |
 | Mehrere YubiKeys gefunden | Nur einen YubiKey anstecken |
 | YubiKey nicht erreichbar oder PIN falsch | PIN prüfen. Nach drei falschen Versuchen ist die PIN gesperrt; entsperren mit der PUK (`ykman piv access unblock-pin`) |

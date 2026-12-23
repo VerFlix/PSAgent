@@ -10,7 +10,9 @@
 # aus der Unraid-Vorlage; socat auf dem Gateway des Compose-Netzes spielt `tailscale serve`.
 #   1. Ziel, Schlüssel und /etc/psagent anlegen, PSAgent starten; beide Container haben den
 #      Nameserver aus compose.yaml, finden db und lösen das Ziel auf wie zustand.sh (#194); die App
-#      liest die Zertifikate mit den Rechten aus dem Runbook (#190); Daten anlegen
+#      liest die Zertifikate mit den Rechten aus dem Runbook (#190); die App ist psagent_app ohne
+#      Superuser-Rechte und kann TRUNCATE und Trigger nicht (#169); Daten anlegen; jeder Befehl
+#      der Timer läuft als App-Benutzer
 #   2. sicherung.sh; erst mit falschem Fingerabdruck (sichert nichts), dann sftp-abnahme.sh, dann
 #      richtig; prüfen: alles da, nur Kettenköpfe lesbar
 #   3. weitere Daten nur im WAL, dann alles löschen
@@ -99,8 +101,11 @@ install -d -m 700 /var/lib/psagent/postgres
 install -d -o 10001 -g 10001 -m 750 /var/lib/psagent/media /var/lib/psagent/kettenkopf
 printf 'PSAGENT_IMAGE_TAG=%s\n' "$tag" >/etc/psagent/image.env
 host=psagent.probe.ts.net
+# Zwei Datenbankbenutzer wie im Betrieb (#169): Besitzer in db.env, App in psagent.env.
+install -m 600 /dev/null /etc/psagent/db.env
+printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -base64 32)" >/etc/psagent/db.env
 cat >/etc/psagent/psagent.env <<EOF
-POSTGRES_PASSWORD=$(openssl rand -hex 24)
+POSTGRES_PASSWORD=$(openssl rand -base64 32)
 DJANGO_SECRET_KEY=$(openssl rand -hex 32)
 DJANGO_ALLOWED_HOSTS=$host
 DJANGO_CSRF_TRUSTED_ORIGINS=https://$host
@@ -116,9 +121,11 @@ PSAGENT_SFTP_FINGERABDRUCK=$fingerprint
 EOF
 chmod 600 /etc/psagent/psagent.env
 
-step "1. PSAgent starten und Daten anlegen"
+step "1. PSAgent starten: migrieren als Besitzer, Rechte für psagent_app (#169)"
 "${compose[@]}" up -d --wait db
-"${compose[@]}" run --rm app python manage.py migrate --noinput >/dev/null
+"${compose[@]}" run --rm migrate >/dev/null
+"$deploy/datenbankbenutzer.sh"
+"$deploy/datenbankbenutzer.sh" # ein zweites Mal wie beim nächsten Update: ändert nichts
 "${compose[@]}" up -d --wait app
 
 step "1. DNS in den Containern wie im Betrieb (#194)"
@@ -137,6 +144,10 @@ printf '%s\n' "$zustand"
 grep -q '^Zustand: ' <<<"$zustand" || die "zustand.sh ist nicht bis zum Ende gelaufen."
 if grep -F "nicht auflösen" <<<"$zustand"; then
     die "zustand.sh meldet fehlendes DNS in den Containern."
+fi
+# pg_stat_archiver und pg_ls_archive_statusdir() fragt zustand.sh als Besitzer psagent (#169).
+if grep -F "WAL-Archiv: Zustand nicht lesbar" <<<"$zustand"; then
+    die "zustand.sh kann den Zustand des WAL-Archivs nicht lesen (Benutzer psagent im Dienst db)."
 fi
 # Gegenprobe wie nach dem Neustart: Ohne Tailscale löst hier kein Container einen Namen außerhalb
 # des Compose-Netzes auf; das muss zustand.sh für jeden Container melden.
@@ -178,13 +189,45 @@ for dir in /var/lib/psagent/media /var/lib/psagent/kettenkopf; do
         || die "Dateien des älteren Images in $dir sind nicht les- und schreibbar."
 done
 
+step "1. Datenbankbenutzer der App (#169)"
+# Die App ist psagent_app, sieht das Passwort des Besitzers nicht, und TRUNCATE, Trigger
+# abschalten und Trigger löschen scheitern mit InsufficientPrivilege (datenbankrechte_pruefen).
+rechte="$("$deploy/datenbankbenutzer.sh" --pruefen 2>&1)" || { printf '%s\n' "$rechte" >&2; die "datenbankbenutzer.sh --pruefen gescheitert."; }
+printf '%s\n' "$rechte"
+for line in "TRUNCATE auf core_chainlink verweigert" "Trigger abschalten auf core_chainlink verweigert" \
+    "Trigger löschen auf core_chainlink verweigert"; do
+    grep -qxF "  ok      $line" <<<"$rechte" || die "Nicht nachgewiesen: $line"
+done
+[[ "$(shell 'from django.db import connection
+with connection.cursor() as c:
+    c.execute("select current_user, current_setting(%s)", ["is_superuser"])
+    print(*c.fetchone())')" == "psagent_app off" ]] || die "Die App ist nicht psagent_app ohne Superuser-Rechte."
+# Gegenprobe: Mit dem Passwort aus psagent.env kommt niemand als Besitzer in die Datenbank.
+if "${compose[@]}" exec -T app python -c 'import os, psycopg
+psycopg.connect(host="db", dbname="psagent", user="psagent", password=os.environ["POSTGRES_PASSWORD"]).close()' \
+    </dev/null >/dev/null 2>&1; then
+    die "Die App kommt mit ihrem Passwort als Besitzer psagent in die Datenbank."
+fi
+
 step "1. Daten anlegen"
 shell 'from inventory import services
 services.create_product({"ei": "PROBE-1", "designation": "Sicherungsprobe"})
 doc = services.store_document_file(b"%PDF-1.4 Sicherungsprobe", "probe.pdf", title="GAL Probe")
 print(doc.file.name)' >"$work/gal"
 gal="$(cat "$work/gal")"
-"${manage[@]}" kettenkopf </dev/null || true # ohne Zeitstempeldienst und Mail: meldet Fehler
+
+step "1. Befehle der Timer als App-Benutzer (#169)"
+# Wie psagent-befehl@.service über manage.sh. kettenkopf endet hier mit Fehler (kein
+# Zeitstempeldienst, keine Mail), schreibt aber Kopf und Datei.
+for command in "kettenkopf" "kette_pruefen" "loeschfristen" "erinnerungen" "notfallmappe"; do
+    code=0
+    "${manage[@]}" "$command" </dev/null >"$work/$command.log" 2>&1 || code=$?
+    if grep -qiE "permission denied|InsufficientPrivilege|must be owner" "$work/$command.log" \
+        || { ((code != 0)) && [[ "$command" != kettenkopf ]]; }; then
+        cat "$work/$command.log" >&2
+        die "manage.sh $command scheitert als App-Benutzer (Rückgabe $code)."
+    fi
+done
 heads=(/var/lib/psagent/kettenkopf/*.txt)
 [[ -f "${heads[0]}" ]] || die "kettenkopf hat keine Datei geschrieben."
 

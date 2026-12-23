@@ -12,10 +12,11 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, QuerySet
-from django.http import FileResponse, HttpRequest, HttpResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.utils import timezone
+from django.utils.cache import patch_cache_control
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -23,7 +24,7 @@ from accounts.confirm import requires_yubikey
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from inspections.services import next_inspection_due
-from inventory import documents, export, labels, lock_digest, sizes
+from inventory import documents, export, labels, lock_digest, photos, sizes
 from inventory.forms import (
     CommentForm,
     ComponentEditFormSet,
@@ -45,9 +46,11 @@ from inventory.models import (
     Part,
     PartEvent,
     PartStatus,
+    Photo,
     normalize_ei,
 )
 from inventory.services import (
+    LOCK_STORAGE,
     InventoryError,
     attach_document,
     create_product,
@@ -144,8 +147,13 @@ def part_detail(request: HttpRequest, pk: int) -> HttpResponse:
     part = get_object_or_404(_parts(), pk=pk)
     status = part.status()
     user = request.user
+    may_manage = has_right(user, Right.MANAGE_PARTS)
     context: dict[str, Any] = {
         "part": part,
+        "photo": photos.photos_for([part]).get(part.pk),
+        "photo_targets": photos.model_targets(part),
+        "may_add_photo": status != PartStatus.RETIRED and may_manage,
+        "may_delete_photo": may_manage,
         "status": status,
         "next_due": next_inspection_due(part),
         "no_ppe": part.has_no_ppe(),
@@ -160,8 +168,96 @@ def part_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "may_ppe_documents": has_right(user, Right.PPE_DOCUMENTS),
         "may_lend": status != PartStatus.RETIRED and has_right(user, Right.LEND),
         "comment_form": CommentForm(),
+        "lock_storage": LOCK_STORAGE,
     }
     return render(request, "inventory/part_detail.html", context)
+
+
+# --- Fotos (#216) ---
+
+
+def _photo_response(pk: int, field: str) -> FileResponse:
+    photo = get_object_or_404(Photo, pk=pk)
+    try:
+        content = getattr(photo, field).open("rb")
+    except FileNotFoundError as error:
+        # Z. B. nach einer Wiederherstellung: Die Datei kam erst nach der letzten Sicherung dazu.
+        raise Http404("Die Fotodatei fehlt.") from error
+    response = FileResponse(content, content_type="image/jpeg")
+    # Ein neues Foto hat eine neue Adresse; Fotos zeigen nur Ausrüstung.
+    patch_cache_control(response, private=True, max_age=24 * 60 * 60)
+    return response
+
+
+@requires(Right.VIEW_AVAILABILITY)
+@require_GET
+def photo_small(request: HttpRequest, pk: int) -> FileResponse:
+    return _photo_response(pk, "thumbnail")
+
+
+@requires(Right.VIEW_AVAILABILITY)
+@require_GET
+def photo_large(request: HttpRequest, pk: int) -> FileResponse:
+    return _photo_response(pk, "image")
+
+
+def _photo_page(part: Part) -> HttpResponse:
+    return redirect(f"{resolve_url('inventory:part_detail', pk=part.pk)}#foto")
+
+
+def _photo_target(part: Part, value: str) -> Component | None:
+    """Wofür das Foto gilt: None für das Teil selbst, sonst das Bauteil mit dem Modell."""
+    if value == "teil":
+        return None
+    for target in photos.model_targets(part):
+        if value == f"modell-{target.component.pk}":
+            return target.component
+    raise InventoryError("Bitte angeben, wofür das Foto gilt.")
+
+
+@requires(Right.MANAGE_PARTS)
+@require_POST
+def part_photo_save(request: HttpRequest, pk: int) -> HttpResponse:
+    """Foto hochladen; ersetzt ein vorhandenes für dasselbe Ziel (Teil oder Modell)."""
+    part = get_object_or_404(_parts(), pk=pk)
+    # Zwei Felder gleichen Namens: Datei wählen oder Kamera; das leere fällt weg.
+    upload = next((file for file in request.FILES.getlist("foto") if file.size), None)
+    try:
+        component = _photo_target(part, request.POST.get("gilt", ""))
+        if upload is None:
+            raise InventoryError("Bitte ein Foto auswählen oder aufnehmen.")
+        if (upload.size or 0) > photos.MAX_BYTES:
+            raise InventoryError(f"Das Foto ist größer als {photos.MAX_BYTES // 2**20} MB.")
+        photos.save_photo(
+            part,
+            upload.read(),
+            upload.name or "Die Datei",
+            component=component,
+            actor=_actor(request),
+        )
+    except InventoryError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Foto gespeichert.")
+    return _photo_page(part)
+
+
+@requires(Right.MANAGE_PARTS)
+@require_POST
+def part_photo_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    """Eigenes Foto oder Modellfoto löschen; auch bei ausgesonderten Teilen."""
+    part = get_object_or_404(_parts(), pk=pk)
+    value = request.POST.get("foto", "")
+    photo = Photo.objects.filter(pk=int(value)).first() if value.isdecimal() else None
+    try:
+        if photo is None:
+            raise InventoryError("Dieses Foto gibt es nicht mehr.")
+        photos.delete_photo(part, photo, actor=_actor(request))
+    except InventoryError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Foto gelöscht.")
+    return _photo_page(part)
 
 
 # --- Anlegen ---
@@ -287,7 +383,7 @@ def _event(request: HttpRequest, pk: int, kind: EventKind, done: str) -> HttpRes
     except InventoryError as error:
         messages.error(request, str(error))
     else:
-        messages.success(request, f"{part} {done}.")
+        messages.success(request, f"{part} {done}.")  # Sperrlager-Hinweis steht auf der Seite
     return redirect("inventory:part_detail", pk=part.pk)
 
 

@@ -25,7 +25,8 @@ from counter.damage import DamageError, lock_comment
 from counter.forms import DamageForm
 from counter.views import _actor, _int, finish
 from inventory.models import EventKind, Part
-from inventory.services import InventoryError, record_event
+from inventory.photos import photos_for
+from inventory.services import LOCK_STORAGE, InventoryError, record_event
 from lending import services
 from lending.forms import ReturnForm
 from lending.models import Booking, Loan, LoanStatus
@@ -171,10 +172,11 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
             "receipt": bool(post.get("receipt")),
         }
     )
+    photos = photos_for(loan.part for loan in lent)
     context = {
         "booking": booking,
         "borrower": signer,
-        "lent": lent,
+        "rows": [{"loan": loan, "photo": photos.get(loan.part_id)} for loan in lent],
         "back": back,
         "damaged": damaged,
         "today": services.today(),
@@ -218,9 +220,11 @@ def _take_back(
     count = len(chosen)
     text = f"Zurückgenommen: {count} Teil{'e' if count != 1 else ''}"
     if lock:
-        text += f", davon {len(lock)} gesperrt"
+        text += f", davon {len(lock)} gesperrt. {LOCK_STORAGE}"
+    else:
+        text += "."
     receipt = ReceiptKind.RETURN if form.cleaned_data["receipt"] else None
-    return finish(request, text + ".", booking=booking, receipt=receipt)
+    return finish(request, text, booking=booking, receipt=receipt)
 
 
 def _damage_target(raw: str) -> tuple[Part | None, str, str]:
@@ -255,7 +259,7 @@ def damage_report(request: HttpRequest) -> HttpResponse:
                 except (DamageError, InventoryError) as error:
                     problem = str(error)
                 else:
-                    return finish(request, f"Gesperrt: {part.name} {ei}.")
+                    return finish(request, f"Gesperrt: {part.name} {ei}. {LOCK_STORAGE}")
         else:
             part, ei, problem = _damage_target(post.get("ei", ""))
     context = {

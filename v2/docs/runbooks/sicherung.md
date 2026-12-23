@@ -11,7 +11,7 @@ prüft Daten, Dateien und Hash-Kette.
 | --- | --- | --- | --- |
 | Datenbank, laufend | jede Änderung, spätestens nach 60 Sekunden | WAL-G `wal-push`, verschlüsselt | `wal_005/` |
 | Datenbank, voll | nachts 02:00 | WAL-G `backup-push`, verschlüsselt | `basebackups_005/` |
-| Dateien (GAL, Scans, Notfallmappen) | nachts 02:00 | ein tar-Archiv, verschlüsselt | `dateien/` |
+| Dateien (GAL, Fotos, Scans, Notfallmappen) | nachts 02:00 | ein tar-Archiv, verschlüsselt | `dateien/` |
 | Kettenköpfe | nachts 02:00 | unverschlüsselt, nur Prüfsummen | `kettenkopf/` |
 
 - In der Datenbank stecken alle Vorgänge, signierten Prüfprotokolle, Zeitstempel und Konten.
@@ -23,7 +23,7 @@ prüft Daten, Dateien und Hash-Kette.
   letzten 30 Datei-Archive und löscht ältere. Die Monatsstände (12 Monate) halten die
   Versionsstände auf Unraid (Abschnitt 2), die der Server nicht löschen kann.
 - **Datenverlust im Ernstfall:** Datenbank höchstens die letzte Minute; Dateien, die seit der
-  letzten Nacht hochgeladen wurden (GAL, Scans), fehlen und müssen neu hochgeladen werden.
+  letzten Nacht hochgeladen wurden (GAL, Fotos, Scans), fehlen und müssen neu hochgeladen werden.
 - **Löschfristen (#63):** Was `loeschfristen` löscht, verschwindet mit dem Ende der Aufbewahrung
   auch aus den Sicherungen. Nach einer Wiederherstellung `loeschfristen` einmal von Hand laufen
   lassen (Abschnitt 5).
@@ -335,8 +335,10 @@ Einmal vor der Inbetriebnahme, ab Stufe 2 viermal im Jahr.
 
 1. Ersatzgerät (z. B. ein Raspberry Pi 5, `server-einrichten.md`, Anhang) nach
    `server-einrichten.md`, Schritte 1–5, mit einem **anderen** Tailscale-Namen und eigenem Tag
-   (`psagent-probe`, `tag:psagent-probe`). `psagent.env` und `public.asc` wie auf dem Server.
-   Das `POSTGRES_PASSWORD` muss gleich sein; es steckt in der gesicherten Datenbank.
+   (`psagent-probe`, `tag:psagent-probe`). `psagent.env`, `db.env` und `public.asc` wie auf dem
+   Server. Das `POSTGRES_PASSWORD` in `db.env` muss gleich sein; es steckt in der gesicherten
+   Datenbank. Das der App in `psagent.env` setzt `wiederherstellen.sh` selbst
+   (`datenbankbenutzer.md`).
 2. Eigenen SSH-Schlüssel für das Probegerät erzeugen (wie Abschnitt 3, auf dem Probegerät) und
    auf Unraid befristet eintragen, nicht um 02:00 (der Container startet dabei neu):
 
@@ -373,7 +375,7 @@ Einmal vor der Inbetriebnahme, ab Stufe 2 viermal im Jahr.
    Server in dieselbe Sicherung.
 2. Neues Gerät nach `server-einrichten.md`, Schritte 1–5, mit dem Namen **`psagent`** und
    `tag:psagent` (Passkeys, QR-Etiketten und Links hängen am Namen; „Expiry disabled“ prüfen).
-   `psagent.env` aus dem Tresor bzw. vom alten Server.
+   `psagent.env` und `db.env` aus dem Tresor bzw. vom alten Server.
 3. Neuer SSH-Schlüssel nach Abschnitt 3. Auf Unraid ersetzt er den alten, auch einen
    Probeschlüssel, und der Container startet neu:
 

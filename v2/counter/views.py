@@ -25,6 +25,7 @@ from counter import config, kinds, stock
 from counter.cart import Cart, Line, clear, load, save
 from counter.forms import ContactForm, PersonForm
 from inventory.models import Part
+from inventory.photos import photos_for
 from inventory.sizes import ADULT, KIDS, size_label
 from lending import members, receipts, services
 from lending.forms import CheckoutForm
@@ -294,6 +295,7 @@ def _add_by_ei(cart: Cart, end: date, raw: str, taken: set[int]) -> Notice | Non
 
 def _line_rows(cart: Cart, end: date) -> list[dict[str, Any]]:
     parts = Part.objects.prefetch_related("components").in_bulk(cart.part_ids())
+    photos = photos_for(parts.values())
     rows = []
     for line in cart.lines:
         part = parts.get(line.part)
@@ -311,6 +313,8 @@ def _line_rows(cart: Cart, end: date) -> list[dict[str, Any]]:
             note = "von Hand"
         rows.append(
             {
+                "part": part,
+                "photo": photos.get(part.pk),
                 "ei": component.ei if component else "",
                 "name": part.name,
                 "note": note,
@@ -335,7 +339,8 @@ def _parts_context(cart: Cart, end: date) -> dict[str, Any]:
             card["sizes"] = [
                 {
                     "value": wanted,
-                    "label": size_label(wanted) if wanted else "ohne",
+                    # Auf dem schmalen Knopf kurz („K1“), vorgelesen ausgeschrieben (#214).
+                    "label": wanted or "ohne",
                     "aria": _wanted_label(wanted),
                     "free": len(stock.for_size(available, wanted, taken)),
                 }
@@ -383,6 +388,7 @@ def part_suggestions(request: HttpRequest) -> HttpResponse:
     nicht frei ist; Rückgabe: nur verliehene Teile; Schaden melden: mit dem Zustand."""
     purpose = request.GET.get("fuer", "ausgabe")
     found = stock.suggest(request.GET.get("ei", ""))
+    photos = photos_for(component.part for component in found)
     items = []
     if purpose == "rueckgabe":
         lent = {
@@ -396,6 +402,7 @@ def part_suggestions(request: HttpRequest) -> HttpResponse:
             note = [f"fällig {loan.end:%d.%m.%Y}"] if loan else []
             items.append(
                 {
+                    "photo": photos.get(component.part_id),
                     "ei": component.ei,
                     "name": component.part.name,
                     "note": note,
@@ -407,6 +414,7 @@ def part_suggestions(request: HttpRequest) -> HttpResponse:
             part = component.part
             items.append(
                 {
+                    "photo": photos.get(part.pk),
                     "ei": component.ei,
                     "name": part.name,
                     "note": [str(part.status().label)],
@@ -420,7 +428,14 @@ def part_suggestions(request: HttpRequest) -> HttpResponse:
             for component in found:
                 part = component.part
                 reasons = ["ist schon dabei"] if part.pk in taken else stock.reasons(part, cart.end)
-                items.append({"ei": component.ei, "name": part.name, "reasons": reasons})
+                items.append(
+                    {
+                        "photo": photos.get(part.pk),
+                        "ei": component.ei,
+                        "name": part.name,
+                        "reasons": reasons,
+                    }
+                )
     return render(request, "counter/_suggestions.html", {"items": items})
 
 
@@ -572,11 +587,15 @@ def checkout_sign(request: HttpRequest) -> HttpResponse:
     chosen_ids = {loan.pk for loan in reserved}
     if request.method == "POST":
         chosen_ids = {int(v) for v in request.POST.getlist("ausleihe") if v.isdigit()}
+    photos = photos_for(parts)
+    loans: list[Loan | None] = [*reserved] or [None] * len(parts)
     context = {
         "borrower": borrower,
         "end": cart.end,
-        "parts": parts,
-        "reserved": reserved,
+        "rows": [
+            {"part": part, "loan": loan, "photo": photos.get(part.pk)}
+            for part, loan in zip(parts, loans, strict=True)
+        ],
         "chosen": chosen_ids,
         "form": form,
         "steps": _steps(cart, 4),

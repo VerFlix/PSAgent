@@ -55,7 +55,11 @@ def _signed(pk: int) -> SignedProtocol:
 @require_GET
 def report_detail(request: HttpRequest, pk: int) -> HttpResponse:
     signed = _signed(pk)
-    results = signed.round.current_results().select_related("part").order_by("part__name", "pk")
+    results = (
+        signed.round.current_results()
+        .select_related("part", "skipped")
+        .order_by("part__name", "pk")
+    )
     return render(request, "inspections/report_detail.html", {"signed": signed, "results": results})
 
 

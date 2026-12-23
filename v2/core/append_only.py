@@ -9,8 +9,9 @@ Zwei Schichten:
 
 Korrekturen sind neue Einträge mit Verweis auf den alten. Jede neue Zeile bekommt in derselben
 Transaktion ein Glied der Hash-Kette (`core/chain.py`, #15). TRUNCATE blockiert der Trigger
-nicht, weil die Testumgebung Tabellen damit leert. Im Betrieb entzieht die Rechtevergabe des
-Datenbanknutzers TRUNCATE (Einrichtung des Servers, Phase 4).
+nicht, weil die Testumgebung Tabellen damit leert. Im Betrieb verbindet sich die App als
+`psagent_app` (#169): ohne TRUNCATE, ohne UPDATE und DELETE auf diesen Tabellen, und Trigger
+abschalten oder löschen darf nur der Besitzer (`deploy/datenbankbenutzer.sql`).
 """
 
 from collections.abc import Iterable

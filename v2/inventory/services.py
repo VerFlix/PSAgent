@@ -66,6 +66,13 @@ COMPONENT_FIELDS = (
     "size",
 )
 PPE_COMPONENT_FIELDS = ("ei", "year_of_manufacture", "first_use_date")
+
+# Festlegung #206 (Felix, 20.12.2026): Hinweis nach jeder Sperre und auf der Seite eines
+# gesperrten Teils.
+LOCK_STORAGE = (
+    "Gesperrte Teile kommen ins Sperrlager, bis eine Person mit gültiger Sachkunde sie "
+    "entsperrt oder aussondert."
+)
 _validate_url = URLValidator(schemes=["http", "https"])
 
 

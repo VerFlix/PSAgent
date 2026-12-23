@@ -5,7 +5,10 @@ wird nie gespeichert. Zusätzlich verlangt der YubiKey eine Berührung (Richtlin
 des Schlüssels, siehe Runbook).
 """
 
+import ctypes
+import ntpath
 import os
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,6 +24,8 @@ from psagent_signieren.core import SigningError
 CERT_LABEL = "X.509 Certificate for Digital Signature"
 KEY_LABEL = "Private key for Digital Signature"
 WINDOWS_MODULE = r"C:\Program Files\Yubico\Yubico PIV Tool\bin\libykcs11.dll"
+# Windows sucht die Abhängigkeiten einer DLL dann in deren eigenem Ordner (LoadLibraryEx).
+LOAD_WITH_ALTERED_SEARCH_PATH = 0x8
 
 
 def module_path(explicit: str | None = None) -> str:
@@ -35,8 +40,30 @@ def module_path(explicit: str | None = None) -> str:
     return path
 
 
+def load_windows_module(module: str) -> None:
+    """Unter Windows das Modul vorab mit vollem Pfad laden, mit Hilfs-DLLs aus seinem Ordner (#199).
+
+    `libykcs11.dll` braucht u. a. `libykpiv.dll` und `libcrypto-3-x64.dll` aus ihrem eigenen
+    Ordner. Windows sucht dort nicht, und der Installer trägt den Ordner nicht in den Suchpfad
+    ein; `os.add_dll_directory` hilft nicht (gemessen). Mit LOAD_WITH_ALTERED_SEARCH_PATH findet
+    Windows sie; danach öffnet python-pkcs11 das schon geladene Modul. Der Suchpfad (`PATH`) bleibt
+    unverändert, ctypes gibt die Bibliothek nie wieder frei. Unter Linux passiert nichts.
+    """
+    if sys.platform == "win32":
+        if "\\" not in module and "/" not in module:
+            return  # nur ein Dateiname: Windows sucht wie bisher
+        try:
+            ctypes.WinDLL(ntpath.abspath(module), winmode=LOAD_WITH_ALTERED_SEARCH_PATH)
+        except OSError as error:
+            raise SigningError(
+                f"PKCS#11-Modul lässt sich nicht laden: {module}. Fehlt eine DLL aus dem Ordner? "
+                "Dann das Yubico PIV Tool neu installieren."
+            ) from error
+
+
 def token_label(module: str) -> str:
     """Bezeichnung des einen eingerichteten Tokens (YubiKey) am Modul."""
+    load_windows_module(module)
     try:
         slots = pkcs11.lib(module).get_slots(token_present=True)
         tokens = [slot.get_token() for slot in slots]

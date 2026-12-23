@@ -54,6 +54,7 @@ def restore(
             "PSAGENT_ETC": str(base / "etc"),
             "PSAGENT_VAR": str(base / "var"),
             "WALG_PGP_KEY_PASSPHRASE": PASSPHRASE,
+            "FAKE_APP_ENV": f"POSTGRES_USER=psagent_app\nPOSTGRES_PASSWORD={target.APP_PASSWORD}\n",
             **env,
         },
         stdin=subprocess.DEVNULL,
@@ -102,6 +103,17 @@ def test_nothing_is_overwritten(host: Path, folder: str) -> None:
     assert "nicht leer" in result.stderr
     assert existing.read_text() == "17"
     assert not any(" run " in call for call in joined(calls))
+
+
+def test_refuses_without_owner_file(host: Path) -> None:
+    """#169: Ohne db.env (Passwort des Besitzers) kein Migrieren; vorher abbrechen."""
+    (host / "etc" / "db.env").unlink()
+
+    result, calls = restore(host, "--probe", str(host / "privat.asc"))
+
+    assert result.returncode == 1
+    assert "db.env fehlt" in result.stderr
+    assert calls == []
 
 
 def test_refuses_while_psagent_is_running(host: Path) -> None:
@@ -157,8 +169,11 @@ def test_probe_restores_database_files_and_checks_the_chain(host: Path) -> None:
         first("pg_is_in_recovery()"),
         first("st get"),
         first("up -d db"),
-        first("manage.py migrate"),
+        first("run --rm migrate"),
+        first("db psql -v ON_ERROR_STOP=1"),
+        first("\\password psagent_app"),
         first("up -d app"),
+        first("manage.py datenbankrechte_pruefen"),
         first("kette_pruefen"),
     ]
     assert order == sorted(order)
@@ -171,6 +186,7 @@ def test_probe_restores_database_files_and_checks_the_chain(host: Path) -> None:
     assert unpack["stdin"] == "ARCHIV"
     assert steps[first("kette_pruefen")].endswith(f"kette_pruefen --kopf {HEAD}")
     assert not any("wal-push" in call or "backup-push" in call for call in steps)
+    assert not any("app python manage.py migrate" in call for call in steps)  # als Besitzer
     assert "Wiederhergestellt in etwa" in result.stdout
 
 

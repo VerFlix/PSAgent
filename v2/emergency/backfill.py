@@ -33,6 +33,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, has_right, require
+from core.images import MAX_PIXELS
 from emergency.models import (
     Binder,
     Clarification,
@@ -72,9 +73,6 @@ MAX_SCAN_FILES = 10
 MAX_SCAN_BYTES = 25 * 1024 * 1024
 MAX_LOCK_ROWS = 10  # Zeilen auf dem Formular „Sperrung“
 MAX_INSPECTION_ROWS = 12  # Zeilen auf dem Formular „Prüfprotokoll“
-# Obergrenze je Foto, gelesen aus dem Dateikopf vor dem Entpacken (Schutz vor Pixelbomben).
-# Handykameras liefern meist 12–50 Megapixel.
-MAX_PIXELS = 60_000_000
 # Obergrenze für alle Fotos eines Formulars zusammen (z. B. 10 Fotos mit 12 Megapixeln).
 MAX_TOTAL_PIXELS = 150_000_000
 # JPEG-Marker mit Bildgröße (SOF0–SOF15 ohne DHT, JPG und DAC).
@@ -536,21 +534,38 @@ def _loan_form_cases() -> Iterable[Case]:
 
 
 def _skipped_inspections() -> Iterable[Case]:
-    skipped = SkippedEffect.objects.filter(
-        result__round__paper_inspection__isnull=False
-    ).select_related("result__part", "result__round__paper_inspection__paper_form__sheet")
+    """Prüfergebnisse, die beim Signieren nicht wirkten (Papier-Runden #80, reguläre #165).
+
+    Reguläre Runden haben kein Formular; ihr Fall kommt ohne Scan aus. Der Schlüssel
+    `pruefung:<pk>` bleibt, damit geklärte Fälle geklärt bleiben.
+    """
+    skipped = SkippedEffect.objects.select_related(
+        "result__part", "result__round", "result__round__paper_inspection__paper_form__sheet"
+    )
     for entry in skipped.order_by("id"):
         result = entry.result
-        paper = result.round.paper_inspection
         outcome = Outcome(result.outcome).label
         due = f", nächste Prüfung {result.next_due:%d.%m.%Y}" if result.next_due else ""
+        todo = "Teil prüfen und, falls nötig, in einer neuen Prüfungsrunde erfassen."
+        paper = getattr(result.round, "paper_inspection", None)
+        if paper is None:
+            eis = ", ".join(str(component.ei) for component in result.part.components.all())
+            yield Case(
+                key=f"pruefung:{entry.pk}",
+                title=f"{result.round}: Ergebnis für {result.part} (EI {eis}) nicht übernommen",
+                detail=(
+                    f"{entry.reason} Erfasst am "
+                    f"{timezone.localtime(result.recorded_at):%d.%m.%Y}: {outcome}{due}. {todo}"
+                ),
+            )
+            continue
         yield Case(
             key=f"pruefung:{entry.pk}",
             title=f"Prüfprotokoll {paper.paper_form.sheet.label}: Ergebnis für {result.part} "
             "nicht übernommen",
             detail=(
                 f"{entry.reason} Laut Formular am {paper.performed_on:%d.%m.%Y}: {outcome}{due}. "
-                "Teil prüfen und, falls nötig, in einer neuen Prüfungsrunde erfassen."
+                f"{todo}"
             ),
             form=paper.paper_form,
         )

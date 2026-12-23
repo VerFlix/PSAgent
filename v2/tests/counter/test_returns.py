@@ -157,6 +157,7 @@ def test_partial_return(
     assert Loan.objects.get(part=belt).status == LoanStatus.LENT
     event = LoanEvent.objects.get(loan=loan, kind="returned")
     assert (event.actor, event.quick_check) == (lender, True)
+    assert "Sperrlager" not in client_lender.get(reverse("counter:home")).content.decode()
 
 
 def test_scan_on_the_return_page_marks_the_part_and_keeps_the_others(
@@ -240,6 +241,7 @@ def test_damage_on_return_locks_with_the_reason(
     )
 
     assert "Zurückgenommen: 2 Teile, davon 1 gesperrt." in response.content.decode()
+    assert "ins Sperrlager" in response.content.decode()  # #206
     helmet.refresh_from_db()
     assert helmet.is_locked() and not belt.is_locked()
     event = PartEvent.objects.get(part=helmet, kind=EventKind.LOCKED)
@@ -338,6 +340,7 @@ def test_report_damage_locks_the_part(
     )
 
     assert "Gesperrt: Einfachseil 50 m DAV-HL-S-21." in response.content.decode()
+    assert "ins Sperrlager" in response.content.decode()  # #206
     event = PartEvent.objects.get(part=rope, kind=EventKind.LOCKED)
     assert (event.comment, event.actor) == ("Chemikalien / Hitze: Mantel verfärbt", lender)
 

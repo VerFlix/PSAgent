@@ -2,7 +2,7 @@
 # Nächtliche Sicherung nach Unraid (#23), gestartet von systemd/psagent-sicherung.timer:
 #
 #   1. Vollsicherung der Datenbank (WAL-G, verschlüsselt); WAL-Abschnitte gehen laufend raus.
-#   2. Dateien (GAL, Scans, Notfallmappen) als ein tar-Archiv, verschlüsselt, unter dateien/.
+#   2. Dateien (GAL, Fotos, Scans, Notfallmappen) als ein tar-Archiv, verschlüsselt, unter dateien/.
 #   3. Neue Kettenköpfe unverschlüsselt unter kettenkopf/ (nur Prüfsummen, für den Zeugen).
 #   4. Aufräumen: Es bleiben die letzten 30 Vollsicherungen samt WAL und die letzten 30
 #      Datei-Archive. Ältere Stände halten die Versionsstände auf Unraid

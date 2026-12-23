@@ -373,11 +373,17 @@ class SignatureRejection(AppendOnlyModel):
 
 
 class SkippedEffect(AppendOnlyModel):
-    """Nacherfasstes Ergebnis, das beim Signieren nicht auf das Teil wirkte (#80).
+    """Ergebnis, das beim Signieren nicht auf das Teil wirkte (#80, #165).
 
-    Gab es am Teil nach dem Datum vom Papier schon Sperr- oder Prüfvorgänge, würde die Wirkung
-    die Reihenfolge verfälschen. Das Ergebnis bleibt im Protokoll, zählt aber nicht als letzte
-    Prüfung; der Fall steht auf der Klärungsliste des Notbetriebs.
+    Nacherfasste Runden (#80): Gab es am Teil nach dem Datum vom Papier schon Sperr- oder
+    Prüfvorgänge, würde die Wirkung die Reihenfolge verfälschen.
+
+    Reguläre Runden (#165, Felix, 20.12.2026): Eine Unterschrift stellt ein Teil nie lockerer als
+    das, was seit der Erfassung geschah. Wurde das Teil danach gesperrt, wirkt „in Ordnung“
+    nicht; wurde es ausgesondert, wirkt kein Ergebnis.
+
+    Das Ergebnis bleibt im Protokoll, zählt aber nicht als letzte Prüfung. Prüfbericht und
+    Zeitleiste kennzeichnen es; der Fall steht auf der Klärungsliste.
     """
 
     result = models.OneToOneField(
