@@ -19,7 +19,8 @@
 #   4. wiederherstellen.sh --probe; prüfen: Daten, Datei, Kette, nichts zurückgeschrieben
 #   5. noch einmal löschen, wiederherstellen.sh --ernstfall; prüfen: neue Zeitlinie gesichert
 #   6. Datenbank leeren und künstliche Altdaten übernehmen (#223): altdaten-import.sh mit Probelauf
-#      und Import; prüfen: Bestand, GAL-Dateien, Import-Siegel, zweiter Import abgelehnt
+#      und Import; prüfen: Bestand, GAL-Dateien, Import-Siegel, zweiter Import abgelehnt, bei
+#      voller Platte nichts übernommen
 #
 # Nie auf dem Server ausführen: Das Skript legt /etc/psagent und /var/lib/psagent neu an. Es bricht
 # ab, wenn es dort etwas findet, das nicht von einer früheren Probe stammt.
@@ -51,6 +52,7 @@ for path in /etc/psagent /var/lib/psagent; do
     fi
 done
 if [[ -e "$work/marke" ]]; then
+    umount "$work/voll" 2>/dev/null || true
     "${compose[@]}" down --remove-orphans >/dev/null 2>&1 || true
     docker rm -f "$sftp_name" >/dev/null 2>&1 || true
     if [[ -f "$work/socat.pid" ]]; then kill "$(cat "$work/socat.pid")" 2>/dev/null || true; fi
@@ -326,6 +328,19 @@ print(Part.objects.count(), ImportSeal.objects.count())'
 }
 "$deploy/altdaten-import.sh" "$altdaten" --probelauf || die "Der Probelauf ist gescheitert."
 [[ "$(bestand)" == "0 0" ]] || die "Der Probelauf hat etwas geschrieben: $(bestand)"
+# Platte voll: Ohne Bericht darf nichts übernommen sein. Der Ordner liegt dafür auf einem kleinen
+# Dateisystem, das bis zum Rand gefüllt ist.
+voll="$work/voll"
+mkdir "$voll" && mount -t tmpfs -o size=16m tmpfs "$voll"
+cp -r "$altdaten" "$voll/altdaten"
+dd if=/dev/zero of="$voll/rest" bs=4k 2>/dev/null || true
+if output="$("$deploy/altdaten-import.sh" "$voll/altdaten" --import 2>&1)"; then
+    die "Trotz voller Platte meldet der Import Erfolg."
+fi
+printf '%s\n' "$output"
+grep -q "Datenbank ist unverändert" <<<"$output" || die "Volle Platte: falsche Meldung."
+[[ "$(bestand)" == "0 0" ]] || die "Trotz voller Platte übernommen: $(bestand)"
+umount "$voll"
 "$deploy/altdaten-import.sh" "$altdaten" --import || die "Der Import ist gescheitert."
 read -r teile siegel <<<"$(bestand)"
 ((teile > 0 && siegel == 1)) || die "Nach dem Import: $teile Teile, $siegel Import-Siegel."

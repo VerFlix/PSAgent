@@ -13,13 +13,15 @@ es dabei die Standardeingabe ganz mit; so fallen Schleifen auf, die ihre Liste v
 - `FAKE_ARCHIV`: Ausgabe der Abfrage auf `pg_stat_archiver`
 - `FAKE_IMAGES`: Tags für `docker image ls`, durch Leerzeichen getrennt
 - `FAKE_KEIN_DNS`: Dienste, in denen `getent` nichts auflöst, z. B. `db app` (#194)
-- `FAKE_IMPORT`: Ausgabe von `legacy_import` (#223)
+- `FAKE_IMPORT`: Bericht, den `legacy_import` in den eingehängten Ordner schreibt (#223); leer:
+  keiner. `FAKE_IMPORT_CODE`: Rückgabewert danach
 - `FAKE_APP_ENV`: Ausgabe von `env` im Dienst app (#169)
 """
 
 import json
 import os
 import sys
+from itertools import pairwise
 
 
 def table(names: str) -> str:
@@ -63,7 +65,11 @@ def main() -> int:
     elif "kette_pruefen" in args:
         return int(os.environ.get("FAKE_KETTE", "0"))
     elif "legacy_import" in args:
-        sys.stdout.write(os.environ.get("FAKE_IMPORT", ""))
+        mounts = dict(value.split(":")[1::-1] for flag, value in pairwise(args) if flag == "-v")
+        if report := os.environ.get("FAKE_IMPORT", ""):
+            with open(f"{mounts['/bericht']}/bericht.md", "x", encoding="utf-8") as file:
+                file.write(report)
+        return int(os.environ.get("FAKE_IMPORT_CODE", "0"))
     elif "st get" in joined:
         sys.stdout.write("ARCHIV")
     elif args[-2:] == ["-1", "/var/lib/psagent/kettenkopf"]:

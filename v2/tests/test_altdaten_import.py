@@ -5,6 +5,7 @@ Echt durchgespielt wird der Ablauf in der CI (`deploy/probe/sicherungsprobe.sh`,
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -67,9 +68,11 @@ def test_runs_in_its_own_container_with_read_only_folder(host: Path, mode: str) 
     result, [call] = run(host, str(folder), mode)
 
     assert result.returncode == 0, result.stderr
+    call = re.sub(r"/\.altdaten-bericht\.\w+:", "/.altdaten-bericht:", call)
     assert call == (
         f"compose --project-directory {DEPLOY} --env-file /etc/psagent/image.env "
-        f"run --rm -T -v {folder}:/altdaten:ro app python manage.py legacy_import /altdaten"
+        f"run --rm -T -v {folder}:/altdaten:ro -v {host}/.altdaten-bericht:/bericht app "
+        "python manage.py legacy_import /altdaten --bericht /bericht/bericht.md"
         + (" --probelauf" if mode == "--probelauf" else "")
     )
     [report] = reports(host)
@@ -77,6 +80,7 @@ def test_runs_in_its_own_container_with_read_only_folder(host: Path, mode: str) 
     assert report.read_text() == "# Importbericht\n"
     assert report.stat().st_mode & 0o777 == 0o600
     assert ("Import-Siegel" in result.stdout) is (mode == "--import")
+    assert not list(host.glob(".altdaten-bericht*"))
 
 
 def test_only_the_app_group_may_read_the_copies(host: Path) -> None:
@@ -84,7 +88,7 @@ def test_only_the_app_group_may_read_the_copies(host: Path) -> None:
 
     run(host, str(folder), "--probelauf")
 
-    assert (host / "chgrp.log").read_text() == f"-R 10001 {folder}\n"
+    assert (host / "chgrp.log").read_text().startswith(f"-R 10001 {folder}\n10001 {host}/.alt")
     assert (folder / "psa.db").stat().st_mode & 0o777 == 0o640
     assert (folder / "GAL").stat().st_mode & 0o777 == 0o750
 
@@ -126,12 +130,24 @@ def test_folder_without_database_or_with_links_is_refused(host: Path) -> None:
     assert result.returncode == 1 and "Verknüpfungen" in result.stderr and calls == []
 
 
-def test_failed_import_leaves_no_report(host: Path) -> None:
-    result, _ = run(host, str(host / "alt"), "--import", FAKE_FAIL="legacy_import")
+@pytest.mark.parametrize("code", ["0", "1"])
+def test_without_report_nothing_is_imported(host: Path, code: str) -> None:
+    """Der Befehl schreibt den Bericht vor dem Abschluss; ohne Bericht gab es keinen Import."""
+    result, _ = run(host, str(host / "alt"), "--import", FAKE_IMPORT="", FAKE_IMPORT_CODE=code)
 
     assert result.returncode == 1
     assert "Datenbank ist unverändert" in result.stderr
-    assert reports(host) == []
+    assert reports(host) == [] and not list(host.glob(".altdaten-bericht*"))
+
+
+def test_abort_after_the_report_does_not_claim_an_unchanged_database(host: Path) -> None:
+    """Z. B. Docker-Client abgebrochen: Der Import kann schon in der Datenbank stehen."""
+    result, _ = run(host, str(host / "alt"), "--import", FAKE_IMPORT_CODE="1")
+
+    assert result.returncode == 3
+    assert "unverändert" not in result.stderr and "schon Daten enthält" in result.stderr
+    [report] = reports(host)
+    assert report.read_text() == "# Importbericht\n" and str(report) in result.stdout
 
 
 def test_ci_plays_the_import_through() -> None:
@@ -140,3 +156,4 @@ def test_ci_plays_the_import_through() -> None:
     assert "legacy_testdb" in probe  # nur künstliche Altdaten (CLAUDE.md, Regel 1)
     for mode in ("--probelauf", "--import"):
         assert f'altdaten-import.sh" "$altdaten" {mode}' in probe
+    assert "Trotz voller Platte" in probe

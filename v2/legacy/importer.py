@@ -39,7 +39,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
@@ -47,7 +47,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.backends.postgresql.psycopg_any import DateRange
 from django.utils import timezone
 
@@ -336,9 +336,16 @@ class _Item:
 class LegacyImporter:
     """Ein Importlauf. `run()` liefert den Bericht; im Probelauf bleibt die Datenbank leer."""
 
-    def __init__(self, source: Path, *, dry_run: bool) -> None:
+    def __init__(
+        self,
+        source: Path,
+        *,
+        dry_run: bool,
+        before_commit: Callable[[ImportReport], None] | None = None,
+    ) -> None:
         self.source = source
         self.dry_run = dry_run
+        self.before_commit = before_commit
         self.report = ImportReport(dry_run=dry_run)
         self.items: dict[ItemKey, _Item] = {}
         self.borrowers: list[tuple[str, set[str], set[str], Borrower]] = []
@@ -372,6 +379,9 @@ class LegacyImporter:
                 counts={table: asdict(counts) for table, counts in self.report.counts.items()},
             )
             self.report.seal_sha256 = entry.sha256 if entry else ""
+            if self.before_commit is not None:
+                connection.check_constraints()  # was erst der Abschluss prüft, schon jetzt prüfen
+                self.before_commit(self.report)
             if self.dry_run:
                 transaction.set_rollback(True)
         return self.report
@@ -1024,6 +1034,12 @@ class LegacyImporter:
             counts.imported += 1
 
 
-def run_import(source: Path, *, dry_run: bool) -> ImportReport:
-    """Importiert `source` (Ordner mit psa.db, ggf. psa_archiv.db und GAL/)."""
-    return LegacyImporter(source, dry_run=dry_run).run()
+def run_import(
+    source: Path, *, dry_run: bool, before_commit: Callable[[ImportReport], None] | None = None
+) -> ImportReport:
+    """Importiert `source` (Ordner mit psa.db, ggf. psa_archiv.db und GAL/).
+
+    `before_commit` bekommt den fertigen Bericht, bevor die Transaktion abschließt. Scheitert es,
+    ist nichts übernommen: So gibt es keinen Import ohne gespeicherten Bericht.
+    """
+    return LegacyImporter(source, dry_run=dry_run, before_commit=before_commit).run()

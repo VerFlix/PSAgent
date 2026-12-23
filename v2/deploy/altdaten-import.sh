@@ -50,19 +50,33 @@ report="$folder-${mode#--}-$(date +%Y-%m-%d-%H%M%S).md"
 chgrp -R 10001 "$folder"
 chmod -R u+rwX,g=rX,o= "$folder"
 
-arguments=(legacy_import /altdaten)
+# Den Bericht schreibt der Befehl selbst, bevor er den Import abschließt. Ohne Bericht (z. B. Platte
+# voll) ist deshalb nichts übernommen, egal, welchen Rückgabewert Docker meldet. Der Ordner dafür
+# liegt daneben, damit das Verschieben am Ende keinen Platz mehr braucht.
+out="$(mktemp -d "$(dirname "$folder")/.altdaten-bericht.XXXXXX")"
+trap 'rmdir "$out" 2>/dev/null || true' EXIT
+chgrp 10001 "$out"
+chmod 770 "$out"
+
+arguments=(legacy_import /altdaten --bericht /bericht/bericht.md)
 if [[ "$mode" == --probelauf ]]; then
     arguments+=(--probelauf)
 fi
-if ! "${compose[@]}" run --rm -T -v "$folder:/altdaten:ro" app \
-    python manage.py "${arguments[@]}" </dev/null >"$report"; then
-    rm -f "$report"
+code=0
+"${compose[@]}" run --rm -T -v "$folder:/altdaten:ro" -v "$out:/bericht" app \
+    python manage.py "${arguments[@]}" </dev/null >/dev/null || code=$?
+if [[ ! -e "$out/bericht.md" ]]; then
     die "Nichts übernommen, die Datenbank ist unverändert. Der Grund steht oben."
 fi
-if [[ -n "${SUDO_UID:-}" ]]; then
-    chown "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$report"
-fi
+chmod 600 "$out/bericht.md"
+chown "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}" "$out/bericht.md"
+mv "$out/bericht.md" "$report"
 echo "Bericht: $report"
+if ((code != 0)) && [[ "$mode" == --import ]]; then
+    die "Abgebrochen (Rückgabe $code), als der Bericht schon fertig war. Vermutlich sind die Altdaten \
+übernommen. Zur Sicherheit noch einmal mit --import aufrufen, das kann nichts verdoppeln: Meldet \
+PSAgent, dass die Datenbank schon Daten enthält, ist der Import fertig und dieser Bericht gilt." 3
+fi
 if [[ "$mode" == --probelauf ]]; then
     echo "Probelauf: nichts geschrieben. Bericht durchgehen, dann mit --import wiederholen."
     exit 0

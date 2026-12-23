@@ -33,7 +33,10 @@ Import-Siegel signieren.
    sudo /opt/psagent/v2/deploy/altdaten-import.sh /root/altdaten --import
    ```
 
-   Alles läuft in einer Transaktion; bricht etwas ab, bleibt die Datenbank leer.
+   Alles läuft in einer Transaktion; bricht etwas ab, bleibt die Datenbank leer. Der Bericht wird
+   geschrieben, bevor sie abschließt: Lässt er sich nicht speichern (z. B. Platte voll), ist nichts
+   übernommen. Meldet das Skript „Abgebrochen …, als der Bericht schon fertig war“, den Aufruf
+   wiederholen; ein zweiter Import wird abgelehnt und kann nichts verdoppeln.
 6. **Import-Siegel signieren, vor der ersten Buchung** (nächster Abschnitt). Gesperrt ist bis
    dahin nichts; ohne Signatur ist der übernommene Stand aber nicht belegt.
 7. **Prüfen und sichern:**
