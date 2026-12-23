@@ -29,6 +29,10 @@ Weitere Wege an der Theke:
 
 - **Quittung erneut senden** und **Erinnerungen für einen Vorgang abschalten**: „Vorgänge“ →
   Vorgang (gehört zu „Reservieren, ausgeben, zurücknehmen“).
+- **Fotos der Teile** (#217): in „Teile“, bei den EI-Vorschlägen, vor der Unterschrift und bei der
+  Rückgabe. Antippen zeigt das Foto groß (nicht bei den Vorschlägen, dort wählt es das Teil). Das
+  Foto hilft nur beim Erkennen, es zählt die EI. Gepflegt wird es auf der Teileseite, ab
+  Trainer/Materialwart (#216).
 - **Notfallmappe**: „Notbetrieb“; auf Vereinsgeräten auch offline (#52).
 - **Theke-Einstellungen** (Art-Kürzel, Schnellzugriff, nach Größe, Vorauswahl der Dauer): nur
   Admin mit YubiKey, also am PC; die Theke zeigt den Link nur dem Admin.
