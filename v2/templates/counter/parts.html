@@ -33,6 +33,7 @@
         <ul class="lines">
           {% for line in lines %}
             <li class="line{% if line.problems %} problem{% endif %}">
+              {% include "inventory/_photo_thumb.html" with part=line.part photo=line.photo only %}
               <span class="what"><strong>{{ line.ei }}</strong> {{ line.name }}
                 <span class="note">{% if line.problems %}{{ line.problems|join:", " }}{% else %}{{ line.note }}{% endif %}</span></span>
               <span class="actions">

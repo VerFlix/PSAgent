@@ -25,6 +25,7 @@ from counter.damage import DamageError, lock_comment
 from counter.forms import DamageForm
 from counter.views import _actor, _int, finish
 from inventory.models import EventKind, Part
+from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, InventoryError, record_event
 from lending import services
 from lending.forms import ReturnForm
@@ -171,10 +172,11 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
             "receipt": bool(post.get("receipt")),
         }
     )
+    photos = photos_for(loan.part for loan in lent)
     context = {
         "booking": booking,
         "borrower": signer,
-        "lent": lent,
+        "rows": [{"loan": loan, "photo": photos.get(loan.part_id)} for loan in lent],
         "back": back,
         "damaged": damaged,
         "today": services.today(),

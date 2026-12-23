@@ -2,7 +2,10 @@
   <ul class="suggestions">
     {% for item in items %}
       <li>
-        <button type="button" data-ei-pick="{{ item.ei }}" class="suggestion{% if item.reasons %} problem{% endif %}"><strong>{{ item.ei }}</strong> {{ item.name }}{% if item.reasons %}<span>{{ item.reasons|join:", " }}</span>{% elif item.note %}<span>{{ item.note|join:", " }}</span>{% endif %}</button>
+        <button type="button" data-ei-pick="{{ item.ei }}" class="suggestion{% if item.reasons %} problem{% endif %}">
+          {% if item.photo %}<span class="thumb"><img src="{% url 'inventory:photo_small' item.photo.pk %}" alt="Foto:"></span>{% else %}<span class="thumb" aria-hidden="true">{% include "inventory/_photo_placeholder.html" %}</span>{% endif %}
+          <span class="what"><strong>{{ item.ei }}</strong> {{ item.name }}{% if item.reasons %}<span class="note">{{ item.reasons|join:", " }}</span>{% elif item.note %}<span class="note">{{ item.note|join:", " }}</span>{% endif %}</span>
+        </button>
       </li>
     {% endfor %}
   </ul>

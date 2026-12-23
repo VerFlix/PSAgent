@@ -65,6 +65,10 @@ main { max-width: 82rem; }
 .line.problem { border-color: var(--theke-dmg); background: #fbe9e2; }
 .line .note { display: block; color: #4a5550; font-size: 0.95rem; }
 .line.problem .note { color: #8a3313; font-weight: 700; }
+.line .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.line .check.big { margin-top: 0; }
+.line .check.big.what { padding: 0; }
+.line .check input { flex: none; }
 .line .actions { display: flex; gap: 0.5rem; flex-shrink: 0; }
 .notice { padding: 0.75rem 1rem; border-radius: 0.75rem; font-weight: 700; }
 .notice.error { background: #fbe9e2; color: #8a3313; }
@@ -78,8 +82,10 @@ main { max-width: 82rem; }
 .keys button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 3.5rem; border-radius: 0.75rem; font-size: 1.3rem; font-weight: 700; }
 .keys button span { font-size: 0.8rem; font-weight: 400; }
 .suggestions { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 0.4rem; }
-.suggestion { width: 100%; text-align: left; border-radius: 0.75rem; }
-.suggestion span { display: block; font-size: 0.9rem; }
+.suggestion { display: flex; align-items: center; gap: 1rem; width: 100%; margin: 0; padding: 0.4rem; text-align: left; border-radius: 0.75rem; }
+.suggestion .thumb { width: 4.5rem; height: 4.5rem; }
+.suggestion .what { min-width: 0; overflow-wrap: anywhere; }
+.suggestion .note { display: block; font-size: 0.9rem; }
 .suggestion.problem { border-color: var(--theke-dmg); color: #8a3313; }
 
 /* Schritt 3 und Reservierungen */
@@ -126,3 +132,12 @@ main { max-width: 82rem; }
 /* #129: Verlängern neben der Rückgabe */
 .hit-row { display: flex; gap: 0.5rem; align-items: stretch; }
 .hit-row .hit { flex: 1; }
+
+/* Schmal: Foto und Text in einer Zeile, Knöpfe, „Schaden“ und GAL darunter (#217). */
+@media (max-width: 40rem) {
+  .line { flex-wrap: wrap; }
+  .line .what { flex-basis: calc(100% - 5rem); }
+  .line .damage { padding: 0; }
+  .chips-small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sign-actions { flex-wrap: wrap; }
+}
