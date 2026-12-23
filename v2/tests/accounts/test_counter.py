@@ -311,6 +311,41 @@ def test_login_page_shows_counter_form_only_at_the_counter(client: Client, admin
     assert "QR-Code" in client.get(reverse("accounts:login")).content.decode()
 
 
+@pytest.mark.parametrize("name", ["accounts:login", "accounts:counter_login"])
+def test_camera_scan_only_at_the_counter(name: str, client: Client, admin: User) -> None:
+    """Kamera-Scan der QR-Karte (#172): Andere Geräte laden weder Markup noch Skripte dafür."""
+    parts = ("data-counter-scan", "vendor/jsQR-1.4.0.js", "js/counter_login.js")
+    elsewhere = client.get(reverse(name)).content.decode()
+
+    device_for(client, admin)
+    at_counter = client.get(reverse(name)).content.decode()
+
+    assert not [part for part in parts if part in elsewhere]
+    assert [part for part in parts if part in at_counter] == list(parts)
+    assert "<script>" not in at_counter  # Content-Security-Policy: keine Inline-Skripte
+
+
+@pytest.mark.parametrize("name", ["accounts:login", "accounts:counter_login"])
+def test_card_code_is_masked(name: str, client: Client, admin: User) -> None:
+    """Die Kennung der Karte steht nie lesbar auf dem Bildschirm (Schulterblick, #172)."""
+    device_for(client, admin)
+
+    html = client.get(reverse(name)).content.decode()
+
+    assert '<input id="id_code" name="code" type="password"' in html
+
+
+def test_wrong_pin_does_not_send_the_code_back(client: Client, admin: User, lender: User) -> None:
+    """Nach einer falschen PIN liest man die Karte neu; die Seite enthält die Kennung nicht."""
+    code = ready(lender)
+    device_for(client, admin)
+
+    page = client.post(reverse("accounts:counter_login"), {"code": code, "pin": "111999"})
+
+    assert "Falsche PIN" in page.content.decode()
+    assert code.removeprefix(counter.QR_PREFIX) not in page.content.decode()
+
+
 def test_admin_marks_device_as_counter_with_yubikey(client: Client, admin: User) -> None:
     login_with_yubikey(client, admin)
 
