@@ -7,19 +7,48 @@ Reservierung abholen. Die Unterschrift wird mit der Maus gezeichnet, wie mit Fin
 from datetime import timedelta
 
 import pytest
+from django.conf import settings
+from django.http import HttpResponse
+from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import Page, ViewportSize, expect
 
+from accounts.devices import register_device
 from accounts.models import Role
 from inventory.models import Part
 from inventory.services import create_product, link_document
 from lending.models import Borrower, Loan, LoanStatus
 from lending.services import create_borrower, reserve
 from tests.e2e.conftest import assert_fits_width, sign_in
-from tests.helpers import adopt_inspection
+from tests.helpers import adopt_inspection, make_inspector
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 TABLET: ViewportSize = {"width": 1280, "height": 800}
+
+# Wie weit der Text eines Knopfs über dessen Rand ragt, in px (0 = alles innerhalb). `scrollWidth`
+# reicht nicht: Der Text ist zentriert und läuft auch nach links über.
+TEXT_OVERFLOW = """button => {
+  const range = document.createRange();
+  range.selectNodeContents(button);
+  const text = range.getBoundingClientRect(), box = button.getBoundingClientRect();
+  return Math.max(0, box.left - text.left, text.right - box.right,
+                  box.top - text.top, text.bottom - box.bottom);
+}"""
+
+
+def use_theke_device(page: Page, site: str) -> None:
+    """Macht den Browser zum Vereinsgerät der Art „Theke“ (Klasse `touch`, größere Schrift)."""
+    response = HttpResponse()
+    admin = make_inspector(role=Role.ADMIN)
+    register_device("Tablet Ausgabe", actor=admin, response=response, counter=True)
+    name = settings.PSAGENT_CLUB_DEVICE_COOKIE
+    page.context.add_cookies([{"name": name, "value": response.cookies[name].value, "url": site}])
+
+
+def width_of(page: Page, selector: str) -> float:
+    box = page.locator(selector).bounding_box()
+    assert box is not None
+    return box["width"]
 
 
 def ready_part(ei: str, designation: str, size: str = "") -> Part:
@@ -170,3 +199,50 @@ def test_pick_up_a_reservation(page: Page, site: str) -> None:
 
     expect(page.get_by_text("Ausgegeben: 1 Teil")).to_be_visible()
     assert Loan.objects.get(part=helmet).status == LoanStatus.LENT
+
+
+def test_theke_uses_the_tablet_width(page: Page, site: str) -> None:
+    """Theke-Seiten nutzen die ganzen 1280 px (abzüglich Seitenrand), höchstens aber 80rem;
+    alle anderen Seiten bleiben bei 52rem."""
+    page.set_viewport_size(TABLET)
+    use_theke_device(page, site)
+    sign_in(page, site, Role.LENDER)
+
+    page.goto(f"{site}/theke/")
+    assert width_of(page, ".theke") == 1280 - 2 * 16
+    assert_fits_width(page)
+    page.get_by_role("button", name="Ausgabe").click()
+    choose_period(page, "1 Woche")
+    assert width_of(page, ".theke") == 1280 - 2 * 16
+    assert_fits_width(page)
+
+    page.set_viewport_size({"width": 1920, "height": 1080})
+    assert width_of(page, ".theke") == 80 * 16
+
+    page.goto(f"{site}{reverse('inventory:part_list')}")
+    assert width_of(page, "main") == 52 * 16
+
+
+@pytest.mark.parametrize("width", [1280, 1024, 390])
+def test_size_buttons_keep_their_text_inside(page: Page, site: str, width: int) -> None:
+    """Kindergurte stehen kurz als „K1“/„K2“ auf dem Knopf, vorgelesen wird „Kindergurt 1“."""
+    page.set_viewport_size({"width": width, "height": 800})
+    use_theke_device(page, site)
+    sign_in(page, site, Role.LENDER)
+    ready_part("DAV-HL-G-1", "Klettergurt", size="K1")
+
+    page.goto(f"{site}/theke/")
+    page.get_by_role("button", name="Ausgabe").click()
+    choose_period(page, "1 Woche")
+
+    buttons = page.locator(".sizes button")
+    expect(buttons).to_have_count(8)
+    overflow = {b.inner_text(): b.evaluate(TEXT_OVERFLOW) for b in buttons.all()}
+    assert not {text: px for text, px in overflow.items() if px > 0}
+    kids = page.get_by_role("button", name="Klettergurt Größe Kindergurt 1 hinzufügen, 1 frei")
+    expect(kids).to_have_text("K11 frei")
+    expect(
+        page.get_by_role("button", name="Klettergurt Größe Kindergurt 2 hinzufügen, keiner frei")
+    ).to_have_text("K2keiner")
+    kids.click()
+    expect(page.get_by_text("Größe Kindergurt 1 · Vorschlag, passt genau")).to_be_visible()
