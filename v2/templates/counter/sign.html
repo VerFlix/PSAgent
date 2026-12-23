@@ -7,17 +7,17 @@
   {% csrf_token %}
   <p>Entleiher: <strong>{{ borrower.display_name }}</strong> · Rückgabe bis <strong>{{ end|date:"D d.m.Y" }}</strong></p>
   <ul class="lines summary">
-    {% if reserved %}
-      {% for loan in reserved %}
-        <li class="line"><label class="check big"><input type="checkbox" name="ausleihe" value="{{ loan.pk }}"{% if loan.pk in chosen %} checked{% endif %}> <span><strong>{% for component in loan.part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong> {{ loan.part.name }} · bis {{ loan.end|date:"d.m.Y" }}</span></label>
-          {% include "counter/_gal.html" with part=loan.part %}</li>
-      {% endfor %}
-    {% else %}
-      {% for part in parts %}
-        <li class="line"><span><strong>{% for component in part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong> {{ part.name }}</span>
-          {% include "counter/_gal.html" %}</li>
-      {% endfor %}
-    {% endif %}
+    {% for row in rows %}
+      <li class="line">
+        {% include "inventory/_photo_thumb.html" with part=row.part photo=row.photo only %}
+        {% if row.loan %}
+          <label class="check big what"><input type="checkbox" name="ausleihe" value="{{ row.loan.pk }}"{% if row.loan.pk in chosen %} checked{% endif %}> <span><strong>{% include "inventory/_eis.html" with part=row.part only %}</strong> {{ row.part.name }} · bis {{ row.loan.end|date:"d.m.Y" }}</span></label>
+        {% else %}
+          <span class="what"><strong>{% include "inventory/_eis.html" with part=row.part only %}</strong> {{ row.part.name }}</span>
+        {% endif %}
+        {% include "counter/_gal.html" with part=row.part %}
+      </li>
+    {% endfor %}
   </ul>
   {% for error in form.non_field_errors %}<p class="notice error" role="alert">{{ error }}</p>{% endfor %}
   <label class="check big">{{ form.quick_check }} {{ form.quick_check.label }}</label>

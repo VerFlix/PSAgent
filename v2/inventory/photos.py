@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
+from django.db.models import prefetch_related_objects
 from django.db.models.fields.files import FieldFile
 
 from accounts.models import User
@@ -51,8 +52,10 @@ def _model_photos(keys: Iterable[ModelKey]) -> dict[ModelKey, Photo]:
 def photos_for(parts: Iterable[Part]) -> dict[int, Photo]:
     """Das geltende Foto je Teil (Schlüssel: Teil-ID); Teile ohne Foto fehlen.
 
-    Zwei Abfragen für beliebig viele Teile, wenn die Bauteile vorgeladen sind.
+    Zwei Abfragen für beliebig viele Teile; eine mehr, wenn die Bauteile noch fehlen.
     """
+    parts = list(parts)
+    prefetch_related_objects(parts, "components")
     keys = {
         part.pk: [key for c in part.components.all() if (key := model_key(c)) is not None]
         for part in parts
