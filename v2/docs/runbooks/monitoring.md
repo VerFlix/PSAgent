@@ -125,7 +125,7 @@ App und Datenbank (`warten.sh`, #195), und „sofort rot“ gilt nicht.
 | Zustand | `journalctl -u psagent-zustand -n 20` nennt den Grund (Container, WAL-Archiv, DNS, Platz, SMART, SFTP-Ziel). „kann … nicht auflösen“: `sudo docker compose --env-file /etc/psagent/image.env exec db cat /etc/resolv.conf` muss `# ExtServers: [100.100.100.100]` zeigen (sonst ist `compose.yaml` veraltet: `up -d`), und `tailscale status` muss laufen. Meldet die SSD einen Defekt: Ersatz-SSD einbauen, neu installieren, aus der Sicherung wiederherstellen (`sicherung.md`, Ernstfall). Falscher Host-Schlüssel: `sicherung.md`, Abschnitt 4. |
 | Sicherung | `journalctl -u psagent-sicherung`; `sicherung.md` |
 | Kettenkopf | Zeitstempeldienst und Mail prüfen; `kettenkopf.md` |
-| Kette prüfen | **Sicherheitsvorfall:** nichts ändern; `vorfall-kette.md` |
+| Kette prüfen | **Sicherheitsvorfall:** nichts ändern; `vorfall-kette.md`. Ausnahme: „nicht prüfbar“ (dort Abschnitt 0), nach dem Import der Altdaten etwa, solange das Import-Siegel nicht signiert ist (`docs/altsystem-import.md`) |
 | Löschfristen, Erinnerungen, Notfallmappe | `journalctl -u 'psagent-befehl@<befehl>.service'` |
 
 ## Ergebnisse der Abnahme

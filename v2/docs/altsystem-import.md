@@ -5,32 +5,101 @@ Das Importwerkzeug (`legacy/importer.py`, Befehl `legacy_import`) übernimmt `ps
 macht nur Felix (#29). Claude arbeitet ausschließlich mit künstlichen Daten aus dem
 Testdaten-Generator (CLAUDE.md, Regel 1).
 
-## Ablauf für den echten Import
+## Ablauf für den echten Import (auf dem Server)
 
-1. Kopien von `psa.db`, `psa_archiv.db` (falls vorhanden) und `GAL/` in einen Ordner legen.
-   Das Werkzeug öffnet sie nur lesend, arbeitet aber trotzdem nur auf Kopien.
-2. Probelauf gegen eine leere Datenbank:
-   `uv run python manage.py legacy_import <ordner> --probelauf --bericht probelauf.md`
-3. Bericht durchgehen. Abgelehnte Datensätze und Klärungspunkte im Altsystem bereinigen, neue
+Vorher muss der Server fertig eingerichtet sein (`docs/runbooks/server-einrichten.md`), und mindestens
+eine Person braucht gültige Sachkunde und ein hinterlegtes Zertifikat
+(`docs/runbooks/sachkunde.md`, `docs/runbooks/zertifikate.md`), sonst kann niemand das
+Import-Siegel signieren.
+
+1. **Altsystem schließen** und ab jetzt nicht mehr benutzen, bis der Import fertig ist.
+2. **Kopien auf den Server bringen**, in einen eigenen Ordner, den nur root lesen kann, z. B.
+   `/root/altdaten`. Darin liegen nur `psa.db`, `psa_archiv.db` (falls vorhanden) und `GAL/`. Bei
+   allem anderen bricht das Skript ab.
+3. **Probelauf:**
+
+   ```bash
+   sudo /opt/psagent/v2/deploy/altdaten-import.sh /root/altdaten --probelauf
+   ```
+
+   Das Skript startet dafür einen eigenen Container, der den Ordner nur lesen kann, und legt den
+   Bericht daneben (`/root/altdaten-probelauf-<Zeit>.md`).
+4. **Bericht durchgehen.** Abgelehnte Datensätze und Klärungspunkte im Altsystem bereinigen, neue
    Kopien ziehen, Probelauf wiederholen, bis der Bericht passt. Die Hinweise zur Datenqualität
    (unten) halten den Import nicht auf, lassen sich jetzt aber am leichtesten erledigen.
-4. Echter Import in die leere Datenbank:
-   `uv run python manage.py legacy_import <ordner> --bericht import.md`
+5. **Import** in die leere Datenbank:
+
+   ```bash
+   sudo /opt/psagent/v2/deploy/altdaten-import.sh /root/altdaten --import
+   ```
+
    Alles läuft in einer Transaktion; bricht etwas ab, bleibt die Datenbank leer.
+6. **Import-Siegel signieren, vor der ersten Buchung** (nächster Abschnitt). Gesperrt ist bis
+   dahin nichts; ohne Signatur ist der übernommene Stand aber nicht belegt.
+7. **Prüfen und sichern:**
+
+   ```bash
+   sudo /opt/psagent/v2/deploy/manage.sh kette_pruefen
+   ```
+
+   ```bash
+   sudo /opt/psagent/v2/deploy/sicherung.sh
+   ```
+
+8. **Kopien löschen:** `sudo rm -r /root/altdaten`. Sie enthalten Personendaten und fallen nicht
+   unter die Löschfristen von PSAgent. Die Berichte bleiben; sie nennen keine Personen.
 
 Der Import bricht ab, wenn die Zieldatenbank schon Teile, GAL-Dokumente, Entleiher,
 Ausleihen, Prüfungsrunden oder Altberichte enthält. Benutzerkonten dürfen schon angelegt sein.
 
+Den Ablauf spielt die CI mit künstlichen Altdaten durch (`deploy/probe/sicherungsprobe.sh`,
+Schritt 6), ohne die Signatur mit einem echten YubiKey.
+
+## Import-Siegel (#223)
+
+Der Import hält in seiner Transaktion fest, wie er den Altbestand übernommen hat: Prüfsummen der
+Quellen, Anzahlen aus dem Bericht, je Tabelle Zeilenzahl und Prüfsumme, dazu den Kettenkopf. Das
+steht in einem PDF ohne Personendaten, das eine Person mit gültiger Sachkunde signiert.
+
+1. Auf der Startseite „Import-Siegel signieren“ öffnen und **„Import-Siegel zum Signieren (PDF)“**
+   herunterladen.
+2. Die SHA-256-Werte der Quellen im PDF mit dem Bericht vom Import vergleichen; sie müssen gleich
+   sein.
+3. Am PC signieren, wie ein Prüfprotokoll (`docs/runbooks/signieren.md`).
+4. Auf derselben Seite hochladen („Signatur prüfen und Siegel abschließen“). Der Server prüft
+   Signatur, Zertifikat und Sachkunde und hängt den Zeitstempel an. Fehlt eines davon oder ist der
+   Zeitstempeldienst nicht erreichbar, bleibt das Siegel offen und lässt sich erneut hochladen.
+
+Mit der Signatur bestätigt man: „Mit meiner Signatur bestätige ich, dass dieses Siegel den
+Altbestand so festhält, wie PSAgent ihn am genannten Tag aus den genannten Quellen übernommen hat.
+Ob die Altdaten vorher verändert wurden, lässt sich damit nicht belegen.“
+
+Danach vergleicht `kette_pruefen` jede übernommene Zeile mit dem Siegel. Rückgabe, Verlängerung,
+bearbeitete Teile und Löschungen nach der Löschfrist sind kein Befund, weil ein Vorgang in der
+Hash-Kette sie erklärt; eine Änderung ohne passenden Vorgang ist einer. Grenzen:
+`docs/manipulationen.md`.
+
+Bis zur Signatur endet `kette_pruefen` mit „nicht prüfbar“ (Rückgabewert 2). Der tägliche Lauf um
+00:10 Uhr meldet das an Uptime Kuma; am besten am Tag des Imports signieren.
+
+## Lokal mit künstlichen Daten
+
+```bash
+uv run python manage.py legacy_import <ordner> --probelauf --bericht probelauf.md
+uv run python manage.py legacy_import <ordner> --bericht import.md
+```
+
 ## Bericht
 
 - SHA-256 von `psa.db`, `psa_archiv.db` und `GAL/` (über Name und Inhalt aller Dateien). Sie
-  sind die Grundlage des Import-Siegels, das mit Signatur und Zeitstempel später dazukommt.
+  stehen auch im Import-Siegel.
 - Je Tabelle: gelesen, übernommen, abgelehnt, übersprungen (leere Bauteile, nicht mehr gültige
   Sperren). Jede gelesene Zeile steht in genau einer Spalte.
 - Abgelehnt, Warnungen, Klärungspunkte, jeweils mit Grund.
 - Datensätze stehen nur mit Nummer im Altsystem und EI im Bericht (`Produkt #12 (EI TST-0012)`,
   `Ausleihe #34`), nie mit Namen, Kontaktdaten oder Unterschriften. Ein Test prüft das.
   Hersteller und Produktnamen stehen im Wortlaut im Bericht.
+- Nach dem echten Import: SHA-256 des Import-Siegels und der nächste Schritt.
 
 ### Hinweise zur Datenqualität
 
