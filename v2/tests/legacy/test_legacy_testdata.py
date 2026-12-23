@@ -15,6 +15,7 @@ from legacy.testdata import (
     CITY,
     DEFAULT_REFERENCE_DATE,
     LAST_NAMES,
+    MANUFACTURER_VARIANTS,
     MANUFACTURERS,
     GeneratedLegacyData,
     build_legacy_db,
@@ -141,7 +142,7 @@ def test_data_is_recognisably_artificial(s7: GeneratedLegacyData) -> None:
         assert address.endswith(CITY)
 
     for (manufacturer,) in query(s7.main_db, "SELECT DISTINCT hersteller FROM products"):
-        assert manufacturer in MANUFACTURERS
+        assert manufacturer in MANUFACTURERS + MANUFACTURER_VARIANTS
 
 
 def test_clean_data_has_plausible_dates(s7_clean: GeneratedLegacyData) -> None:

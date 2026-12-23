@@ -1,0 +1,25 @@
+{# Anmeldung an der Theke mit QR-Karte und PIN (#126), Kamera-Scan der Karte (#172). #}
+{# Nur an Theke-Geräten einbinden: Andere Geräte laden weder Markup noch Skripte dafür. #}
+{# Die Kennung ist verdeckt wie ein Passwort; jsQR springt ein, wenn der Browser keine QR-Codes liest. #}
+{% load static %}
+<section class="card">
+  <h2>An der Theke: QR-Code und PIN</h2>
+  <p>Persönliche QR-Karte mit der Kamera oder dem Handscanner lesen (die Kennung bleibt verdeckt), dann die PIN eingeben. Hier gelten höchstens Verleiher-Rechte.</p>
+  <form method="post" action="{% url 'accounts:counter_login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">
+    {% csrf_token %}
+    {% if counter_error %}<p class="error" role="alert">{{ counter_error }}</p>{% endif %}
+    <div class="card-scan" data-counter-scan>
+      <button type="button" data-camera-start>QR-Code per Kamera scannen</button>
+      <button type="button" data-camera-stop hidden>Kamera beenden</button>
+      <p class="hint" role="status" data-camera-status></p>
+      <video class="camera" hidden muted playsinline></video>
+    </div>
+    <label for="id_code">Persönlicher QR-Code</label>
+    <input id="id_code" name="code" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required>
+    <label for="id_pin">PIN</label>
+    <input id="id_pin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" required>
+    <button type="submit" class="primary">Anmelden</button>
+  </form>
+</section>
+<script src="{% static 'vendor/jsQR-1.4.0.js' %}" defer></script>
+<script src="{% static 'js/counter_login.js' %}" defer></script>

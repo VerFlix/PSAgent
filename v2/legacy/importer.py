@@ -27,6 +27,9 @@ Was wohin geht:
   Überschneidende aktive Ausleihen werden abgelehnt.
 - Prüfberichte werden wörtlich als Altberichte übernommen, ohne Wirkung (`legacy.models`).
 
+Dazu kommen Hinweise zur Datenqualität (`legacy.quality`), die nichts aufhalten: fehlende Angaben,
+ähnliche Schreibweisen und EIs ohne Art für die Theke.
+
 Der Bericht nennt Datensätze nur über ihre Nummer im Altsystem und die EI, nie über Namen,
 Kontaktdaten oder Unterschriften. Echte Altdaten liest nur Felix (CLAUDE.md, Regel 1).
 """
@@ -60,6 +63,7 @@ from inventory.services import (
     store_document_file,
 )
 from legacy.models import LegacyReport, LegacyReportItem
+from legacy.quality import Entry, Quality, check_quality
 from lending.models import (
     Booking,
     Borrower,
@@ -144,6 +148,7 @@ class ImportReport:
     rejected: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     clarifications: list[str] = field(default_factory=list)
+    quality: Quality = field(default_factory=Quality)
 
     def render(self) -> str:
         title = "Probelauf" if self.dry_run else "Import"
@@ -176,6 +181,7 @@ class ImportReport:
         ):
             lines += ["", f"## {heading} ({len(entries)})", ""]
             lines += [f"- {entry}" for entry in entries] or ["keine"]
+        lines += ["", *self.quality.lines()]
         return "\n".join(lines) + "\n"
 
 
@@ -363,6 +369,8 @@ class LegacyImporter:
     def _import(self, main: dict[str, list[Row]], archive: dict[str, list[Row]]) -> None:
         self._mark_gal_references(main, archive)
         self._collect_items(main, archive)
+        self._read_components()
+        self._check_quality()
         self._resolve_eis()
         self._create_parts()
         self._adopt_next_checks()
@@ -487,9 +495,7 @@ class LegacyImporter:
             self._count("system_parts").rejected += len(item.parts)
         self.report.rejected.append(reason)
 
-    # --- EI prüfen ---
-
-    def _resolve_eis(self) -> None:
+    def _read_components(self) -> None:
         for item in list(self.items.values()):
             try:
                 rows = sorted(item.parts, key=lambda r: _int(r.get("part_index")) or 1)
@@ -504,6 +510,29 @@ class LegacyImporter:
             except _RejectedError as error:
                 self._reject_item(item, str(error))
 
+    def _check_quality(self) -> None:
+        """Hinweise zum Bestand; vor der EI-Prüfung, damit auch abgelehnte Teile dabei sind."""
+        self.report.quality = check_quality(
+            [
+                Entry(
+                    item=item.ref,
+                    position=position if item.kind == PartKind.SYSTEM else None,
+                    ei=component["ei"],
+                    manufacturer=component["manufacturer"],
+                    model_name=component["model_name"],
+                    year_of_manufacture=component["year_of_manufacture"],
+                    first_use_date=component["first_use_date"],
+                    no_ppe=_int(item.row.get("keine_psa")) == 1,
+                )
+                for item in sorted(self.items.values(), key=lambda i: i.key)
+                if item.archived is None
+                for position, component in enumerate(item.components, 1)
+            ]
+        )
+
+    # --- EI prüfen ---
+
+    def _resolve_eis(self) -> None:
         owners: dict[str, list[tuple[_Item, int]]] = {}
         for item in self.items.values():
             for position, component in enumerate(item.components, 1):

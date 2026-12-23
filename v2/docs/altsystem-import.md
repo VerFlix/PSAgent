@@ -12,7 +12,8 @@ Testdaten-Generator (CLAUDE.md, Regel 1).
 2. Probelauf gegen eine leere Datenbank:
    `uv run python manage.py legacy_import <ordner> --probelauf --bericht probelauf.md`
 3. Bericht durchgehen. Abgelehnte Datensätze und Klärungspunkte im Altsystem bereinigen, neue
-   Kopien ziehen, Probelauf wiederholen, bis der Bericht passt.
+   Kopien ziehen, Probelauf wiederholen, bis der Bericht passt. Die Hinweise zur Datenqualität
+   (unten) halten den Import nicht auf, lassen sich jetzt aber am leichtesten erledigen.
 4. Echter Import in die leere Datenbank:
    `uv run python manage.py legacy_import <ordner> --bericht import.md`
    Alles läuft in einer Transaktion; bricht etwas ab, bleibt die Datenbank leer.
@@ -29,6 +30,23 @@ Ausleihen, Prüfungsrunden oder Altberichte enthält. Benutzerkonten dürfen sch
 - Abgelehnt, Warnungen, Klärungspunkte, jeweils mit Grund.
 - Datensätze stehen nur mit Nummer im Altsystem und EI im Bericht (`Produkt #12 (EI TST-0012)`,
   `Ausleihe #34`), nie mit Namen, Kontaktdaten oder Unterschriften. Ein Test prüft das.
+  Hersteller und Produktnamen stehen im Wortlaut im Bericht.
+
+### Hinweise zur Datenqualität
+
+`legacy/quality.py` (#224, #225). Aufgeführt sind Teile im Bestand, auch solche, die der Import
+wegen ihrer EI ablehnt. Ausgesonderte Teile stehen hier nicht.
+
+| Abschnitt | Was gemeldet wird | Was zu tun ist |
+| --- | --- | --- |
+| Fehlende Angaben | Bauteile ohne (gültiges) Herstellungsjahr oder Datum des 1. Einsatzes, außer bei „keine PSA“ | Im Altsystem nachtragen. In PSAgent darf das nur, wer gültige Sachkunde hat. |
+| Ähnliche Schreibweisen | Hersteller und Produktnamen, die vermutlich dasselbe meinen: Groß-/Kleinschreibung, Leer- und Satzzeichen, Rechtsform, Hersteller im Produktnamen, einzelne Tippfehler, gekürzte Herstellernamen | Selbst entscheiden und im Altsystem angleichen. |
+| EI ohne Art für die Theke | Teile, deren Art die Theke nicht am Kürzel der EI erkennt (`counter/kinds.py`) | Die EI nur ändern, wenn sie am Teil selbst anders steht. Fehlt ein Kürzel, unter „Theke-Einstellungen“ ergänzen. |
+| Hersteller und Produktnamen | Übersicht mit Anzahl | Auf Abkürzungen achten, die der Vergleich nicht erkennt. |
+
+Der Vergleich ist vorsichtig: Ziffern und Wörter unter fünf Buchstaben müssen gleich sein, weil
+„Modell A5“ und „Modell B5“ verschiedene Produkte sind. Produktnamen werden nur innerhalb eines
+Herstellers verglichen.
 
 ## Was wohin geht
 

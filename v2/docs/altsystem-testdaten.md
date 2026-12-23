@@ -85,6 +85,7 @@ braucht der Checkout die volle Git-Historie.
 | EI bei Produkt und Bauteil | `TST-0904` |
 | EI leer | Produkt ohne EI, System ohne jede EI |
 | Datumsangaben | `01.03.2021`, `2021-02-30`, leer, Herstellungsjahr `unbekannt`, nächste Prüfung `31.12.2026` |
+| Schreibweisen des Herstellers | `Muster Alpin` / `MUSTER ALPIN` / `Muster Alpin GmbH` |
 | „keine PSA“ mit Prüftermin | `keine_psa = 1` und `naechste_pruefung_am` gesetzt |
 | GAL | Datei fehlt, nur Link, `/` statt `\`, absoluter Windows-Pfad, Dateien ohne Verweis |
 | Systeme | nur ein Bauteil, Bauteile ohne Angaben |
