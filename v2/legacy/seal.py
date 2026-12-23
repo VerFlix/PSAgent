@@ -173,15 +173,15 @@ def current_rows(model: type[models.Model], fields: Iterable[str]) -> dict[str, 
 
 
 def _snapshot() -> dict[str, dict[str, Any]]:
+    """Stand je Tabelle, nur Zeilen: Allein für sie steht eine Prüfsumme im signierten Siegel."""
     tables: dict[str, dict[str, Any]] = {}
     for model in MUTABLE:
-        fields = fields_of(model)
-        tables[model._meta.label] = {"fields": fields, "rows": current_rows(model, fields)}
+        tables[model._meta.label] = {"rows": current_rows(model, fields_of(model))}
     contacts: dict[str, str] = {}
     for contact in BorrowerContact.objects.order_by("borrower_id"):
         entry = SealSalt.objects.create(borrower_id=contact.borrower_id, salt=secrets.token_hex(16))
         contacts[str(contact.borrower_id)] = contact_digest(entry.salt, contact_fields(contact))
-    tables[BorrowerContact._meta.label] = {"fields": list(CONTACT_FIELDS), "rows": contacts}
+    tables[BorrowerContact._meta.label] = {"rows": contacts}
     return tables
 
 
@@ -327,6 +327,8 @@ def own_problems(entry: ImportSeal) -> list[str]:
         chain.Head(entry.chain_seq, entry.chain_hash),
     ):
         problems.append("Die gespeicherten Werte des Siegels weichen vom PDF ab.")
+    if entry.created_at.isoformat() != entry.content.get("imported_at"):
+        problems.append("Der gespeicherte Zeitpunkt des Imports weicht vom Siegel ab.")
     return problems
 
 

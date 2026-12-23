@@ -128,16 +128,16 @@ def _check_rows(entry: ImportSeal, result: CheckResult) -> None:
     }
     findings: list[str] = []
     for model in seal.MUTABLE:
-        table = entry.snapshot.get(model._meta.label, {})
-        sealed: dict[str, seal.RowState] = table.get("rows", {})
+        sealed: dict[str, seal.RowState] = entry.snapshot.get(model._meta.label, {}).get("rows", {})
+        # Welche Felder verglichen werden, sagen die Zeilen selbst: Nur sie deckt die Prüfsumme ab.
+        fields = {name for row in sealed.values() for name in row}
         # Felder, die eine spätere Version entfernt hat, lassen sich nicht mehr vergleichen.
         known = set(seal.fields_of(model))
-        fields = [name for name in table.get("fields", []) if name in known]
-        if gone := [name for name in table.get("fields", []) if name not in known]:
+        if gone := sorted(fields - known):
             result.unchecked.append(
                 f"{model._meta.verbose_name}: Felder gibt es nicht mehr: {', '.join(gone)}."
             )
-        current = seal.current_rows(model, fields)
+        current = seal.current_rows(model, sorted(fields & known))
         expected = _expected_loans(sealed, after) if model is Loan else sealed
         for pk, before in sealed.items():
             total += 1
@@ -146,13 +146,14 @@ def _check_rows(entry: ImportSeal, result: CheckResult) -> None:
                 findings.append(f"{_where(model, pk)}: gelöscht.")
                 continue
             names = allowed.get(model, {}).get(pk, set())
-            for name in fields:
+            compared = [name for name in before if name in known]
+            for name in compared:
                 if now[name] != expected[pk][name] and DERIVED.get(name, name) not in names:
                     findings.append(
                         f"{_where(model, pk)}: „{_label(model, name)}“ geändert, "
                         "ohne passenden Vorgang."
                     )
-            explained += any(now[name] != before[name] for name in fields)
+            explained += any(now[name] != before[name] for name in compared)
     result.findings.extend(findings)
     if not findings:
         result.confirmed.append(

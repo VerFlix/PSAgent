@@ -105,8 +105,15 @@ RECORDED_PART_FIELDS = ("kind", "name", "legacy_kind", "legacy_id", "documents")
 
 
 def part_values(part: Part) -> dict[str, str]:
-    """Stand eines Teils als Text; eine GAL steht mit Prüfsumme bzw. Adresse da, je Zeile eine."""
-    documents = sorted(document.sha256 or document.url for document in part.documents.all())
+    """Stand eines Teils als Text, je Zeile eine GAL: Adresse oder Prüfsumme und Dateiname.
+
+    Der Dateiname gehört dazu, weil die App die Datei nach ihm ausliefert, nicht nach der
+    Prüfsumme.
+    """
+    documents = sorted(
+        document.url or f"{document.sha256} {document.file.name}"
+        for document in part.documents.all()
+    )
     return {
         "kind": part.kind,
         "name": part.name,

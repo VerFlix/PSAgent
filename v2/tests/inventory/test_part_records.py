@@ -20,6 +20,7 @@ from inventory.services import (
     part_problems,
     part_values,
     rename_part,
+    store_document_file,
 )
 from tests.helpers import make_inspector, tamper
 from tests.inventory.conftest import MakeProduct, MakeSystem
@@ -134,6 +135,18 @@ def test_document_redirected_in_database_is_found(make_product: MakeProduct, act
         "UPDATE inventory_document SET url = 'https://example.org/falsch' WHERE id = %s",
         document.pk,
     )
+
+    assert part_problems() == [f"Teil #{part.pk}: GAL {SUFFIX}"]
+
+
+def test_file_redirected_in_database_is_found(make_product: MakeProduct, actor: User) -> None:
+    """Ausgeliefert wird nach dem Dateinamen; die Prüfsumme allein deckt ihn nicht ab."""
+    part, other = make_product("TST-PR14"), store_document_file(b"%PDF-1.4 B", "b.pdf", title="B")
+    document = store_document_file(b"%PDF-1.4 A", "a.pdf", title="A")
+    attach_document([part], document, actor=actor)
+    assert part_problems() == []
+
+    execute("UPDATE inventory_document SET file = %s WHERE id = %s", str(other.file), document.pk)
 
     assert part_problems() == [f"Teil #{part.pk}: GAL {SUFFIX}"]
 

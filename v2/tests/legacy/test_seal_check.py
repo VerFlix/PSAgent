@@ -7,6 +7,7 @@ Importiert wird einmal für die ganze Datei (`sealed`); jeder Test ändert danac
 eigenen Savepoint.
 """
 
+import json
 import re
 from collections.abc import Iterator
 from datetime import timedelta
@@ -17,6 +18,7 @@ from unittest import mock
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
+from django.db.models import Model
 from django.test import override_settings
 from django.utils import timezone
 from pypdf import PdfReader
@@ -363,6 +365,57 @@ def test_changed_snapshot_is_found(sealed: ImportSeal, expert: User) -> None:
     )
 
     assert "Entleiher: Der festgehaltene Stand passt nicht zum Siegel." in check().findings
+
+
+def test_fields_left_out_of_the_snapshot_are_found(sealed: ImportSeal, expert: User) -> None:
+    """Welche Felder verglichen werden, steht nur in den Zeilen, und die deckt das Siegel ab."""
+    assert {name for table in sealed.snapshot.values() for name in table} == {"rows"}
+    sign(sealed, expert)
+    part = Part.objects.earliest("pk")
+    execute("inventory_part", "UPDATE inventory_part SET name = 'Anders' WHERE id = %s", part.pk)
+    changed = f"Teil #{part.pk}: „Bezeichnung“ geändert, ohne passenden Vorgang."
+    assert changed in check().findings
+
+    # Eine Feldliste neben den Zeilen, wie sie ein Angreifer nachtragen könnte, zählt nicht.
+    update = "UPDATE legacy_importseal SET snapshot = jsonb_set(snapshot, %s, %s) WHERE id = %s"
+    execute("legacy_importseal", update, "{inventory.Part,fields}", "[]", sealed.pk)
+    assert changed in check().findings
+
+    # Das Feld aus den Zeilen zu nehmen, ändert ihre Prüfsumme.
+    rows = {
+        pk: {name: value for name, value in row.items() if name != "name"}
+        for pk, row in sealed.snapshot["inventory.Part"]["rows"].items()
+    }
+    execute("legacy_importseal", update, "{inventory.Part,rows}", json.dumps(rows), sealed.pk)
+    findings = check().findings
+    assert changed not in findings
+    assert "Teil: Der festgehaltene Stand passt nicht zum Siegel." in findings
+
+
+def test_field_of_an_older_version_is_named(sealed: ImportSeal) -> None:
+    """Entfernt eine spätere Version ein Feld, heißt es „nicht prüfbar“, nicht „unverändert“."""
+    fields = seal.fields_of
+
+    def without_name(model: type[Model]) -> list[str]:
+        return [name for name in fields(model) if (model, name) != (Part, "name")]
+
+    with mock.patch.object(seal, "fields_of", without_name):
+        result = check()
+
+    assert "Teil: Felder gibt es nicht mehr: name." in result.unchecked
+    assert result.findings == []
+
+
+def test_changed_import_time_is_found(sealed: ImportSeal, expert: User) -> None:
+    """An diesem Zeitpunkt hängt, ob geänderte Kontaktdaten nur ein Hinweis sind."""
+    sign(sealed, expert)
+    execute(
+        "legacy_importseal",
+        "UPDATE legacy_importseal SET created_at = '2020-01-01T00:00:00Z' WHERE id = %s",
+        sealed.pk,
+    )
+
+    assert "Der gespeicherte Zeitpunkt des Imports weicht vom Siegel ab." in check().findings
 
 
 def test_changed_content_is_found(sealed: ImportSeal, expert: User) -> None:

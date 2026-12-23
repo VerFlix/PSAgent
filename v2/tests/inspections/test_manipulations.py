@@ -591,7 +591,7 @@ def test_m27_imported_row_seal_and_chain_recomputed(inspector: User) -> None:
     entry, borrower = sealed_import(inspector)
     execute("UPDATE lending_borrower SET created_at = now() WHERE id = %s", borrower.pk)
     snapshot, content = entry.snapshot, entry.content
-    rows = seal.current_rows(Borrower, snapshot["lending.Borrower"]["fields"])
+    rows = seal.current_rows(Borrower, seal.fields_of(Borrower))
     snapshot["lending.Borrower"]["rows"] = rows
     content["tables"]["lending.Borrower"]["sha256"] = seal.rows_digest(rows)
     tamper(

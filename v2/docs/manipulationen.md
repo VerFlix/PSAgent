@@ -69,8 +69,8 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
   (`ComponentRecord`, #20) sowie Bezeichnung und GAL des Teils (`PartRecord`, #223). Teile und
   Bauteile von davor haben keinen festgehaltenen Stand und gelten als „an der App vorbei
   angelegt“; echte Daten gibt es vor dem Import (#29) nicht.
-- **GAL-Dateien:** Das Prüfwerkzeug vergleicht die hinterlegte Prüfsumme, liest die Datei auf der
-  Platte aber nicht. Eine Datei, die jemand dort austauscht, fällt nicht auf.
+- **GAL-Dateien:** Das Prüfwerkzeug vergleicht die hinterlegte Prüfsumme und den Dateinamen, liest
+  die Datei auf der Platte aber nicht. Eine Datei, die jemand dort austauscht, fällt nicht auf.
 - **Import-Siegel (#223):** Es belegt den Stand direkt nach dem Import, nicht, ob die Altdaten
   vorher verändert wurden. Vor der Signatur meldet das Prüfwerkzeug „nicht prüfbar“.
 - **Kontaktdaten** stehen nicht in der Kette, weil sie gelöscht werden müssen (#63). Weichen sie
