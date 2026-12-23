@@ -37,6 +37,8 @@ body {
 .badge { background: #fff; color: var(--accent); border-radius: 1rem; padding: 0.1rem 0.6rem; font-size: 0.85rem; }
 
 main { max-width: 52rem; margin: 0 auto; padding: 1rem; }
+/* Lange Wörter in Teilnamen schieben die Seite am Handy nicht auf. */
+h1 { overflow-wrap: break-word; }
 
 .card {
   background: var(--card);

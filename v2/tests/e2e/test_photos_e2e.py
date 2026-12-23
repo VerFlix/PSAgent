@@ -97,8 +97,9 @@ def test_photo_opens_large(page: Page, site: str) -> None:
 
 @pytest.mark.parametrize("device_page", ["Handy", "Tablet"], indirect=True)
 def test_card_fits_on_mobile(device_page: Page, site: str) -> None:
+    """Auch ein langes Wort ohne Trennstelle bricht um, in Überschrift, Text und Knöpfen."""
     sign_in(device_page, site, Role.TRAINER)
-    long = {**MODEL, "model_name": "Kestrel-Klettersteigausführung-" * 5}
+    long = {**MODEL, "model_name": "Klettersteigsetausführung" * 5}
     part: Part = create_product({**long, "ei": "TST-F4"})
     component = part.components.get()
     save_photo(part, make_photo(size=(300, 1200)), "f.jpg", component=component, actor=None)
