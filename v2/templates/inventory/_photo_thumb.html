@@ -1,0 +1,26 @@
+{# Kleines Foto eines Teils zum Antippen, mit Großansicht (#217); ohne Foto ein Platzhalter gleicher Größe. #}
+{# Braucht `part` und `photo` (inventory.photos.photos_for) und das Skript static/js/foto.js. #}
+{# Nicht in ein `label` setzen: Dort gehört der Text des Fotos sonst zum Häkchen. #}
+{% if photo %}
+  <button type="button" class="thumb" data-photo-open aria-haspopup="dialog"><img src="{% url 'inventory:photo_small' photo.pk %}" alt="Foto von {% include "inventory/_eis.html" %} {{ part.name }}, groß ansehen"></button>
+  <dialog class="photo-dialog" aria-labelledby="foto-{{ part.pk }}">
+    <div class="photo-large">
+      <img src="{% url 'inventory:photo_large' photo.pk %}" loading="lazy" alt="Foto von {{ part.name }}">
+      <div>
+        <h2 id="foto-{{ part.pk }}">{% include "inventory/_eis.html" %}</h2>
+        <dl>
+          <dt>Teil</dt><dd>{{ part.name }}</dd>
+          {% if part.components.all|length == 1 %}{% with component=part.components.all.0 %}
+            {% if component.manufacturer %}<dt>Hersteller</dt><dd>{{ component.manufacturer }}</dd>{% endif %}
+            {% if component.size %}<dt>Größe</dt><dd>{{ component.get_size_display }}</dd>{% endif %}
+            {% if component.year_of_manufacture %}<dt>Herstellungsjahr</dt><dd>{{ component.year_of_manufacture }}</dd>{% endif %}
+          {% endwith %}{% endif %}
+        </dl>
+        {% if not photo.part_id %}<p class="photo-hint">Modellfoto: Die Farbe kann abweichen. Es zählt die EI auf dem Etikett.</p>{% endif %}
+        <button type="button" class="big" data-photo-close>Schließen</button>
+      </div>
+    </div>
+  </dialog>
+{% else %}
+  <span class="thumb" aria-hidden="true">{% include "inventory/_photo_placeholder.html" %}</span>
+{% endif %}

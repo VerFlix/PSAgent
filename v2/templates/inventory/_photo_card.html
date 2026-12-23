@@ -5,7 +5,7 @@
     {% if photo %}
       <a class="photo" href="{% url 'inventory:photo_large' photo.pk %}" target="_blank" rel="noopener"><img src="{% url 'inventory:photo_small' photo.pk %}" alt="Foto von {{ part.name }}, groß öffnen"></a>
     {% else %}
-      <div class="photo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></div>
+      <div class="photo" aria-hidden="true">{% include "inventory/_photo_placeholder.html" %}</div>
     {% endif %}
     <div class="photo-text">
       {% if not photo %}
