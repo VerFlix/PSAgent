@@ -84,7 +84,9 @@ main { max-width: 82rem; }
 
 /* Schritt 3 und Reservierungen */
 .hits { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.hit { width: 100%; min-height: 4rem; text-align: left; font-size: 1.3rem; font-weight: 700; border-width: 2px; border-radius: 0.75rem; }
+/* Listenzeilen sind Knöpfe oder Links (`.hit.button`) und sehen gleich aus. Mit .theke, sonst
+   gewinnen `.theke button`, `.theke .button` und am Vereinsgerät `.touch main a`. */
+.theke .hit { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: 100%; min-height: 4rem; margin: 0; padding: 0.6rem 1rem; text-align: left; font-family: inherit; font-size: 1.3rem; font-weight: 700; line-height: 1.25; border-width: 2px; border-radius: 0.75rem; }
 .hit span { display: block; font-size: 1rem; font-weight: 400; }
 .person details { margin: 1rem 0; }
 .person summary { min-height: 3rem; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
@@ -110,7 +112,6 @@ main { max-width: 82rem; }
 
 /* Teil 2: Rückgabe und Schaden melden */
 .hit.late { border-color: var(--theke-dmg); background: #fbe9e2; color: #8a3313; }
-a.hit { display: block; padding: 0.6rem 1rem; text-align: left; }
 .line.back { border-color: var(--theke-ret); }
 .line .damage { flex-shrink: 0; }
 .reasons { margin-top: 1rem; }
