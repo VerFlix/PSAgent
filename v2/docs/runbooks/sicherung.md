@@ -11,7 +11,7 @@ prüft Daten, Dateien und Hash-Kette.
 | --- | --- | --- | --- |
 | Datenbank, laufend | jede Änderung, spätestens nach 60 Sekunden | WAL-G `wal-push`, verschlüsselt | `wal_005/` |
 | Datenbank, voll | nachts 02:00 | WAL-G `backup-push`, verschlüsselt | `basebackups_005/` |
-| Dateien (GAL, Scans, Notfallmappen) | nachts 02:00 | ein tar-Archiv, verschlüsselt | `dateien/` |
+| Dateien (GAL, Fotos, Scans, Notfallmappen) | nachts 02:00 | ein tar-Archiv, verschlüsselt | `dateien/` |
 | Kettenköpfe | nachts 02:00 | unverschlüsselt, nur Prüfsummen | `kettenkopf/` |
 
 - In der Datenbank stecken alle Vorgänge, signierten Prüfprotokolle, Zeitstempel und Konten.
@@ -23,7 +23,7 @@ prüft Daten, Dateien und Hash-Kette.
   letzten 30 Datei-Archive und löscht ältere. Die Monatsstände (12 Monate) halten die
   Versionsstände auf Unraid (Abschnitt 2), die der Server nicht löschen kann.
 - **Datenverlust im Ernstfall:** Datenbank höchstens die letzte Minute; Dateien, die seit der
-  letzten Nacht hochgeladen wurden (GAL, Scans), fehlen und müssen neu hochgeladen werden.
+  letzten Nacht hochgeladen wurden (GAL, Fotos, Scans), fehlen und müssen neu hochgeladen werden.
 - **Löschfristen (#63):** Was `loeschfristen` löscht, verschwindet mit dem Ende der Aufbewahrung
   auch aus den Sicherungen. Nach einer Wiederherstellung `loeschfristen` einmal von Hand laufen
   lassen (Abschnitt 5).

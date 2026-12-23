@@ -12,6 +12,8 @@
   {% if may_usage_log and status != "retired" %}<a href="{% url 'inventory:part_labels' %}?teil={{ part.pk }}">QR-Etikett (PDF)</a>{% endif %}
 </p>{% endif %}
 
+{% include "inventory/_photo_card.html" %}
+
 <section class="card">
   <h2>{% if part.kind == "system" %}Bauteile{% else %}Angaben{% endif %}</h2>
   <div class="table-scroll"><table class="list">

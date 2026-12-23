@@ -3,10 +3,12 @@
 import itertools
 from collections.abc import Sequence
 from datetime import date, timedelta
+from io import BytesIO
 from typing import Any
 
 from django.db import connection
 from django.utils import timezone
+from PIL import Image
 
 from accounts.models import Qualification, Role, User
 from inspections.models import InspectionRound, Outcome
@@ -82,3 +84,17 @@ def signed_inspection(
     close_round(round_, actor=inspector)
     sign(round_, actor=inspector)
     return round_
+
+
+def make_photo(
+    color: str = "steelblue",
+    size: tuple[int, int] = (400, 300),
+    *,
+    kind: str = "JPEG",
+    mode: str = "RGB",
+    **options: Any,
+) -> bytes:
+    """Künstliches Foto: eine Farbfläche, ohne echte Aufnahme."""
+    buffer = BytesIO()
+    Image.new(mode, size, color).save(buffer, kind, **options)
+    return buffer.getvalue()
