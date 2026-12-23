@@ -88,6 +88,21 @@ main { max-width: 82rem; }
 .suggestion .note { display: block; font-size: 0.9rem; }
 .suggestion.problem { border-color: var(--theke-dmg); color: #8a3313; }
 
+/* „Tauschen“ (#218): Auswahl mit Bildern. „Abbrechen“ bleibt auch beim Blättern sichtbar. */
+.swap form { padding: 0 1.5rem 1.5rem; }
+.swap-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 0; background: #fff; }
+.swap-head h2, .swap-head button { margin: 0; }
+.swap .hint { margin-top: 0; }
+.swap-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 1rem; list-style: none; padding: 0; margin: 0; }
+.swap-tiles button { display: flex; flex-direction: column; width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; border: 2px solid var(--theke-line); border-radius: 1rem; color: var(--fg); font-family: inherit; text-align: left; }
+.swap-tiles button.on { border-color: var(--theke-out); box-shadow: 0 0 0 2px var(--theke-out); }
+.swap-tiles .thumb { width: 100%; height: auto; aspect-ratio: 4 / 3; border: 0; border-radius: 0; }
+.swap-tiles .thumb svg { width: 25%; }
+.swap-tiles .what { padding: 0.6rem 0.9rem 0.8rem; overflow-wrap: anywhere; }
+.swap-tiles .what > * { display: block; }
+.swap-tiles .note { color: #4a5550; font-size: 0.95rem; }
+.swap-tiles .now { color: #154d33; font-weight: 700; }
+
 /* Schritt 3 und Reservierungen */
 .hits { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 /* Listenzeilen sind Knöpfe oder Links (`.hit.button`) und sehen gleich aus. Mit .theke, sonst
@@ -140,4 +155,6 @@ main { max-width: 82rem; }
   .line .damage { padding: 0; }
   .chips-small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sign-actions { flex-wrap: wrap; }
+  .swap form { padding: 0 1rem 1rem; }
+  .swap-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
 }

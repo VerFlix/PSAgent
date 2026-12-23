@@ -16,4 +16,10 @@
       dialog.close();
     }
   });
+
+  // „Tauschen“ an der Theke (#218): Die Auswahl kommt per htmx in die Seite und öffnet sich dann.
+  document.addEventListener("htmx:afterSwap", function (event) {
+    var dialog = event.target.querySelector("dialog[data-photo-auto]");
+    if (dialog && !dialog.open) dialog.showModal();
+  });
 })();

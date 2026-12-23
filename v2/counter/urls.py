@@ -12,6 +12,7 @@ urlpatterns = [
     path("ausgabe/", views.checkout_period, name="checkout_period"),
     path("ausgabe/teile/", views.checkout_parts, name="checkout_parts"),
     path("ausgabe/teile/vorschlaege/", views.part_suggestions, name="part_suggestions"),
+    path("ausgabe/teile/tauschen/<int:pk>/", views.swap_options, name="swap_options"),
     path("ausgabe/entleiher/", views.checkout_borrower, name="checkout_borrower"),
     path("ausgabe/entleiher/suche/", views.borrower_search, name="borrower_search"),
     path("ausgabe/unterschrift/", views.checkout_sign, name="checkout_sign"),

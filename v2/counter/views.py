@@ -53,6 +53,9 @@ class Notice:
     text: str
 
 
+LINE_GONE = Notice("error", "Diese Zeile gibt es nicht mehr.")
+
+
 def _actor(request: HttpRequest) -> User:
     assert isinstance(request.user, User)  # noqa: S101 – von requires() geprüft
     return request.user
@@ -236,44 +239,66 @@ def _change_parts(cart: Cart, end: date, post: QueryDict) -> Notice | None:
         cart.lines.append(Line(free[0].part.pk, quick.code))
         return None
 
-    for action in ("tauschen", "entfernen"):
-        if action in post:
-            row = _int(post, action)
-            if row is None or row >= len(cart.lines):
-                return Notice("error", "Diese Zeile gibt es nicht mehr.")
-            if action == "entfernen":
-                del cart.lines[row]
-                return None
-            return _swap(cart, end, row, taken)
+    if "entfernen" in post:
+        row = _int(post, "entfernen")
+        if row is None or row >= len(cart.lines):
+            return LINE_GONE
+        del cart.lines[row]
+        return None
+
+    if "tauschen" in post:
+        return _swap(cart, end, _int(post, "tauschen"), _int(post, "teil"))
 
     if "ei" in post:
         return _add_by_ei(cart, end, post.get("ei", ""), taken)
     return None
 
 
-def _swap(cart: Cart, end: date, index: int, taken: set[int]) -> Notice | None:
-    line = cart.lines[index]
+def _line_of(cart: Cart, part: int | None) -> Line | None:
+    """Die Zeile mit diesem Teil; jedes Teil kommt im Vorgang höchstens einmal vor."""
+    return next((line for line in cart.lines if line.part == part), None)
+
+
+def _swap_offers(cart: Cart, end: date, line: Line) -> list[stock.Offer] | Notice:
+    """Freie Teile, gegen die sich die Zeile tauschen lässt, samt dem jetzigen (wenn noch frei).
+
+    Bei Gurten nur passende Größen, ohne Teile anderer Zeilen. Ein Hinweis, wenn nichts anderes
+    frei ist.
+    """
     kind = _quick(line.kind)
     if kind is None:
         return Notice(
             "info", "Von Hand gewählte Teile tauscht man durch Entfernen und neu Eingeben."
         )
-    others = taken - {line.part}
+    others = set(cart.part_ids()) - {line.part}
     available = stock.offers(kind, end)
+    what = kind.label
     if line.wanted is not None:
-        candidates = stock.for_size(available, line.wanted, others)
+        what = f"{kind.label} ({_wanted_label(line.wanted)})"
+        found = stock.for_size(available, line.wanted, others)
     else:
-        candidates = [offer for offer in available if offer.part.pk not in others]
-    ids = [offer.part.pk for offer in candidates]
-    if not ids or ids == [line.part]:
-        what = (
-            f"{kind.label} ({_wanted_label(line.wanted)})"
-            if line.wanted is not None
-            else kind.label
-        )
+        found = [offer for offer in available if offer.part.pk not in others]
+    if all(offer.part.pk == line.part for offer in found):
         return Notice("info", f"Kein anderes Teil frei: {what} bis {end:%d.%m.%Y}.")
-    position = ids.index(line.part) if line.part in ids else -1
-    line.part = ids[(position + 1) % len(ids)]
+    return found
+
+
+def _swap(cart: Cart, end: date, old: int | None, new: int | None) -> Notice | None:
+    """Tauscht das Teil `old` gegen `new`, wenn es (noch) in der Auswahl steht (#218)."""
+    line = _line_of(cart, old)
+    if line is None:
+        # Zweites Antippen derselben Kachel: Der Tausch ist schon geschehen.
+        return LINE_GONE if _line_of(cart, new) is None else None
+    if new == line.part:
+        return None
+    found = _swap_offers(cart, end, line)
+    if isinstance(found, Notice):
+        return found
+    if new is None or new not in {offer.part.pk for offer in found}:
+        return Notice(
+            "error", "Dieses Teil steht nicht zur Auswahl. Bitte noch einmal „Tauschen“ antippen."
+        )
+    line.part = new
     return None
 
 
@@ -379,6 +404,49 @@ def checkout_parts(request: HttpRequest) -> HttpResponse:
             return redirect("counter:checkout_parts")
     context = {**_parts_context(cart, cart.end), "notice": notice}
     return render(request, "counter/parts.html", context)
+
+
+def _tile_size(offer: stock.Offer, wanted: str | None) -> str:
+    if wanted is None and not offer.size:
+        return ""  # Helme und Sets ohne Größe: nichts, was fehlt
+    size = stock.describe_size(offer.size)
+    return f"{size} · passt genau" if wanted and offer.size == wanted else size
+
+
+@requires(Right.LEND)
+@require_GET
+def swap_options(request: HttpRequest, pk: int) -> HttpResponse:
+    """htmx: „Tauschen“ zeigt die freien Teile für die Zeile mit Teil `pk` als Bilder (#218).
+
+    Ändert nichts; das angetippte Teil prüft `_swap` beim Absenden erneut.
+    """
+    cart = load(request)
+    line = _line_of(cart, pk)
+    if line is None or cart.end is None:
+        return render(request, "counter/_swap.html", {"notice": LINE_GONE})
+    found = _swap_offers(cart, cart.end, line)
+    if isinstance(found, Notice):
+        return render(request, "counter/_swap.html", {"notice": found})
+    photos = photos_for(offer.part for offer in found)
+    context = {
+        "line": line,
+        "kind": _quick(line.kind),
+        "wanted": _wanted_label(line.wanted) if line.wanted is not None else "",
+        "exact_first": bool(line.wanted),
+        "end": cart.end,
+        "tiles": [
+            {
+                "part": offer.part,
+                "photo": photos.get(offer.part.pk),
+                "ei": offer.ei,
+                "size": _tile_size(offer, line.wanted),
+                "current": offer.part.pk == line.part,
+            }
+            for offer in found
+        ],
+        "model_photo": any(photo.part_id is None for photo in photos.values()),
+    }
+    return render(request, "counter/_swap.html", context)
 
 
 @requires(Right.LEND)
