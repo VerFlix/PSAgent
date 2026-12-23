@@ -52,10 +52,12 @@ Einmal je Gerät, in dieser Reihenfolge:
    anmelden. Beide Male darf der Browser nicht fragen, ob er etwas speichern soll, und nach dem
    Abmelden müssen alle Felder leer sein.
 
-**Warum Schritt 2?** Browser beachten `autocomplete="off"` bei Passwortfeldern in der Regel nicht
-und bieten das Speichern trotzdem an. Tippt jemand am gemeinsamen Gerät auf „Speichern“, liegt die
-PIN im Browser, je nach Browser auch die Kennung der QR-Karte; bei der Anmeldung mit Passwort sind
-es Benutzername und Passwort. Andere könnten sich dann dort als diese Person anmelden.
+**Warum Schritt 2?** Browser bieten bei Passwortfeldern an, die Eingaben zu speichern, meist auch
+bei `autocomplete="off"`. Tippt jemand am gemeinsamen Gerät auf „Speichern“, können andere sich
+dort als diese Person anmelden. Die Felder für Kennung und PIN sind deshalb als Einmalcode
+gekennzeichnet (`autocomplete="one-time-code"`); Chromium am PC fragt dann nicht mehr. Das ersetzt
+Schritt 2 nicht: Für Benutzername und Passwort gilt es nicht, von Hand lässt sich weiter speichern,
+und andere Browser können sich anders verhalten.
 
 **Chrome für Android** (nach der
 [Google-Hilfe](https://support.google.com/chrome/answer/6197437?hl=de&co=GENIE.Platform%3DAndroid),

@@ -335,6 +335,22 @@ def test_card_code_is_masked(name: str, client: Client, admin: User) -> None:
     assert '<input id="id_code" name="code" type="password"' in html
 
 
+@pytest.mark.parametrize("name", ["accounts:login", "accounts:counter_login"])
+def test_browser_is_told_not_to_save_code_and_pin(name: str, client: Client, admin: User) -> None:
+    """Chrome bietet bei `off` und `new-password` trotzdem an, Kennung oder PIN zu speichern.
+
+    Bei `one-time-code` fragt es nicht, aber nur, wenn beide Felder so gekennzeichnet sind.
+    """
+    device_for(client, admin)
+
+    html = client.get(reverse(name)).content.decode()
+
+    for field in ("id_code", "id_pin"):
+        tag = html[html.index(f'<input id="{field}"') :].split(">", 1)[0]
+        assert 'type="password"' in tag
+        assert 'autocomplete="one-time-code"' in tag
+
+
 def test_wrong_pin_does_not_send_the_code_back(client: Client, admin: User, lender: User) -> None:
     """Nach einer falschen PIN liest man die Karte neu; die Seite enthält die Kennung nicht."""
     code = ready(lender)
