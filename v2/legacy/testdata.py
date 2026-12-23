@@ -76,6 +76,8 @@ PRODUCT_TYPES = (
     ("Reepschnur 6 mm", "EN 564"),
 )
 MANUFACTURERS = ("Beispiel Bergsport", "Muster Alpin", "Testwerk Outdoor", "Probe Climbing")
+# Andere Schreibweisen von „Muster Alpin“ für die Hinweise zur Datenqualität (#224).
+MANUFACTURER_VARIANTS = ("MUSTER ALPIN", "Muster Alpin GmbH")
 SYSTEM_KINDS = (
     ("Gurt-Set", ("Klettergurt", "Karabiner HMS", "Sicherungsgerät")),
     ("Klettersteig-Paket", ("Klettergurt", "Klettersteigset", "Kletterhelm")),
@@ -465,9 +467,12 @@ class _Builder:
         # GAL: Datei fehlt, nur Link, Schrägstrich statt Backslash, absoluter Windows-Pfad
         self.add_product("TST-0914", gal_datei=f"{GAL_DIR_NAME}\\Fehlt_GAL.pdf")
         self.add_product(
-            "TST-0915", gal_datei="", gal_link="https://example.org/gal/testmodell.pdf"
+            "TST-0915",
+            gal_datei="",
+            gal_link="https://example.org/gal/testmodell.pdf",
+            hersteller=MANUFACTURER_VARIANTS[0],
         )
-        product = self.add_product("TST-0916")
+        product = self.add_product("TST-0916", hersteller=MANUFACTURER_VARIANTS[1])
         product["gal_datei"] = str(product["gal_datei"]).replace("\\", "/")
         self.add_product("TST-0917", gal_datei="C:\\Users\\Beispiel\\Downloads\\gal.pdf")
 
