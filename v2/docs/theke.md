@@ -40,3 +40,43 @@ Weitere Wege an der Theke:
 - **Notfallmappe**: „Notbetrieb“; auf Vereinsgeräten auch offline (#52).
 - **Theke-Einstellungen** (Art-Kürzel, Schnellzugriff, nach Größe, Vorauswahl der Dauer): nur
   Admin mit YubiKey, also am PC; die Theke zeigt den Link nur dem Admin.
+
+## Theke-Gerät einrichten
+
+Einmal je Gerät, in dieser Reihenfolge:
+
+1. **Tailscale:** `runbooks/server-einrichten.md`, Abschnitt 2.1, „Theken-Tablet“.
+2. **Browser: keine Passwörter speichern, nichts automatisch ausfüllen.** Das gilt für jeden
+   Browser auf dem Gerät, den jemand für PSAgent nutzen könnte.
+   - Das Anbieten zum Speichern von Passwörtern und Passkeys ausschalten.
+   - Das automatische Anmelden und das automatische Ausfüllen (auch Adressen und
+     Zahlungsmethoden) ausschalten.
+   - Vorhandene Einträge für `psagent.<tailnet>.ts.net` löschen; ausgeschaltet wird nur das
+     Speichern, alte Einträge füllt der Browser weiter aus. Ist im Browser ein Google-Konto
+     angemeldet, können die Einträge auch dort liegen. Am Theke-Gerät kein privates Konto anmelden.
+3. **Festlegen:** Ein Admin meldet sich am Gerät an und legt es unter „Konto“ als Vereinsgerät
+   mit dem Häkchen „Theke“ fest.
+4. **Prüfen:** Mit QR-Karte und PIN anmelden, danach ab- und mit Benutzername und Passwort
+   anmelden. Beide Male darf der Browser nicht fragen, ob er etwas speichern soll, und nach dem
+   Abmelden müssen alle Felder leer sein.
+
+**Warum Schritt 2?** Browser bieten bei Passwortfeldern an, die Eingaben zu speichern, meist auch
+bei `autocomplete="off"`. Tippt jemand am gemeinsamen Gerät auf „Speichern“, können andere sich
+dort als diese Person anmelden. Die Felder für Kennung und PIN sind deshalb als Einmalcode
+gekennzeichnet (`autocomplete="one-time-code"`); Chromium am PC fragt dann nicht mehr. Das ersetzt
+Schritt 2 nicht: Für Benutzername und Passwort gilt es nicht, von Hand lässt sich weiter speichern,
+und andere Browser können sich anders verhalten.
+
+**Chrome für Android** (nach der
+[Google-Hilfe](https://support.google.com/chrome/answer/6197437?hl=de&co=GENIE.Platform%3DAndroid),
+Stand Dezember 2026; am Theken-Tablet noch nicht nachgestellt, Bezeichnungen können je nach
+Version abweichen): Dreipunkt-Menü → „Einstellungen“ → „Google Passwortmanager“ (je nach Version
+unter „Autofill und Passwörter“). Dort
+
+- über das Zahnrad „Speichern von Passwörtern anbieten“ und „Automatisch anmelden“ ausschalten;
+- einen gespeicherten Eintrag antippen und löschen. „Alle Daten löschen“ nur nehmen, wenn kein
+  Google-Konto mit anderen Passwörtern oder Passkeys angemeldet ist.
+
+**War schon etwas gespeichert?** Dann gilt es als bekannt: Die Person setzt am PC eine neue PIN
+und druckt eine neue QR-Karte („Konto“; die alte Karte gilt danach nicht mehr). Bei einem
+gespeicherten Passwort stellt der Admin einen neuen Einrichtungslink aus, über den sie ein neues setzt.

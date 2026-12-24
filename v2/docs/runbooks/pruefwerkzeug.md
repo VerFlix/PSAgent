@@ -10,8 +10,10 @@ findet, steht in `docs/manipulationen.md`.
   - die ganze Hash-Kette mit allen bekannten Köpfen,
   - die Zeitstempel der festgehaltenen Köpfe,
   - jedes Bauteil gegen seinen festgehaltenen Stand (EI, Herstellungsjahr, Datum 1. Einsatz und
-    die übrigen Felder, #20),
+    die übrigen Felder, #20) und jedes Teil gegen Bezeichnung und GAL (#223),
   - jeden signierten Prüfbericht wie der Prüfknopf,
+  - das Import-Siegel und jede aus dem Altsystem übernommene Zeile dagegen (#223,
+    `docs/altsystem-import.md`),
   - auf Wunsch die Zeugen-Mails bzw. Kopf-Dateien (`--zeugen`) und die Papierliste der
     Fingerabdrücke (`--fingerabdruecke`).
 
@@ -33,6 +35,10 @@ korrigierte EI oder ein geänderter Name lösen deshalb keinen Befund aus. Das F
 Prüfsumme steht im PDF (Schlüsselwort `psagent-format`). Berichte von vor #166 (Format 1, ohne
 dieses Schlüsselwort) meldet die Prüfung als „nicht prüfbar“ mit Grund, nicht als „verändert“;
 Zeilen, Kette, Signatur und Zeitstempel prüft sie weiter.
+
+**Import-Siegel (#223):** Nach dem Import der Altdaten lautet das Ergebnis „nicht prüfbar“, bis das
+Siegel signiert ist („Import-Siegel: Noch nicht signiert …“). Das ist kein Befund. Geänderte
+Kontaktdaten nennt der Befehl nur als Hinweis, weil PSAgent sie ohne Protokoll ändert.
 
 ## 1. Einstellungen
 
@@ -109,7 +115,8 @@ Server, ohne Datenbank, ohne Netz und ohne YubiKey:
 
 Dazu zeigt es Runde, Prüfsumme des Inhalts und Kettenkopf aus dem signierten Teil. Ob
 Ergebnisse, Sachkunde und Kette in PSAgent noch dazu passen, kann es ohne Datenbank nicht
-wissen; dafür nennt es den passenden Befehl `kette_pruefen --kopf …` für den Server.
+wissen; dafür nennt es den passenden Befehl `kette_pruefen --kopf …` für den Server. Das signierte
+Import-Siegel (#223) prüft der Befehl genauso.
 Ergebnis und Rückgabewert wie oben: unverändert (0), verändert (1), nicht prüfbar (2).
 
 Einrichten (einmalig):

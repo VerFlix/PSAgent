@@ -1,4 +1,7 @@
-"""Signiertes Prüfprotokoll prüfen und mit Zeitstempel versehen (Parität 8, #38 Schritt 2).
+"""Signiertes PDF prüfen und mit Zeitstempel versehen (Parität 8, #38 Schritt 2).
+
+Gilt für Prüfprotokolle und für das Import-Siegel (#223): `Subject` sagt, welches PDF signiert
+werden soll und wer es signieren darf; die Prüfung ist dieselbe.
 
 Festlegungen (Felix, 21.10.2026): Hochladen darf nur der Prüfer der Runde. Zertifikat und
 Sachkunde werden gegen den Zeitpunkt des Hochladens geprüft; die Uhrzeit in der Signatur stammt
@@ -7,12 +10,13 @@ Versuche stehen als `SignatureRejection` bei der Runde.
 
 Geprüft wird in dieser Reihenfolge, das Billige zuerst:
 
-1. Die Datei beginnt Byte für Byte mit dem gespeicherten Protokoll und hat genau einen
+1. Die Datei beginnt Byte für Byte mit dem gespeicherten PDF und hat genau einen
    Nachtrag mehr: die Signatur im Feld „Sachkundiger“, sonst nichts danach.
 2. Der Nachtrag füllt nur das Formular aus. Wer mit der Signatur zugleich Seiten ändert, wird
    abgelehnt, auch wenn die Signatur selbst gültig wäre (Differenzprüfung von pyHanko).
 3. Das Zertifikat stand beim Hochladen in der Zertifikatsliste, nicht widerrufen, und gehört
-   dem Prüfer der Runde; Rolle und Sachkunde gültig (`accounts.certificates.signer_at`).
+   dem Prüfer der Runde bzw. der hochladenden Person (Siegel); Rolle und Sachkunde gültig
+   (`accounts.certificates.signer_at`).
 4. Die Signatur ist kryptografisch intakt und deckt die ganze Datei ab.
 
 Danach hängt der Server einen Dokument-Zeitstempel nach RFC 3161 an (PAdES, pyHanko) und prüft
@@ -42,12 +46,33 @@ from core import timestamp
 from inspections.models import RoundProtocol
 from inspections.protocol import SIGNATURE_FIELD
 
-# Größer wird ein signiertes Protokoll nicht; alles darüber ist kein Prüfprotokoll.
+# Größer wird ein signiertes Protokoll oder Siegel nicht.
 MAX_BYTES = 20 * 1024 * 1024
 
 
 class SignatureError(ValueError):
     """Das hochgeladene PDF wird nicht angenommen; der Text nennt den Grund für die Oberfläche."""
+
+
+@dataclass(frozen=True)
+class Subject:
+    """Was signiert werden soll: das gespeicherte PDF, wer es signieren darf, wie es heißt."""
+
+    pdf: bytes
+    signer_id: int | None
+    title: str
+    kind: str
+    wrong_signer: str
+
+
+def protocol_subject(protocol: RoundProtocol) -> Subject:
+    return Subject(
+        pdf=bytes(protocol.pdf),
+        signer_id=protocol.round.inspector_id,
+        title="Prüfprotokoll dieser Runde",
+        kind="Prüfprotokoll",
+        wrong_signer="Das Zertifikat gehört nicht zum Prüfer dieser Runde.",
+    )
 
 
 @dataclass(frozen=True)
@@ -67,14 +92,14 @@ def _revisions(data: bytes) -> int:
     return int(PdfFileReader(BytesIO(data)).xrefs.total_revisions)
 
 
-def check(protocol: RoundProtocol, data: bytes, *, at: datetime) -> SigningCertificate:
-    """Prüft das hochgeladene PDF gegen das gespeicherte Protokoll; gibt das Zertifikat zurück."""
-    original = bytes(protocol.pdf)
+def check(subject: Subject, data: bytes, *, at: datetime) -> SigningCertificate:
+    """Prüft das hochgeladene PDF gegen das gespeicherte; gibt das Zertifikat zurück."""
+    original = subject.pdf
     if len(data) > MAX_BYTES:
-        raise SignatureError("Die Datei ist zu groß für ein Prüfprotokoll.")
+        raise SignatureError(f"Die Datei ist zu groß für ein {subject.kind}.")
     if not data.startswith(original) or len(data) == len(original):
         raise SignatureError(
-            "Das ist nicht das signierte Prüfprotokoll dieser Runde. Bitte genau die "
+            f"Das ist nicht das signierte {subject.title}. Bitte genau die "
             "heruntergeladene Datei signieren und unverändert hochladen."
         )
     try:
@@ -107,8 +132,8 @@ def check(protocol: RoundProtocol, data: bytes, *, at: datetime) -> SigningCerti
         entry = certificates.signer_at(signer.dump(), at)
     except certificates.CertificateError as error:
         raise SignatureError(str(error)) from error
-    if entry.user_id != protocol.round.inspector_id:
-        raise SignatureError("Das Zertifikat gehört nicht zum Prüfer dieser Runde.")
+    if entry.user_id != subject.signer_id:
+        raise SignatureError(subject.wrong_signer)
     try:
         status = validate_pdf_signature(
             signature, ValidationContext(trust_roots=[signer], allow_fetching=False)
@@ -146,7 +171,7 @@ def stamp(data: bytes) -> tuple[bytes, datetime]:
     return stamped, status.timestamp
 
 
-def verify_and_stamp(protocol: RoundProtocol, data: bytes, *, at: datetime) -> Checked:
-    entry = check(protocol, data, at=at)
+def verify_and_stamp(subject: Subject, data: bytes, *, at: datetime) -> Checked:
+    entry = check(subject, data, at=at)
     stamped, stamped_at = stamp(data)
     return Checked(certificate=entry, stamped_pdf=stamped, stamped_at=stamped_at)

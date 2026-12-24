@@ -98,6 +98,13 @@ Sachkunde auf der Teileseite entsperren); ein ausgesondertes bleibt ausgesondert
 Sperrt die Runde ein Teil mit „Mangel“, weist die Meldung aufs Sperrlager hin: Das Teil kommt
 dorthin, bis es mit Sachkunde entsperrt oder ausgesondert wird (#206).
 
+### Import-Siegel des Altbestands (einmalig, #223)
+
+Nach dem Import der Altdaten wird das Import-Siegel genauso signiert: herunterladen, `signieren`,
+hochladen, aber auf der Seite „Import-Siegel“ (Hinweis auf der Startseite) statt im Prüfmodus. Das
+Tool zeigt „Import-Siegel des Altbestands“ statt der Runde. Ablauf: `docs/altsystem-import.md`.
+**Mit echtem YubiKey und echtem Zeitstempeldienst noch nicht erprobt** (lokal).
+
 ## 3. Wenn etwas nicht klappt
 
 | Meldung | Abhilfe |

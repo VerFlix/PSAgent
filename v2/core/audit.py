@@ -5,12 +5,14 @@
 1. die ganze Hash-Kette, gegen alle bekannten Köpfe: festgehaltene (`WitnessHead`), die aus den
    signierten Prüfprotokollen, die mit `--kopf` angegebenen und die aus den Zeugen-Dateien,
 2. die Zeitstempel der festgehaltenen Köpfe und ob sie aktuell sind,
-   dazu jedes Bauteil gegen seinen letzten festgehaltenen Stand (`ComponentRecord`, #20),
+   dazu jedes Bauteil (`ComponentRecord`, #20) und jedes Teil mit Bezeichnung und GAL
+   (`PartRecord`, #223) gegen seinen letzten festgehaltenen Stand,
 3. Zeugen-Dateien (`--zeugen`): gespeicherte Zeugen-Mails (`.eml`) oder die Kopf-Dateien von
    Unraid (`.txt`). Jeder Kopf darin muss in der Kette stehen, sein Zeitstempel muss zum Hash
    passen und die angegebene Zeit tragen,
 4. jeder signierte Prüfbericht wie mit dem Prüfknopf (`inspections.reports.check`),
-5. mit `--fingerabdruecke` die Zertifikatsliste gegen eine Liste außerhalb des Servers
+5. das Import-Siegel und der Altbestand dagegen (`legacy.seal_check`, #223),
+6. mit `--fingerabdruecke` die Zertifikatsliste gegen eine Liste außerhalb des Servers
    (Konzept: „Das Prüfwerkzeug … vergleicht mit dieser Liste, nicht mit der auf dem Pi“).
 
 Ergebnis: unverändert, verändert (was und wo) oder nicht prüfbar (warum, z. B. fehlende
@@ -166,23 +168,26 @@ def _check_witnesses(records: list[WitnessRecord], result: CheckResult) -> None:
 
 
 def _signed_heads() -> list[chain.Head]:
-    """Die mitsignierten Kettenköpfe aus den Prüfberichten (aus dem PDF, nicht aus Spalten)."""
+    """Die Kettenköpfe aus Prüfberichten und Import-Siegel (aus dem PDF, nicht aus Spalten)."""
     from inspections.models import SignedProtocol
+    from legacy import seal_check
 
     signed = SignedProtocol.objects.select_related("protocol")
-    return [anchor.head for entry in signed if (anchor := reports.anchor_of(entry)) is not None]
+    found = [anchor.head for entry in signed if (anchor := reports.anchor_of(entry)) is not None]
+    return [*found, *seal_check.heads()]
 
 
-def _check_components(result: CheckResult) -> None:
-    """Jedes Bauteil passt zu seinem letzten festgehaltenen Stand (#20)."""
-    from inventory.models import Component
-    from inventory.services import component_problems
+def _check_master_data(result: CheckResult) -> None:
+    """Jedes Teil (#223) und jedes Bauteil (#20) passt zu seinem letzten festgehaltenen Stand."""
+    from inventory.models import Component, Part
+    from inventory.services import component_problems, part_problems
 
-    problems = component_problems()
+    problems = part_problems() + component_problems()
     result.findings.extend(f"Stammdaten: {problem}" for problem in problems)
     if not problems:
         result.confirmed.append(
-            f"Stammdaten: alle {Component.objects.count()} Bauteile wie festgehalten"
+            f"Stammdaten: alle {Part.objects.count()} Teile und "
+            f"{Component.objects.count()} Bauteile wie festgehalten"
         )
 
 
@@ -207,6 +212,19 @@ def _check_reports(result: CheckResult) -> None:
         result.notes.append(
             f"{legacy} Altberichte aus dem Altsystem sind ungesichert, ohne Prüfung."
         )
+
+
+def _check_import_seal(result: CheckResult) -> None:
+    from legacy import seal_check
+
+    seal = seal_check.check()
+    for target, source in (
+        (result.findings, seal.findings),
+        (result.unchecked, seal.unchecked),
+        (result.confirmed, seal.confirmed),
+        (result.notes, seal.notes),
+    ):
+        target.extend(f"Import-Siegel: {line}" for line in source)
 
 
 def _check_fingerprints(listed: set[str], result: CheckResult) -> None:
@@ -268,8 +286,9 @@ def run(
         result.findings.extend(f"Festgehaltene Köpfe: {problem}" for problem in stamps)
     if records:
         _check_witnesses(records, result)
-    _check_components(result)
+    _check_master_data(result)
     _check_reports(result)
+    _check_import_seal(result)
     if listed is not None:
         _check_fingerprints(listed, result)
     return result

@@ -172,6 +172,11 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   `docs/runbooks/vorfall-kette.md`; welche Manipulationen das findet:
   `docs/manipulationen.md`. Einen einzelnen signierten Bericht prüft das Signier-Tool auch ohne
   Server: `signieren pruefen <Bericht.pdf> --tsa-ca … --fingerabdruecke …`.
+- Import-Siegel (#223, `/altbestand/siegel/`): Der Import hält den übernommenen Stand in seiner
+  Transaktion fest (`legacy/seal.py`); eine Person mit gültiger Sachkunde signiert das PDF, der
+  Server hängt den Zeitstempel an. `kette_pruefen` vergleicht danach jede übernommene Zeile
+  (`legacy/seal_check.py`) und jedes Teil mit seiner festgehaltenen Bezeichnung und GAL
+  (`PartRecord`). Ablauf: `docs/altsystem-import.md`.
 - Prüfmodus (Parität 7, `/pruefung/runde/`, nur mit gültiger Sachkunde): Prüfungsrunde beginnen,
   Teile per QR-Kamera (eingebauter `BarcodeDetector`, sonst jsQR lokal), Handscanner oder EI-Feld
   sammeln, jedes Teil einzeln bewerten (ohne Sammelbestätigung, ohne vorausgewähltes Ergebnis),
@@ -220,6 +225,8 @@ Images unter `ghcr.io/verflix/psagent:sha-<commit>` und `ghcr.io/verflix/psagent
 - `datenbankbenutzer.sh [--pruefen]`: App-Benutzer `psagent_app` ohne Superuser-Rechte
   einrichten oder prüfen (#169)
 - `manage.sh <befehl>`: Verwaltungsbefehl im laufenden Container
+- `altdaten-import.sh <ordner> --probelauf|--import`: Altdaten in eine leere Datenbank übernehmen
+  (#223), Ablauf: `docs/altsystem-import.md`
 - `sicherung.sh`: nächtliche Sicherung nach Unraid (#23); WAL-Abschnitte gehen laufend raus,
   alles mit dem öffentlichen PGP-Schlüssel verschlüsselt, Kettenköpfe lesbar
 - `wiederherstellen.sh --probe|--ernstfall <privater-schluessel>`: Wiederherstellung mit
@@ -256,6 +263,8 @@ Import (nur in eine leere Datenbank; erst Probelauf, dann echt):
 uv run python manage.py legacy_import /tmp/altdaten --probelauf --bericht /tmp/bericht.md
 uv run python manage.py legacy_import /tmp/altdaten --bericht /tmp/bericht-import.md
 ```
+
+Auf dem Server: `deploy/altdaten-import.sh` (`docs/altsystem-import.md`).
 
 ## Cloud-Sitzungen (Claude Code im Web)
 

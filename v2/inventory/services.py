@@ -11,6 +11,7 @@ Verleiher; Teile anlegen und pflegen ab Trainer/Materialwart (Rechtetabelle, `ac
 """
 
 import hashlib
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
@@ -33,6 +34,7 @@ from inventory.models import (
     Part,
     PartEvent,
     PartKind,
+    PartRecord,
     RecordKind,
     normalize_ei,
 )
@@ -98,9 +100,32 @@ def component_values(component: Component) -> dict[str, str]:
     return values
 
 
-def _recorded(record: ComponentRecord) -> dict[str, str]:
+# Felder, die `PartRecord` festhält (#223). „kind“ und die Herkunft ändern sich nie.
+RECORDED_PART_FIELDS = ("kind", "name", "legacy_kind", "legacy_id", "documents")
+
+
+def part_values(part: Part) -> dict[str, str]:
+    """Stand eines Teils als Text, je Zeile eine GAL: Adresse oder Prüfsumme und Dateiname.
+
+    Der Dateiname gehört dazu, weil die App die Datei nach ihm ausliefert, nicht nach der
+    Prüfsumme.
+    """
+    documents = sorted(
+        document.url or f"{document.sha256} {document.file.name}"
+        for document in part.documents.all()
+    )
+    return {
+        "kind": part.kind,
+        "name": part.name,
+        "legacy_kind": part.legacy_kind,
+        "legacy_id": "" if part.legacy_id is None else str(part.legacy_id),
+        "documents": "\n".join(documents),
+    }
+
+
+def _recorded(record: ComponentRecord | PartRecord, fields: Sequence[str]) -> dict[str, str]:
     """Festgehaltener Stand; Felder, die es damals noch nicht gab (z. B. Größe, #124), sind leer."""
-    return {name: str(record.values.get(name, "")) for name in RECORDED_FIELDS}
+    return {name: str(record.values.get(name, "")) for name in fields}
 
 
 def _record(
@@ -116,56 +141,104 @@ def _record(
     )
 
 
-def _require_recorded(component: Component) -> None:
-    """Vor einer Änderung: Das Bauteil steht noch so in der Datenbank, wie zuletzt festgehalten.
+def _record_part(
+    part: Part, kind: RecordKind, *, actor: User | None, changed: list[str] | None = None
+) -> None:
+    PartRecord.objects.create(
+        part=part,
+        kind=kind,
+        actor=actor,
+        changed=changed or [],
+        values=part_values(Part.objects.get(pk=part.pk)),  # so, wie es in der Datenbank steht
+    )
+
+
+def _require_unchanged(
+    what: object, record: ComponentRecord | PartRecord | None, current: dict[str, str]
+) -> None:
+    """Vor einer Änderung: Die Zeile steht noch so in der Datenbank, wie zuletzt festgehalten.
 
     Sonst würde die Änderung einen Wert, den jemand an der App vorbei geändert hat, als neuen
     Stand festhalten und die Manipulation damit verdecken.
     """
-    stored = Component.objects.select_for_update().get(pk=component.pk)
-    latest = component.records.order_by("-id").first()
-    if latest is None or component_values(stored) != _recorded(latest):
+    if record is None or current != _recorded(record, tuple(current)):
         raise InventoryError(
-            f"{component} passt nicht zum festgehaltenen Stand und wird nicht geändert. "
+            f"{what} passt nicht zum festgehaltenen Stand und wird nicht geändert. "
             "Bitte das Prüfwerkzeug ausführen (kette_pruefen) und den Admin informieren."
         )
 
 
-def _label(name: str) -> str:
+def _lock_part(part: Part) -> Part:
+    """Das Teil gesperrt und so, wie es zuletzt festgehalten wurde."""
+    stored = Part.objects.select_for_update().get(pk=part.pk)
+    _require_unchanged(stored, stored.records.order_by("-id").first(), part_values(stored))
+    return stored
+
+
+def _component_label(name: str) -> str:
     return str(getattr(Component._meta.get_field(name), "verbose_name", name))
 
 
-def component_problems() -> list[str]:
-    """Bauteile, die nicht zu ihrer festgehaltenen Geschichte passen (#20); leer = in Ordnung.
+def _part_label(name: str) -> str:
+    return str(getattr(Part._meta.get_field(name), "verbose_name", name))
+
+
+def _history_problems(
+    where: str,
+    records: Sequence[ComponentRecord | PartRecord],
+    current: dict[str, str],
+    label: Callable[[str], str],
+) -> list[str]:
+    """Eine Zeile gegen ihre festgehaltene Geschichte; die Meldungen nennen Felder, keine Werte.
 
     Geprüft wird: Der erste Stand ist die Anlage, zwischen zwei Ständen ändern sich nur die
-    vermerkten Felder, und das Bauteil steht so in der Datenbank wie im letzten Stand. Die
-    Meldungen nennen Bauteil, Teil und Feld, keine Werte.
+    vermerkten Felder, und die Zeile steht so in der Datenbank wie im letzten Stand.
     """
+    if not records:
+        return [f"{where}: kein festgehaltener Stand (an der App vorbei angelegt)."]
+    problems = []
+    if records[0].kind != RecordKind.CREATED:
+        problems.append(f"{where}: Der erste festgehaltene Stand ist keine Anlage.")
+    states = [_recorded(record, tuple(current)) for record in records]
+    for (before, after), record in zip(pairwise(states), records[1:], strict=True):
+        problems.extend(
+            f"{where}: {label(name)} hat sich bis Stand #{record.pk} ohne Vermerk geändert."
+            for name in current
+            if name not in record.changed and before[name] != after[name]
+        )
+    problems.extend(
+        f"{where}: {label(name)} weicht vom festgehaltenen Stand ab (an der App vorbei geändert)."
+        for name in current
+        if current[name] != states[-1][name]
+    )
+    return problems
+
+
+def component_problems() -> list[str]:
+    """Bauteile, die nicht zu ihrer festgehaltenen Geschichte passen (#20); leer = in Ordnung."""
     history: dict[int, list[ComponentRecord]] = {}
     for entry in ComponentRecord.objects.order_by("id").iterator():
         history.setdefault(entry.component_id, []).append(entry)
     problems = []
     for component in Component.objects.order_by("pk").iterator():
-        where = f"Bauteil #{component.pk} (Teil #{component.part_id})"
-        records = history.get(component.pk)
-        if not records:
-            problems.append(f"{where}: kein festgehaltener Stand (an der App vorbei angelegt).")
-            continue
-        if records[0].kind != RecordKind.CREATED:
-            problems.append(f"{where}: Der erste festgehaltene Stand ist keine Anlage.")
-        for before, after in pairwise(records):
-            problems.extend(
-                f"{where}: {_label(name)} hat sich bis Stand #{after.pk} ohne Vermerk geändert."
-                for name in RECORDED_FIELDS
-                if name not in after.changed and _recorded(before)[name] != _recorded(after)[name]
-            )
-        current = component_values(component)
-        problems.extend(
-            f"{where}: {_label(name)} weicht vom festgehaltenen Stand ab "
-            "(an der App vorbei geändert)."
-            for name in RECORDED_FIELDS
-            if current[name] != _recorded(records[-1])[name]
+        problems += _history_problems(
+            f"Bauteil #{component.pk} (Teil #{component.part_id})",
+            history.get(component.pk, []),
+            component_values(component),
+            _component_label,
+        )
+    return problems
+
+
+def part_problems() -> list[str]:
+    """Teile, deren Bezeichnung oder GAL nicht zu ihrer Geschichte passen (#223); leer = gut."""
+    history: dict[int, list[PartRecord]] = {}
+    for entry in PartRecord.objects.order_by("id").iterator():
+        history.setdefault(entry.part_id, []).append(entry)
+    problems = []
+    for part in Part.objects.prefetch_related("documents").order_by("pk"):
+        problems += _history_problems(
+            f"Teil #{part.pk}", history.get(part.pk, []), part_values(part), _part_label
         )
     return problems
 
@@ -197,6 +270,7 @@ def create_product(
         legacy_kind=legacy_kind,
         legacy_id=legacy_id,
     )
+    _record_part(part, RecordKind.CREATED, actor=actor)
     _add_components(part, [component], actor=actor)
     return part
 
@@ -221,6 +295,7 @@ def create_system(
         legacy_kind=legacy_kind,
         legacy_id=legacy_id,
     )
+    _record_part(part, RecordKind.CREATED, actor=actor)
     _add_components(part, components, actor=actor)
     return part
 
@@ -274,8 +349,10 @@ def rename_part(part: Part, name: str, *, actor: User | None) -> Part:
     if part.is_retired():
         raise InventoryError(f"{part} ist ausgesondert; Änderungen sind nicht möglich.")
     if part.name != name:
+        part = _lock_part(part)
         part.name = name
         part.save(update_fields=["name"])
+        _record_part(part, RecordKind.CHANGED, actor=actor, changed=["name"])
     return part
 
 
@@ -295,7 +372,8 @@ def attach_document(parts: list[Part], document: Document, *, actor: User | None
     added = 0
     for part in parts:
         if not part.documents.filter(pk=document.pk).exists():
-            part.documents.add(document)
+            _lock_part(part).documents.add(document)
+            _record_part(part, RecordKind.CHANGED, actor=actor, changed=["documents"])
             added += 1
     return added
 
@@ -320,7 +398,11 @@ def update_component(component: Component, *, actor: User | None, **fields: Any)
         require(actor, Right.MANAGE_PARTS)
     if component.part.is_retired():
         raise InventoryError(f"{component.part} ist ausgesondert; Änderungen sind nicht möglich.")
-    _require_recorded(component)
+    _require_unchanged(
+        component,
+        component.records.order_by("-id").first(),
+        component_values(Component.objects.select_for_update().get(pk=component.pk)),
+    )
     for name in changed:
         setattr(component, name, fields[name])
     component.save(update_fields=changed)

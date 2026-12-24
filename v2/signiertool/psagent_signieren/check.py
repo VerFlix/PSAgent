@@ -1,5 +1,7 @@
 """Signierten Prüfbericht ohne Datenbank prüfen (`signieren pruefen`, #19 Schritt 2).
 
+Das signierte Import-Siegel des Altbestands (#223) prüft der Befehl genauso.
+
 Für Felix und den Vorstand, auf jedem Rechner, unabhängig vom Server (Konzept: „Das
 Prüfwerkzeug auf einem anderen Rechner vergleicht mit dieser Liste, nicht mit der auf dem Pi“).
 Geprüft wird das PDF, wie es die Seite „Prüfberichte“ liefert:
@@ -51,9 +53,9 @@ class InputError(ValueError):
 
 @dataclass(frozen=True)
 class SignedValues:
-    """Die mitsignierten Werte des Protokolls (Schlüsselwörter des PDFs)."""
+    """Die mitsignierten Werte (Schlüsselwörter des PDFs); `None` als Runde: Import-Siegel."""
 
-    round_id: int
+    round_id: int | None
     content_sha256: str
     chain_seq: int
     chain_hash: str
@@ -111,9 +113,8 @@ def signed_values(pdf: bytes) -> SignedValues | None:
         text = str(PdfFileReader(BytesIO(covered)).trailer_view["/Info"].get("/Keywords", ""))
         values = dict(item.strip().partition(":")[::2] for item in text.split(","))
         seq, _, chain_hash = values["psagent-kettenkopf"].partition(":")
-        result = SignedValues(
-            int(values["psagent-runde"]), values["psagent-inhalt"], int(seq), chain_hash
-        )
+        round_id = None if "psagent-siegel" in values else int(values["psagent-runde"])
+        result = SignedValues(round_id, values["psagent-inhalt"], int(seq), chain_hash)
     except Exception:
         return None
     if not (_SHA256.match(result.content_sha256) and _SHA256.match(result.chain_hash)):
@@ -152,10 +153,14 @@ def check(
     else:
         head = f"{values.chain_seq}:{values.chain_hash}"
         result.info += [
-            f"Runde: {values.round_id}",
+            "Import-Siegel des Altbestands"
+            if values.round_id is None
+            else f"Runde: {values.round_id}",
             f"Inhalt (SHA-256): {values.content_sha256}",
             f"Kettenkopf: {head}",
-            "Auf dem Server prüfen (Ergebnisse, Sachkunde, Kette):",
+            "Auf dem Server prüfen (Altbestand, Sachkunde, Kette):"
+            if values.round_id is None
+            else "Auf dem Server prüfen (Ergebnisse, Sachkunde, Kette):",
             f"  sudo /opt/psagent/v2/deploy/manage.sh kette_pruefen --kopf {head}",
         ]
     return result
