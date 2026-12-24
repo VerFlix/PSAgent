@@ -1,6 +1,7 @@
 {# Anmeldung an der Theke mit QR-Karte und PIN (#126), Kamera-Scan der Karte (#172). #}
 {# Nur an Theke-Geräten einbinden: Andere Geräte laden weder Markup noch Skripte dafür. #}
 {# Die Kennung ist verdeckt wie ein Passwort; jsQR springt ein, wenn der Browser keine QR-Codes liest. #}
+{# one-time-code an beiden Feldern: Bei "off" bietet Chrome trotzdem an, Kennung oder PIN zu speichern. #}
 {% load static %}
 <section class="card">
   <h2>An der Theke: QR-Code und PIN</h2>
@@ -15,9 +16,9 @@
       <video class="camera" hidden muted playsinline></video>
     </div>
     <label for="id_code">Persönlicher QR-Code</label>
-    <input id="id_code" name="code" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required>
+    <input id="id_code" name="code" type="password" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" autofocus required>
     <label for="id_pin">PIN</label>
-    <input id="id_pin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" required>
+    <input id="id_pin" name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
     <button type="submit" class="primary">Anmelden</button>
   </form>
 </section>
