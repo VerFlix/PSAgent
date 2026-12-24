@@ -23,7 +23,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from accounts.confirm import requires_yubikey
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
-from inspections.services import next_inspection_due
+from inspections.services import next_inspection_due, next_inspections_due
 from inventory import documents, export, labels, lock_digest, photos, sizes
 from inventory.forms import (
     CommentForm,
@@ -88,12 +88,15 @@ def part_list(request: HttpRequest) -> HttpResponse:
     parts = search_parts(_parts(), query)
     if size in sizes.SIZES:
         parts = parts.filter(components__size__in=sizes.sizes_covering(size)).distinct()
-    rows = []
+    rows: list[dict[str, Any]] = []
     for part in parts:
         status = part.status()
         if (wanted and status != wanted) or (not wanted and status == PartStatus.RETIRED):
             continue
-        rows.append({"part": part, "status": status, "next_due": next_inspection_due(part)})
+        rows.append({"part": part, "status": status})
+    due = next_inspections_due(row["part"] for row in rows)
+    for row in rows:
+        row["next_due"] = due[row["part"].pk]
     context = {
         "rows": rows,
         "query": query,

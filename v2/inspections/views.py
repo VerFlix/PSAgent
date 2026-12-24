@@ -14,7 +14,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from accounts.rights import Right, requires
-from inspections.services import next_inspection_due
+from inspections.services import next_inspections_due
 from inventory.models import Component, Part, PartStatus
 from inventory.services import search_parts
 from lending import services as lending
@@ -73,13 +73,14 @@ def next_due(request: HttpRequest) -> HttpResponse:
         ),
         (data.get("q") or "").strip(),
     )
+    due_by_part = next_inspections_due(parts)
     rows = []
     for part in parts:
         status = part.status()
         if status == PartStatus.RETIRED or (data.get("status") and status != data["status"]):
             continue
         no_ppe = part.has_no_ppe()
-        due = None if no_ppe else next_inspection_due(part)
+        due = None if no_ppe else due_by_part[part.pk]
         if limit is not None and (no_ppe or (due is not None and due > limit)):
             continue
         rows.append(

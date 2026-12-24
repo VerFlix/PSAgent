@@ -252,7 +252,7 @@ def test_queries_do_not_grow_with_the_parts(
 
 
 def test_photo_queries_in_the_parts_step(client_lender: Client, make_part: MakePart) -> None:
-    """Schritt „Teile“ prüft die Verfügbarkeit je Teil (#228); die Fotos kommen in zwei Abfragen."""
+    """Schritt „Teile“: Die Fotos kommen in zwei Abfragen, egal wie viele Teile gewählt sind."""
     parts = [make_part(f"DAV-HL-H-{i}", designation="Helm", **MODEL) for i in range(1, 8)]
     model_photo(parts[0])
 
