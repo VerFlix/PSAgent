@@ -161,10 +161,8 @@ def _availability(data: dict[str, Any], query: str) -> dict[str, Any] | None:
         return None
     if end < start:
         return {"error": "„bis“ liegt vor „von“.", "rows": []}
-    parts = search_parts(Part.objects.prefetch_related("components", "events"), query)
-    rows = [
-        {"part": part, "reasons": services.unavailability_reasons(part, start, end)}
-        for part in parts.order_by("name", "pk")
-        if not part.is_retired()
-    ]
+    found = search_parts(Part.objects.prefetch_related("components", "events"), query)
+    parts = [part for part in found.order_by("name", "pk") if not part.is_retired()]
+    reasons = services.unavailability_by_part(parts, start, end)
+    rows = [{"part": part, "reasons": reasons[part.pk]} for part in parts]
     return {"start": start, "end": end, "rows": rows}

@@ -22,7 +22,7 @@ import typst
 from django.conf import settings
 from django.db.models import Prefetch, QuerySet
 
-from inspections.services import next_inspection_due
+from inspections.services import next_inspections_due
 from inventory.models import Component, Part, PartStatus
 
 COLUMNS = (
@@ -72,11 +72,13 @@ def as_text(value: Any) -> str:
 
 def rows(parts: Iterable[Part]) -> list[dict[str, str]]:
     """Je Bauteil eine Zeile, alle Werte als Text."""
+    parts = list(parts)
+    due_by_part = next_inspections_due(parts)
     result = []
     for part in parts:
         status = part.status()
         no_ppe = part.has_no_ppe()
-        due = None if no_ppe else next_inspection_due(part)
+        due = None if no_ppe else due_by_part[part.pk]
         gal = ", ".join(document.title for document in part.documents.all())
         for component in part.components.all():
             values: dict[str, Any] = {
