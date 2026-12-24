@@ -14,7 +14,7 @@ Vorstand.
 | Meldung | Rückgabewert | Was tun |
 | --- | --- | --- |
 | „unverändert“ | 0 | nichts |
-| „nicht prüfbar“, z. B. fehlende Einstellung, Zeitstempeldienst nicht erreichbar | 2 | **kein** Vorfall: Ursache beheben (Einstellung, `kettenkopf.md`, `monitoring.md`), dann erneut prüfen |
+| „nicht prüfbar“, z. B. fehlende Einstellung, Zeitstempeldienst nicht erreichbar, Import-Siegel noch nicht signiert | 2 | **kein** Vorfall: Ursache beheben (Einstellung, `kettenkopf.md`, `monitoring.md`, Siegel signieren: `docs/altsystem-import.md`), dann erneut prüfen |
 | „verändert“ mit Tabelle, Nummer oder Bericht | 1 | dieses Runbook |
 | Kopf aus der Zeugen-Mail fehlt oder hat einen anderen Hash (`--zeugen`, `--kopf`) | 1 | dieses Runbook |
 | Unbekannter Fingerabdruck in der Zeugen-Mail (`zertifikate.md`, Abschnitt 6) | – | dieses Runbook |

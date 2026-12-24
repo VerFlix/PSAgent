@@ -18,6 +18,9 @@
 #   3. weitere Daten nur im WAL, dann alles löschen
 #   4. wiederherstellen.sh --probe; prüfen: Daten, Datei, Kette, nichts zurückgeschrieben
 #   5. noch einmal löschen, wiederherstellen.sh --ernstfall; prüfen: neue Zeitlinie gesichert
+#   6. Datenbank leeren und künstliche Altdaten übernehmen (#223): altdaten-import.sh mit Probelauf
+#      und Import; prüfen: Bestand, GAL-Dateien, Import-Siegel, zweiter Import abgelehnt, bei
+#      voller Platte nichts übernommen
 #
 # Nie auf dem Server ausführen: Das Skript legt /etc/psagent und /var/lib/psagent neu an. Es bricht
 # ab, wenn es dort etwas findet, das nicht von einer früheren Probe stammt.
@@ -49,6 +52,7 @@ for path in /etc/psagent /var/lib/psagent; do
     fi
 done
 if [[ -e "$work/marke" ]]; then
+    umount "$work/voll" 2>/dev/null || true
     "${compose[@]}" down --remove-orphans >/dev/null 2>&1 || true
     docker rm -f "$sftp_name" >/dev/null 2>&1 || true
     if [[ -f "$work/socat.pid" ]]; then kill "$(cat "$work/socat.pid")" 2>/dev/null || true; fi
@@ -301,5 +305,57 @@ check_restored
 ls "$store"/wal_005/00000002.history* >/dev/null || die "Neue Zeitlinie nicht gesichert."
 backups="$(find "$store/basebackups_005" -name '*_backup_stop_sentinel.json' | wc -l)"
 [[ "$backups" -ge 2 ]] || die "Keine frische Vollsicherung nach dem Ernstfall ($backups)."
+
+step "6. Altdaten übernehmen: Probelauf, Import, Import-Siegel (#223)"
+"${compose[@]}" stop app
+"${compose[@]}" exec -T -u postgres db psql -v ON_ERROR_STOP=1 -q \
+    -c 'drop schema public cascade' -c 'create schema public' </dev/null
+find /var/lib/psagent/media -mindepth 1 -delete
+"${compose[@]}" run --rm migrate >/dev/null
+"$deploy/datenbankbenutzer.sh"
+"${compose[@]}" up -d --wait app
+# Nur künstliche Daten aus dem Generator; danach wie Kopien, die ein Mensch auf den Server legt.
+install -d -o 10001 -g 10001 -m 700 "$work/generator"
+"${compose[@]}" run --rm -T -v "$work/generator:/generator" app \
+    python manage.py legacy_testdb --out /generator/altdaten </dev/null >/dev/null
+altdaten="$work/altdaten"
+mv "$work/generator/altdaten" "$altdaten"
+chown -R root:root "$altdaten" && chmod -R go= "$altdaten"
+bestand() {
+    shell 'from inventory.models import Part
+from legacy.models import ImportSeal
+print(Part.objects.count(), ImportSeal.objects.count())'
+}
+"$deploy/altdaten-import.sh" "$altdaten" --probelauf || die "Der Probelauf ist gescheitert."
+[[ "$(bestand)" == "0 0" ]] || die "Der Probelauf hat etwas geschrieben: $(bestand)"
+# Platte voll: Ohne Bericht darf nichts übernommen sein. Der Ordner liegt dafür auf einem kleinen
+# Dateisystem, das bis zum Rand gefüllt ist.
+voll="$work/voll"
+mkdir "$voll" && mount -t tmpfs -o size=16m tmpfs "$voll"
+cp -r "$altdaten" "$voll/altdaten"
+dd if=/dev/zero of="$voll/rest" bs=4k 2>/dev/null || true
+if output="$("$deploy/altdaten-import.sh" "$voll/altdaten" --import 2>&1)"; then
+    die "Trotz voller Platte meldet der Import Erfolg."
+fi
+printf '%s\n' "$output"
+grep -q "Datenbank ist unverändert" <<<"$output" || die "Volle Platte: falsche Meldung."
+[[ "$(bestand)" == "0 0" ]] || die "Trotz voller Platte übernommen: $(bestand)"
+umount "$voll"
+"$deploy/altdaten-import.sh" "$altdaten" --import || die "Der Import ist gescheitert."
+read -r teile siegel <<<"$(bestand)"
+((teile > 0 && siegel == 1)) || die "Nach dem Import: $teile Teile, $siegel Import-Siegel."
+[[ -n "$(find /var/lib/psagent/media -type f -user 10001 -print -quit)" ]] || die "GAL-Dateien fehlen."
+berichte=("$altdaten"-probelauf-*.md "$altdaten"-import-*.md)
+[[ ${#berichte[@]} == 2 && -s "${berichte[0]}" && -s "${berichte[1]}" ]] || die "Berichte fehlen."
+grep -q "## Import-Siegel" "${berichte[1]}" || die "Der Bericht nennt das Import-Siegel nicht."
+# Unverändert, aber noch nicht signiert: „nicht prüfbar“ (2) und kein Befund.
+code=0
+output="$("${manage[@]}" kette_pruefen </dev/null 2>&1)" || code=$?
+if ((code != 2)) || ! grep -q "Import-Siegel: Noch nicht signiert" <<<"$output"; then
+    printf '%s\n' "$output" >&2
+    die "kette_pruefen nach dem Import: $code statt 2."
+fi
+if "$deploy/altdaten-import.sh" "$altdaten" --import; then die "Ein zweiter Import lief durch."; fi
+[[ "$(bestand)" == "$teile $siegel" ]] || die "Der zweite Import hat etwas geändert."
 
 step "Probe bestanden"

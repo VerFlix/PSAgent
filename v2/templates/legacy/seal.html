@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Import-Siegel{% endblock %}
+{% block content %}
+<h1>Import-Siegel des Altbestands</h1>
+<section class="card">
+  <p>{% if signed %}<span class="status status-released">signiert</span>{% else %}<span class="status status-new">noch nicht signiert</span>{% endif %}
+    · Import am {{ seal.created_at|date:"d.m.Y H:i" }}</p>
+  <p>Das Siegel hält fest, wie PSAgent den Altbestand übernommen hat. Das Prüfwerkzeug vergleicht damit später jede übernommene Zeile.</p>
+  {% if signed %}
+  <p>Signiert von <strong>{{ signed.actor.get_full_name|default:signed.actor.username }}</strong> am {{ signed.signed_at|date:"d.m.Y H:i" }} · Zeitstempel {{ signed.stamped_at|date:"d.m.Y H:i" }}</p>
+  <p class="hint break">Zertifikat „{{ signed.certificate.name }}“, Fingerabdruck (SHA-256) <code>{{ signed.certificate.sha256 }}</code></p>
+  <p><a href="{% url 'legacy:seal_pdf' %}">Signiertes Import-Siegel (PDF)</a></p>
+  {% elif not may_sign %}
+  <p class="hint">Signieren darf nur, wer gültige Sachkunde hat.</p>
+  {% endif %}
+</section>
+{% if may_sign and not signed %}
+<section class="card">
+  <h2>Signieren</h2>
+  <p>Bitte vor der ersten Buchung. Du bestätigst damit:</p>
+  <blockquote>{{ statement }}</blockquote>
+  <ol>
+    <li><a href="{% url 'legacy:seal_template' %}">Import-Siegel zum Signieren (PDF)</a> herunterladen und die SHA-256-Werte der Quellen mit deinem Importbericht vergleichen.</li>
+    <li>Am PC mit dem YubiKey signieren (Signier-Tool oder Adobe Acrobat Reader), genau diese Datei, ins vorbereitete Feld „Sachkundiger“.</li>
+    <li>Das signierte PDF hier hochladen.</li>
+  </ol>
+  <form method="post" enctype="multipart/form-data" action="{% url 'legacy:seal_sign' %}">{% csrf_token %}
+    <label for="signed-pdf">Signiertes Import-Siegel hochladen</label>
+    <input id="signed-pdf" name="signed_pdf" type="file" accept="application/pdf" required>
+    <button type="submit">Signatur prüfen und Siegel abschließen</button>
+  </form>
+  {% if rejections %}
+  <h3>Abgelehnte Versuche</h3>
+  <ul class="plain">{% for entry in rejections %}<li>{{ entry.at|date:"d.m.Y H:i" }}, {{ entry.actor.get_full_name|default:entry.actor.username }}: {{ entry.reason }}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+<section class="card">
+  <h2>Was das Siegel festhält</h2>
+  <div class="table-scroll"><table class="list">
+    <thead><tr><th>Quelle</th><th>SHA-256</th></tr></thead>
+    <tbody>{% for source in seal.content.sources %}<tr><td>{{ source.name }}</td><td class="break"><code>{{ source.sha256 }}</code></td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="hint break">Kettenkopf {{ seal.chain_seq }}: <code>{{ seal.chain_hash }}</code></p>
+  <p class="hint">Das PDF nennt zusätzlich je Tabelle die Anzahl und eine Prüfsumme, aber keine Personendaten.</p>
+</section>
+<p><a href="{% url 'inspections:reports' %}">Zur Liste der Prüfberichte</a></p>
+{% endblock %}

@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from io import BytesIO
+from typing import Protocol
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -37,6 +38,7 @@ from pyhanko.sign.validation import validate_pdf_signature, validate_pdf_timesta
 from pyhanko_certvalidator import ValidationContext
 
 from accounts import certificates
+from accounts.models import SigningCertificate
 from core import chain, timestamp, witness
 from inspections.models import (
     InspectionResult,
@@ -167,7 +169,26 @@ def _check_chain(
         result.confirmed.append("Zeilen des Berichts passen zur Hash-Kette")
 
 
-def _check_signature(signed: SignedProtocol, pdf: bytes, result: CheckResult) -> None:
+class SignedDocument(Protocol):
+    """Signiertes PDF mit hinterlegtem Zertifikat und Zeiten: Prüfprotokoll oder Import-Siegel."""
+
+    @property
+    def certificate(self) -> SigningCertificate: ...
+    @property
+    def signed_at(self) -> datetime: ...
+    @property
+    def stamped_at(self) -> datetime: ...
+
+
+def check_signature(
+    signed: SignedDocument,
+    pdf: bytes,
+    result: CheckResult,
+    *,
+    signer_id: int | None,
+    wrong_signer: str,
+) -> None:
+    """Signatur, Zertifikat und Zeitstempel des PDFs; `signer_id` nennt, wer signiert haben muss."""
     try:
         reader = PdfFileReader(BytesIO(pdf))
         signatures = reader.embedded_regular_signatures
@@ -203,11 +224,13 @@ def _check_signature(signed: SignedProtocol, pdf: bytes, result: CheckResult) ->
         )
         return
     result.confirmed.append("Signatur intakt, danach nur der Zeitstempel")
-    _check_certificate(signed, result)
+    _check_certificate(signed, result, signer_id=signer_id, wrong_signer=wrong_signer)
     _check_stamp(signed, stamps[0], result)
 
 
-def _check_certificate(signed: SignedProtocol, result: CheckResult) -> None:
+def _check_certificate(
+    signed: SignedDocument, result: CheckResult, *, signer_id: int | None, wrong_signer: str
+) -> None:
     if not str(settings.PSAGENT_YUBICO_CA_PATH or "").strip():
         result.unchecked.append("Zertifikat: Wurzel von Yubico nicht eingerichtet.")
         return
@@ -218,15 +241,15 @@ def _check_certificate(signed: SignedProtocol, result: CheckResult) -> None:
     except certificates.CertificateError as error:
         result.findings.append(f"Zertifikat: {error}")
         return
-    if entry.user_id != signed.round.inspector_id:
-        result.findings.append("Das Zertifikat gehört nicht zum Prüfer der Runde.")
+    if entry.user_id != signer_id:
+        result.findings.append(wrong_signer)
         return
     result.confirmed.append(
         f"Zertifikat „{entry.name}“ war beim Hochladen hinterlegt, Sachkunde gültig"
     )
 
 
-def _check_stamp(signed: SignedProtocol, stamp: object, result: CheckResult) -> None:
+def _check_stamp(signed: SignedDocument, stamp: object, result: CheckResult) -> None:
     try:
         roots = timestamp.trust_roots()
     except ImproperlyConfigured as error:
@@ -260,7 +283,13 @@ def check(signed: SignedProtocol, *, links: bool = True) -> CheckResult:
     _check_content(signed, result, anchor)
     _check_chain(signed, result, anchor, links=links)
     if pdf is not None:
-        _check_signature(signed, pdf, result)
+        check_signature(
+            signed,
+            pdf,
+            result,
+            signer_id=signed.round.inspector_id,
+            wrong_signer="Das Zertifikat gehört nicht zum Prüfer der Runde.",
+        )
     return result
 
 

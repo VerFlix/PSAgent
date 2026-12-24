@@ -190,7 +190,9 @@ def test_old_login_rows_survive_the_migration_and_the_chain_stays_green() -> Non
         for kind in ("pin_set", "login", "failed", "locked"):
             CounterEvent.objects.create(user=user, kind=kind)
         before = list(CounterEvent.objects.order_by("pk").values())
-        assert chain.verify() == []
+        # Nicht `chain.verify()`: Neuere Tabellen (Import-Siegel, #223) gibt es in diesem Stand
+        # nicht. Ob die alten Zeilen noch zu ihren Gliedern passen, prüft es nach der Migration.
+        assert ChainLink.objects.filter(table="accounts.CounterEvent").count() == len(before) == 4
 
         migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
 

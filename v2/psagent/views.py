@@ -14,6 +14,7 @@ from accounts.confirm import requires_yubikey
 from accounts.models import Role, User
 from accounts.rights import Right, has_right, public, requires
 from counter.views import is_counter
+from legacy import seal
 from psagent import backup
 
 
@@ -32,6 +33,8 @@ def home(request: HttpRequest) -> HttpResponse:
             "may_lend": has_right(request.user, Right.LEND),
             "may_hold": has_right(request.user, Right.ERASURE_HOLD),
             "may_inspect": has_right(request.user, Right.INSPECT),
+            # Nach dem Import: Hinweis, bis das Siegel signiert ist (#223).
+            "seal_open": has_right(request.user, Right.IMPORT_SEAL) and seal.awaiting_signature(),
             "own_expiry": expiry.expiry(user) if user else None,
             "expiring": expiry.overview(user) if user and user.has_role(Role.ADMIN) else [],
         },

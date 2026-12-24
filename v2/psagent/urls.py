@@ -14,6 +14,7 @@ urlpatterns = [
     path("verleih/", include("lending.urls")),
     path("theke/", include("counter.urls")),
     path("pruefung/", include("inspections.urls")),
+    path("altbestand/", include("legacy.urls")),
     path("notbetrieb/", include("emergency.urls")),
     path("datenschutz/", include("privacy.urls")),
     path("healthz", views.healthz, name="healthz"),

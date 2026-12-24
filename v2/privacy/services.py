@@ -1,8 +1,9 @@
 """Personendaten eines Entleihers löschen (#63, Konzept Abschnitte 4 und 7).
 
-Gelöscht werden Kontaktdaten, Name und Strichliste aller Unterschriften zu seinen Ausleihen
-und die Scans seiner Ausleihformulare aus dem Notbetrieb. Die Ausleihhistorie bleibt mit den
-Prüfsummen vollständig; der Entleiher erscheint danach als „Entleiher #<Nummer>“.
+Gelöscht werden Kontaktdaten, Name und Strichliste aller Unterschriften zu seinen Ausleihen,
+die Scans seiner Ausleihformulare aus dem Notbetrieb und der Zufallswert zu seinem Prüfwert im
+Import-Siegel (#223). Die Ausleihhistorie bleibt mit den Prüfsummen vollständig; der Entleiher
+erscheint danach als „Entleiher #<Nummer>“.
 
 Löschfrist (Festlegung Felix, 17.10.2026, Vorschlag an den Vorstand): `PSAGENT_RETENTION_YEARS`
 Jahre nach Ende des Jahres der letzten Aktivität, also der letzten Reservierung, Ausgabe,
@@ -29,6 +30,7 @@ from django.utils import timezone
 from accounts.models import CounterLoginAttempt, User
 from accounts.rights import Right, require
 from emergency.backfill import borrowers_of, erase_scans, open_cases
+from legacy.models import SealSalt
 from lending.models import ACTIVE_STATUSES, Borrower, Loan
 from lending.services import erase_personal_data
 from privacy.models import Erasure, ErasureHold
@@ -103,6 +105,7 @@ def erase_borrower(borrower: Borrower, *, actor: User | None, by_deadline: bool 
         activity = last_activity(borrower)
         erase_personal_data(borrower, actor=actor)
         erase_scans(borrower, actor=actor)
+        SealSalt.objects.filter(borrower=borrower).delete()
         return Erasure.objects.create(
             borrower=borrower, actor=actor, by_deadline=by_deadline, last_activity=activity
         )

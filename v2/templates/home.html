@@ -5,6 +5,9 @@
 {% if own_expiry %}
   <p class="message warning" role="status">{% if own_expiry.expired %}Deine Sachkunde ist am {{ own_expiry.until|date:"d.m.Y" }} abgelaufen. Prüfen, Signieren, Entsperren und Aussondern gehen erst wieder mit einer neuen Sachkunde.{% else %}Deine Sachkunde gilt noch bis {{ own_expiry.until|date:"d.m.Y" }} ({{ own_expiry.days_left }} Tag{{ own_expiry.days_left|pluralize:"e" }}). Bitte rechtzeitig verlängern und den Nachweis dem Admin geben.{% endif %}</p>
 {% endif %}
+{% if seal_open %}
+  <p class="message warning" role="status">Die Altdaten sind übernommen, aber noch nicht besiegelt. Bitte vor der ersten Buchung das <a href="{% url 'legacy:seal' %}">Import-Siegel signieren</a>.</p>
+{% endif %}
 {% if expiring %}
   <section class="card">
     <h2>Sachkunde läuft ab</h2>

@@ -51,6 +51,7 @@ class Right(StrEnum):
     EXPORT_PERSONAL = "export_personal"
     INSPECT = "inspect"
     REPORTS = "reports"
+    IMPORT_SEAL = "import_seal"
     CLARIFY = "clarify"
     ERASURE_HOLD = "erasure_hold"
     REMINDERS = "reminders"
@@ -168,6 +169,9 @@ RIGHTS: dict[Right, Rule] = {
     ),
     Right.REPORTS: Rule(
         "Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen", Role.VIEWER
+    ),
+    Right.IMPORT_SEAL: Rule(
+        "Import-Siegel des Altbestands signieren", Role.PPE_EXPERT, qualification=True
     ),
     Right.CLARIFY: Rule("Klärungsliste nach dem Notbetrieb bearbeiten", Role.PPE_EXPERT),
     Right.ERASURE_HOLD: Rule(
