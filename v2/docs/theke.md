@@ -33,6 +33,10 @@ Weitere Wege an der Theke:
   Rückgabe. Antippen zeigt das Foto groß (nicht bei den Vorschlägen, dort wählt es das Teil). Das
   Foto hilft nur beim Erkennen, es zählt die EI. Gepflegt wird es auf der Teileseite, ab
   Trainer/Materialwart (#216).
+- **Tauschen** (#218): in „Teile“ zeigt der Knopf alle Teile, die für die Zeile frei sind, als
+  Bilder; bei Gurten nur passende Größen, genau passende zuerst. Antippen übernimmt das Teil,
+  „Abbrechen“ lässt die Zeile, wie sie ist. Der Server prüft das Teil dabei erneut. Von Hand
+  eingegebene Teile tauscht man durch Entfernen und neu Eingeben.
 - **Notfallmappe**: „Notbetrieb“; auf Vereinsgeräten auch offline (#52).
 - **Theke-Einstellungen** (Art-Kürzel, Schnellzugriff, nach Größe, Vorauswahl der Dauer): nur
   Admin mit YubiKey, also am PC; die Theke zeigt den Link nur dem Admin.

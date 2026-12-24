@@ -1,0 +1,25 @@
+{# Auswahl zu „Tauschen“ (#218), per htmx nachgeladen; static/js/foto.js öffnet und schließt sie. #}
+{% if notice %}{% include "counter/_notice.html" %}{% else %}
+<dialog class="photo-dialog swap" aria-labelledby="tauschen-titel" data-photo-auto>
+  <form method="post" action="{% url 'counter:checkout_parts' %}" hx-post="{% url 'counter:checkout_parts' %}" hx-target="#schritt" hx-select="#schritt" hx-swap="outerHTML" hx-sync="this:drop">
+    {% csrf_token %}
+    <input type="hidden" name="tauschen" value="{{ line.part }}">
+    <div class="swap-head">
+      <h2 id="tauschen-titel">{{ kind.label }} tauschen</h2>
+      <button type="button" data-photo-close>Abbrechen</button>
+    </div>
+    <p class="hint">{% if wanted %}{{ wanted }}, frei{% else %}Frei{% endif %} bis {{ end|date:"d.m.Y" }}.{% if exact_first %} Genau passende zuerst.{% endif %}</p>
+    {% if model_photo %}<p class="photo-hint">Modellfoto: Die Farbe kann abweichen. Es zählt die EI auf dem Etikett.</p>{% endif %}
+    <ul class="swap-tiles">
+      {% for tile in tiles %}
+        <li><button type="submit" name="teil" value="{{ tile.part.pk }}"{% if tile.current %} class="on" aria-current="true"{% endif %}>
+          {% if tile.photo %}<span class="thumb"><img src="{% url 'inventory:photo_small' tile.photo.pk %}" loading="lazy" alt="Foto:"></span>{% else %}<span class="thumb" aria-hidden="true">{% include "inventory/_photo_placeholder.html" %}</span>{% endif %}
+          <span class="what"><strong>{{ tile.ei }}</strong> <span>{{ tile.part.name }}</span>
+            {% if tile.size %}<span class="note">{{ tile.size }}</span>{% endif %}
+            {% if tile.current %}<span class="now">jetzt gewählt</span>{% endif %}</span>
+        </button></li>
+      {% endfor %}
+    </ul>
+  </form>
+</dialog>
+{% endif %}

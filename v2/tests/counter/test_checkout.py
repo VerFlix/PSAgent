@@ -237,33 +237,6 @@ def test_other_part_by_ei_or_qr_link(client_lender: Client, make_part: MakePart)
     assert "ist schon dabei" in again
 
 
-def test_swap_cycles_through_free_parts(client_lender: Client, make_part: MakePart) -> None:
-    make_part("DAV-HL-KS-8", designation="Klettersteigset")
-    make_part("DAV-HL-KS-9", designation="Klettersteigset")
-    start(client_lender)
-
-    client_lender.post(PARTS, {"mehr": "KS"})
-    client_lender.post(PARTS, {"tauschen": "0"})
-    assert chosen_eis(client_lender) == ["DAV-HL-KS-9"]
-    client_lender.post(PARTS, {"tauschen": "0"})
-    assert chosen_eis(client_lender) == ["DAV-HL-KS-8"]
-    client_lender.post(PARTS, {"weniger": "KS"})
-    assert chosen_eis(client_lender) == []
-
-
-def test_swapped_belt_keeps_its_size(client_lender: Client, make_part: MakePart) -> None:
-    make_part("DAV-HL-G-1", size="M")
-    make_part("DAV-HL-G-2", size="L")
-    make_part("DAV-HL-G-3", size="M-L")
-    start(client_lender)
-
-    client_lender.post(PARTS, {"groesse": "G:M"})
-    client_lender.post(PARTS, {"tauschen": "0"})
-    assert chosen_eis(client_lender) == ["DAV-HL-G-3"]
-    client_lender.post(PARTS, {"tauschen": "0"})
-    assert chosen_eis(client_lender) == ["DAV-HL-G-1"]
-
-
 def test_htmx_swaps_only_the_step(client_lender: Client, make_part: MakePart) -> None:
     make_part("DAV-HL-H-1", designation="Helm")
     start(client_lender)

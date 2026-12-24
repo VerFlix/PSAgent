@@ -4,7 +4,8 @@
 {% block theke %}
 <div id="schritt">
   <h1>Teile bis {{ end|date:"D d.m.Y" }}</h1>
-  {% if notice %}<p class="notice {{ notice.kind }}" role="{% if notice.kind == 'error' %}alert{% else %}status{% endif %}">{{ notice.text }}</p>{% endif %}
+  {# Hinweis zur letzten Änderung; „Tauschen“ setzt hier die Auswahl oder seinen Hinweis ein (#218). #}
+  <div id="hinweis">{% if notice %}{% include "counter/_notice.html" %}{% endif %}</div>
   <div class="theke-cols">
     <section class="quick" aria-labelledby="schnell">
       <h2 id="schnell" class="visually-hidden">Schnellzugriff</h2>
@@ -28,7 +29,7 @@
     </section>
     <section class="chosen" aria-labelledby="gewaehlt">
       <h2 id="gewaehlt">Ausgewählt: {{ lines|length }} Teil{{ lines|length|pluralize:"e" }}</h2>
-      <form method="post" action="{% url 'counter:checkout_parts' %}" hx-post="{% url 'counter:checkout_parts' %}" hx-target="#schritt" hx-select="#schritt" hx-swap="outerHTML">
+      <form method="post" action="{% url 'counter:checkout_parts' %}" hx-post="{% url 'counter:checkout_parts' %}" hx-target="#schritt" hx-select="#schritt" hx-swap="outerHTML" hx-disinherit="hx-target hx-select hx-swap">
         {% csrf_token %}
         <ul class="lines">
           {% for line in lines %}
@@ -37,7 +38,7 @@
               <span class="what"><strong>{{ line.ei }}</strong> {{ line.name }}
                 <span class="note">{% if line.problems %}{{ line.problems|join:", " }}{% else %}{{ line.note }}{% endif %}</span></span>
               <span class="actions">
-                {% if line.swappable %}<button type="submit" name="tauschen" value="{{ forloop.counter0 }}" aria-label="{{ line.ei }} tauschen">Tauschen</button>{% endif %}
+                {% if line.swappable %}<button type="button" hx-get="{% url 'counter:swap_options' line.part.pk %}" hx-target="#hinweis" aria-haspopup="dialog" aria-label="{{ line.ei }} tauschen">Tauschen</button>{% endif %}
                 <button type="submit" name="entfernen" value="{{ forloop.counter0 }}" aria-label="{{ line.ei }} entfernen">Entfernen</button>
               </span>
             </li>
