@@ -128,7 +128,10 @@ input.check { width: auto; display: inline; }
   .photo-large { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem; }
   .photo-large > img { height: 45vh; }
 }
-.list .thumb-small { width: 3rem; height: 3rem; border-radius: 0.35rem; }
+.list .thumb { width: 3rem; height: 3rem; border-radius: 0.35rem; }
+/* Reservieren am PC (#222): Größe unter dem Namen; Fotos nicht verfügbarer Teile abgeschwächt. */
+.row-size { display: block; }
+.unavailable .thumb { opacity: 0.45; }
 /* Schalter „Fotos anzeigen“ (#221) rechts neben der Überschrift, am Handy darunter. */
 .page-head { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: center; justify-content: space-between; }
 .page-head > :first-child { min-width: 0; }

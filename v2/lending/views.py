@@ -28,6 +28,7 @@ from accounts.devices import finish_operation
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from inventory.models import Component, Part, PartStatus
+from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, search_parts
 from lending import digest, extensions, members, receipts, reminders, services
 from lending.forms import (
@@ -75,12 +76,25 @@ def _candidates(query: str) -> list[Part]:
     return [part for part in search_parts(parts, query) if part.status() != PartStatus.RETIRED]
 
 
+def _sizes(part: Part) -> str:
+    """Größen der Bauteile, jede einmal; leer ohne Angabe (#222)."""
+    return ", ".join(dict.fromkeys(c.get_size_display() for c in part.components.all() if c.size))
+
+
 def _rows(start: date, end: date, query: str, chosen: set[int]) -> list[dict[str, Any]]:
-    """Alle Teile im Bestand mit Verfügbarkeit im Zeitraum (Parität 13)."""
+    """Alle Teile im Bestand mit Verfügbarkeit im Zeitraum (Parität 13), Foto und Größe (#222)."""
     parts = _candidates(query)
     reasons = services.unavailability_by_part(parts, start, end)
+    photos = photos_for(parts)
     return [
-        {"part": part, "reasons": reasons[part.pk], "chosen": part.pk in chosen} for part in parts
+        {
+            "part": part,
+            "photo": photos.get(part.pk),
+            "sizes": _sizes(part),
+            "reasons": reasons[part.pk],
+            "chosen": part.pk in chosen,
+        }
+        for part in parts
     ]
 
 
