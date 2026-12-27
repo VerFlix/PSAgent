@@ -25,7 +25,9 @@ from django.utils import timezone
 from pypdf import PdfReader
 
 from accounts.models import QualificationRevocation, Role, User
-from inspections import photos, protocol, reports, services
+from core import photo_files
+from core.photo_files import MAX_PHOTOS
+from inspections import protocol, reports, services
 from inspections.models import (
     InspectionRound,
     Outcome,
@@ -203,13 +205,13 @@ def test_number_of_photos_is_limited(inspector: User, make_part: MakePart, media
     part = make_part()
     round_ = open_round(inspector, part)
     colors = ["red", "blue", "green", "yellow", "white", "black"]
-    for color in colors[: services.MAX_PHOTOS]:
+    for color in colors[:MAX_PHOTOS]:
         add(round_, part, color)
 
-    with pytest.raises(InspectionError, match=f"höchstens {services.MAX_PHOTOS} Fotos"):
-        add(round_, part, colors[services.MAX_PHOTOS])
+    with pytest.raises(InspectionError, match=f"höchstens {MAX_PHOTOS} Fotos"):
+        add(round_, part, colors[MAX_PHOTOS])
 
-    assert RoundPhoto.objects.count() == services.MAX_PHOTOS == 5
+    assert RoundPhoto.objects.count() == MAX_PHOTOS == 5
     assert len(files(media)) == 10
 
 
@@ -605,7 +607,7 @@ def test_files_back_from_an_old_backup_are_erased_again(
     call_command("loeschfristen", stdout=out)
 
     assert files(media) == set()
-    assert photos.remove_erased_files() == 0
+    assert photo_files.remove_again(ResultPhoto.objects.all()) == 0
 
 
 def test_result_photo_without_photo_round(inspector: User, make_part: MakePart) -> None:

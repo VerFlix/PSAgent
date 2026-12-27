@@ -24,7 +24,8 @@ prüft Daten, Dateien und Hash-Kette.
   Versionsstände auf Unraid (Abschnitt 2), die der Server nicht löschen kann.
 - **Datenverlust im Ernstfall:** Datenbank höchstens die letzte Minute; Dateien, die seit der
   letzten Nacht hochgeladen wurden (GAL, Fotos, Scans), fehlen und müssen neu hochgeladen werden.
-  Befundfotos lassen sich nicht neu hochladen (Abschnitt 5, „Befundfotos“).
+  Befund- und Schadensfotos lassen sich nicht neu hochladen (Abschnitt 5, „Befund- und
+  Schadensfotos“).
 - **Löschfristen (#63):** Was `loeschfristen` löscht, verschwindet mit dem Ende der Aufbewahrung
   auch aus den Sicherungen. Nach einer Wiederherstellung `loeschfristen` einmal von Hand laufen
   lassen (Abschnitt 5).
@@ -398,14 +399,15 @@ Einmal vor der Inbetriebnahme, ab Stufe 2 viermal im Jahr.
 5. `tailscale serve` und Timer einschalten (`server-einrichten.md`, Schritte 6.4 und 7), dann
    `sudo ./manage.sh loeschfristen --probelauf` und ohne `--probelauf`, falls es etwas löschen
    will.
-6. Dateien, die am Tag des Ausfalls hochgeladen wurden, neu hochladen; fehlende Befundfotos wie
-   unten beschrieben. USB-Stick zurück in den Tresor.
+6. Dateien, die am Tag des Ausfalls hochgeladen wurden, neu hochladen; fehlende Befund-
+   und Schadensfotos wie unten beschrieben. USB-Stick zurück in den Tresor.
 
-### Nach der Wiederherstellung: Befundfotos
+### Nach der Wiederherstellung: Befund- und Schadensfotos
 
-Befundfotos (#219), die nach der letzten nächtlichen Sicherung dazukamen, fehlen danach, ihre
-Prüfsummen stehen aber in der Datenbank. `kette_pruefen` meldet sie deshalb als Befund
-„Befundfoto #…: Bilddatei fehlt“ (Rückgabewert 1), auch am Ende von `wiederherstellen.sh`.
+Befundfotos (#219) und Schadensfotos (#220), die nach der letzten nächtlichen Sicherung dazukamen,
+fehlen danach, ihre Prüfsummen stehen aber in der Datenbank. `kette_pruefen` meldet sie deshalb als
+Befund „Befundfoto #…: Bilddatei fehlt“ bzw. „Schadensfoto #…: Bilddatei fehlt“ (Rückgabewert 1),
+auch am Ende von `wiederherstellen.sh`.
 
 1. Prüfen, ob das die einzigen Befunde sind und die Fotos wirklich aus der Zeit nach der letzten
    Sicherung stammen („Foto vom …“ auf der Seite des Fotos). Sonst gilt `vorfall-kette.md`.

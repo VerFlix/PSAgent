@@ -53,6 +53,9 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
 | M28 | Bilddatei eines Befundfotos ausgetauscht oder gelöscht | Bericht: „Befundfoto #…: Bilddatei verändert“ bzw. „fehlt“; vor der Signatur lehnt das Hochladen ab | `test_m28_swapped_photo_file_is_found`, `tests/inspections/test_result_photos.py::test_replaced_or_missing_file_is_found`, `test_file_replaced_before_signing_stops_the_signature` |
 | M29 | Befundfoto ausgetauscht, dazu seine Prüfsumme in der Datenbank und die ganze Kette neu berechnet | Bericht: mitsignierte Prüfsumme (Format 3) widerspricht der Datenbank | `test_m29_photo_checksum_and_chain_recomputed`, `test_deleted_photo_entry_is_found`, `test_photo_slipped_into_a_report_without_photos_is_found` |
 | M30 | Befundfoto gelöscht und die Löschung an der App vorbei eingetragen, damit sie erlaubt aussieht | Kette: „Vorgang ohne Kettenglied“ | `test_m30_faked_erasure_is_found` |
+| M31 | Bilddatei eines Schadensfotos an einer Sperre ausgetauscht oder gelöscht | „Schadensfoto #…: Bilddatei verändert“ bzw. „fehlt“ | `test_m31_swapped_damage_photo_is_found` |
+| M32 | Schadensfoto ausgetauscht und seine Prüfsumme in der Datenbank angepasst | Kette: „Vorgang wurde geändert“ | `test_m32_damage_photo_and_checksum_changed` |
+| M33 | Schadensfoto gelöscht und die Löschung an der App vorbei eingetragen | Kette: „Vorgang ohne Kettenglied“ | `test_m33_faked_damage_photo_erasure_is_found` |
 
 ## Grenzen
 
@@ -78,6 +81,9 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
   etwa wenn eine Person zu sehen ist. Das ist kein Befund, sondern ein Hinweis am Prüfbericht mit
   Tag und Grund; Eintrag und Prüfsumme bleiben. War die Datei vorher schon ausgetauscht, bleibt es
   ein Befund. Eine vorgetäuschte Löschung mit neu berechneter Kette deckt nur der Zeuge auf (wie M5).
+- **Schadensfotos (#220):** Löschen wie bei Befundfotos. Ihre Prüfsummen stehen nur in der Kette, nicht
+  in einem signierten Prüfbericht. Wer Datei und Prüfsumme tauscht und die ganze Kette neu berechnet,
+  fällt deshalb nur durch den Zeugen auf (wie M5).
 - **Import-Siegel (#223):** Es belegt den Stand direkt nach dem Import, nicht, ob die Altdaten
   vorher verändert wurden. Vor der Signatur meldet das Prüfwerkzeug „nicht prüfbar“.
 - **Kontaktdaten** stehen nicht in der Kette, weil sie gelöscht werden müssen (#63). Weichen sie

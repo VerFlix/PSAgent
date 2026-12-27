@@ -4,7 +4,7 @@
 {% block theke %}
 <h1>Rückgabe: {{ borrower }}</h1>
 {% if may_extend %}<p><a class="button" href="{% url 'counter:extend' booking.pk %}">Verlängern statt zurückgeben</a></p>{% endif %}
-<form method="post" id="ei-form" class="card sign" action="{% url 'counter:return_booking' booking.pk %}">
+<form method="post" id="ei-form" class="card sign" action="{% url 'counter:return_booking' booking.pk %}" enctype="multipart/form-data">
   {% csrf_token %}
   {% if problem %}<p class="notice error" role="alert">{{ problem }}</p>{% endif %}
   {% for error in form.non_field_errors %}<p class="notice error" role="alert">{{ error }}</p>{% endfor %}
@@ -20,6 +20,7 @@
           <span><strong>{% include "inventory/_eis.html" with part=loan.part only %}</strong> {{ loan.part.name }}
             <span class="note">fällig {{ loan.end|date:"d.m.Y" }}{% if loan.end < today %} · überfällig{% endif %}</span></span></label>
         <label class="check big damage"><input type="checkbox" name="schaden" value="{{ loan.pk }}" aria-label="Schaden an {% include "inventory/_eis.html" with part=loan.part only %}"{% if loan.pk in damaged %} checked{% endif %}> Schaden</label>
+        {% include "inventory/_damage_photos.html" with part=loan.part drafts=row.drafts photo_errors=row.photo_errors at_counter=True %}
       </li>
     {% endwith %}{% endfor %}
   </ul>
@@ -36,7 +37,7 @@
   {% for error in form.signature.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
   <p class="sign-actions">
     <button type="button" data-signature-clear="id_signature">Unterschrift löschen</button>
-    <button type="submit" name="zuruecknehmen" value="1" class="primary big">Zurücknehmen</button>
+    <button type="submit" name="zuruecknehmen" value="1" data-after-photos class="primary big">Zurücknehmen</button>
   </p>
 </form>
 <p><a class="button" href="{% url 'counter:returns' %}">Zurück zur Liste</a></p>

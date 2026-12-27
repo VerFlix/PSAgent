@@ -1,0 +1,8 @@
+{# Festgehaltene Befund- oder Schadensfotos (#219, #220); braucht `photos` und `part`. Sind Fotos abgeschaltet (#221), steht da nur ein Link. #}
+{% if photos %}<div class="finding-photos">
+  {% for photo in photos %}
+  {% if photo.erasure %}<span class="hint">{{ photo.label }} am {{ photo.erasure.at|date:"d.m.Y" }} gelöscht (<a href="{{ photo.page_url }}">Grund</a>)</span>
+  {% elif request.user.show_photos %}<a class="thumb" href="{{ photo.page_url }}"><img src="{{ photo.small_url }}" loading="lazy" alt="{{ photo.label }} zu {{ part.name }}, groß ansehen"></a>
+  {% else %}<a href="{{ photo.page_url }}">Foto ansehen</a>{% endif %}
+  {% endfor %}
+</div>{% endif %}

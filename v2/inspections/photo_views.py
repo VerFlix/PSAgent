@@ -6,15 +6,14 @@ Zwischenspeicher: Ein gelöschtes Foto ist damit überall sofort weg.
 """
 
 from django.contrib import messages
-from django.core.exceptions import SuspiciousOperation
-from django.db.models.fields.files import FieldFile
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.cache import add_never_cache_headers
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
+from core.photo_views import jpeg
 from inspections import photos, services
 from inspections.models import ResultPhoto, RoundPhoto, RoundState, SignedProtocol
 from inspections.services import InspectionError
@@ -24,16 +23,6 @@ from inventory.timeline import actor_name
 def _actor(request: HttpRequest) -> User:
     assert isinstance(request.user, User)  # noqa: S101 – von requires() geprüft
     return request.user
-
-
-def _jpeg(file: FieldFile) -> FileResponse:
-    try:
-        content = file.open("rb")
-    except (OSError, ValueError, SuspiciousOperation) as error:
-        raise Http404("Die Bilddatei fehlt.") from error
-    response = FileResponse(content, content_type="image/jpeg")
-    add_never_cache_headers(response)
-    return response
 
 
 # --- Offene Runde: nur für die prüfende Person ---
@@ -46,13 +35,13 @@ def _own(request: HttpRequest, pk: int) -> RoundPhoto:
 @requires(Right.INSPECT)
 @require_GET
 def round_photo_small(request: HttpRequest, pk: int) -> FileResponse:
-    return _jpeg(_own(request, pk).thumbnail)
+    return jpeg(_own(request, pk).thumbnail)
 
 
 @requires(Right.INSPECT)
 @require_GET
 def round_photo_large(request: HttpRequest, pk: int) -> FileResponse:
-    return _jpeg(_own(request, pk).image)
+    return jpeg(_own(request, pk).image)
 
 
 # --- Festgehaltene Befundfotos ---
@@ -70,7 +59,7 @@ def _visible(request: HttpRequest, pk: int) -> ResultPhoto:
     if (
         round_.state() in (RoundState.SIGNED, RoundState.LEGACY)
         or round_.inspector_id == actor.pk
-        or has_right(actor, Right.ERASE_RESULT_PHOTO)
+        or has_right(actor, Right.ERASE_PHOTO_FILE)
     ):
         return photo
     raise Http404
@@ -80,7 +69,7 @@ def _file(request: HttpRequest, pk: int, field: str) -> FileResponse:
     photo = _visible(request, pk)
     if photos.erasure_of(photo) is not None:
         raise Http404("Die Bilddatei ist gelöscht.")
-    return _jpeg(getattr(photo, field))
+    return jpeg(getattr(photo, field))
 
 
 @requires(Right.REPORTS)
@@ -109,15 +98,17 @@ def result_photo(request: HttpRequest, pk: int) -> HttpResponse:
         {
             "photo": photo,
             "result": photo.result,
+            "part": photo.result.part,
+            "erase_url": reverse("inspections:result_photo_erase", args=[photo.pk]),
             "erasure": erasure,
             "erased_by": actor_name(erasure.actor) if named and erasure is not None else "",
             "has_report": SignedProtocol.objects.filter(round=photo.result.round_id).exists(),
-            "may_erase": erasure is None and has_right(request.user, Right.ERASE_RESULT_PHOTO),
+            "may_erase": erasure is None and has_right(request.user, Right.ERASE_PHOTO_FILE),
         },
     )
 
 
-@requires(Right.ERASE_RESULT_PHOTO)
+@requires(Right.ERASE_PHOTO_FILE)
 @require_POST
 def result_photo_erase(request: HttpRequest, pk: int) -> HttpResponse:
     photo = _visible(request, pk)

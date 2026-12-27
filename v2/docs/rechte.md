@@ -25,7 +25,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | Export mit Personendaten | ✓ | ✓ | – | – | – |
 | Prüfungsrunde, entsperren, aussondern, nächste Prüfung setzen | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Bilddatei eines Befundfotos löschen (mit Pflichtgrund; Eintrag und Prüfsumme bleiben) | ✓ | ✓ | – | – | – |
+| Bilddatei eines Befund- oder Schadensfotos löschen (mit Pflichtgrund; Eintrag und Prüfsumme bleiben) | ✓ | ✓ | – | – | – |
 | Import-Siegel des Altbestands signieren | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Klärungsliste nach dem Notbetrieb bearbeiten | ✓ | ✓ | – | – | – |
 | Löschsperre für Entleiherdaten setzen und aufheben (mit Pflichtgrund) | ✓ | ✓ | – | – | – |
@@ -188,9 +188,13 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Runde signiert ist, sieht sie jede angemeldete Rolle, wie den Kommentar. Ist versehentlich eine
   Person zu sehen, löschen Admin oder PSA-Sachkundige die Bilddatei, auch ohne gültige Sachkunde
   (wie bei der Löschsperre), mit Pflichtgrund. Eintrag und Prüfsumme bleiben.
+- Fotos vom Schaden (#220, Felix, 27.12.2026): Aufnehmen gehört zu „Sperren …“ (ab Verleiher), an
+  der Theke bei „Schaden melden“ und bei der Rückgabe mit Schaden, sonst auf der Teileseite. Bis
+  zur Sperre sieht und entfernt jede Person nur ihre eigenen Fotos. Danach lässt sich nichts mehr
+  hinzufügen oder entfernen; ansehen und Bilddatei löschen wie bei Befundfotos.
 - Schalter „Fotos anzeigen“ (#221, Felix, 27.12.2026): gilt je Konto für Prüfmodus, Teileliste und
-  Teileseite, bei Befundfotos (#219) auch für den Prüfbericht; dort steht dann der Link „Foto
-  ansehen“. Er gehört zu „Eigenes Konto und Startseite“, jede Rolle schaltet nur für sich. Aus
+  Teileseite, bei Befund- und Schadensfotos (#219, #220) auch für den Prüfbericht; dort steht dann
+  der Link „Foto ansehen“. Er gehört zu „Eigenes Konto und Startseite“, jede Rolle schaltet nur für sich. Aus
   heißt, der Server liefert auf diesen Seiten keine Fotos aus; an Rechten ändert er nichts. Die
   Theke und „Reservieren oder ausgeben“ (#222) zeigen Fotos immer.
 - QR-Etiketten (#14): drucken gehört zu „Teile anlegen, Beschreibung, Fotos und GAL pflegen …“ (ab

@@ -14,6 +14,7 @@ from django.conf import settings
 from django.http import HttpResponse
 from django.test import Client
 from django.urls import reverse
+from django.utils.html import strip_tags
 
 from accounts.devices import register_device
 from accounts.models import Role, User
@@ -326,7 +327,7 @@ def test_report_damage_locks_the_part(
     rope = make_part("DAV-HL-S-21", designation="Einfachseil 50 m")
 
     chosen = client_lender.post(DAMAGE, {"ei": "DAV-HL-S-21"}).content.decode()
-    assert "DAV-HL-S-21 Einfachseil 50 m" in chosen
+    assert "DAV-HL-S-21 Einfachseil 50 m" in strip_tags(chosen)
     response = client_lender.post(
         DAMAGE,
         {

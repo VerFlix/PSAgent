@@ -13,6 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from accounts.models import Role, User
+from core.photo_files import MAX_PHOTOS
 from inspections import services
 from inspections.models import (
     InspectionResult,
@@ -213,7 +214,7 @@ def test_box_offers_no_more_than_the_limit(
         add_url(round_, part), {"foto": [upload(color) for color in colors]}, headers=HTMX
     ).content.decode()
 
-    assert RoundPhoto.objects.count() == services.MAX_PHOTOS
+    assert RoundPhoto.objects.count() == MAX_PHOTOS
     assert "höchstens 5 Fotos je Teil" in text and 'type="file"' not in text
 
 

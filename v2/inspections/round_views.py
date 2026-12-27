@@ -19,7 +19,6 @@ from urllib.parse import unquote
 
 from django import forms
 from django.contrib import messages
-from django.core.files.uploadedfile import UploadedFile
 from django.db.models import Exists, OuterRef
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -28,6 +27,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import User
 from accounts.rights import Right, requires
+from core import photo_views
+from core.photo_files import MAX_PHOTOS
 from core.widgets import IsoDateInput
 from inspections import protocol, services
 from inspections.models import (
@@ -41,8 +42,8 @@ from inspections.models import (
 )
 from inspections.services import InspectionError
 from inspections.signature import MAX_BYTES, SignatureError
+from inventory import damage_photos
 from inventory.models import Part
-from inventory.photos import MAX_BYTES as MAX_PHOTO_BYTES
 from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, InventoryError
 
@@ -81,6 +82,16 @@ def _comment_photos(round_: InspectionRound) -> dict[int, list[RoundPhoto]]:
 def _context(round_: InspectionRound, actor: User) -> dict[str, Any]:
     suggestion = services.suggest_next_due(12)
     pending = services.pending_parts(round_)
+    results = list(round_.current_results())
+    locks = {
+        part.pk: part.current_lock() for part in (*pending, *(result.part for result in results))
+    }
+    damaged = damage_photos.for_events(locks.values())  # Fotos vom Schaden (#220)
+
+    def lock_of(part: Part) -> dict[str, Any]:
+        lock = locks[part.pk]
+        return {"lock": lock, "damage_photos": damaged.get(lock.pk, []) if lock else []}
+
     photos = photos_for(pending) if actor.show_photos else {}  # abschaltbar (#221)
     comment_photos = _comment_photos(round_)
     return {
@@ -90,14 +101,19 @@ def _context(round_: InspectionRound, actor: User) -> dict[str, Any]:
                 "part": part,
                 "photo": photos.get(part.pk),
                 "comment_photos": comment_photos.get(part.pk, []),
+                **lock_of(part),
             }
             for part in pending
         ],
         "results": [
-            {"result": result, "comment_photos": comment_photos.get(result.part_id, [])}
-            for result in round_.current_results()
+            {
+                "result": result,
+                "comment_photos": comment_photos.get(result.part_id, []),
+                **lock_of(result.part),
+            }
+            for result in results
         ],
-        "max_photos": services.MAX_PHOTOS,
+        "max_photos": MAX_PHOTOS,
         "outcomes": Outcome.choices,
         "suggestion": suggestion,
         "suggestion_short": services.suggest_next_due(6),
@@ -220,24 +236,14 @@ def round_drop(request: HttpRequest, pk: int, part_pk: int) -> HttpResponse:
 # --- Fotos zum Kommentar (#219) ---
 
 
-def _uploads(request: HttpRequest) -> "list[UploadedFile[Any]]":
-    """Zwei Felder gleichen Namens (Kamera, Datei wählen); leere fallen weg."""
-    return [file for file in request.FILES.getlist("foto") if file.size]
-
-
 def _store_photos(request: HttpRequest, round_: InspectionRound, part: Part) -> list[str]:
-    """Nimmt die hochgeladenen Fotos an; gibt die Fehlermeldungen zurück, jede einmal."""
-    errors = []
-    for upload in _uploads(request):
-        name = upload.name or "Die Datei"
-        if (upload.size or 0) > MAX_PHOTO_BYTES:
-            errors.append(f"{name} ist größer als {MAX_PHOTO_BYTES // 2**20} MB.")
-            continue
-        try:
-            services.add_photo(round_, part, upload.read(), name, actor=_actor(request))
-        except InspectionError as error:
-            errors.append(str(error))
-    return list(dict.fromkeys(errors))
+    """Nimmt die hochgeladenen Fotos an; gibt die Fehlermeldungen zurück."""
+    actor = _actor(request)
+    return photo_views.store(
+        photo_views.uploads(request, "foto"),
+        lambda content, name: services.add_photo(round_, part, content, name, actor=actor),
+        InspectionError,
+    )
 
 
 def _photos_answer(
@@ -252,7 +258,7 @@ def _photos_answer(
         "round": round_,
         "part": part,
         "comment_photos": _comment_photos(round_).get(part.pk, []),
-        "max_photos": services.MAX_PHOTOS,
+        "max_photos": MAX_PHOTOS,
         "errors": errors,
         "recorded": round_.results.filter(part=part).exists(),
     }
@@ -264,7 +270,7 @@ def _photos_answer(
 def round_photo_add(request: HttpRequest, pk: int, part_pk: int) -> HttpResponse:
     round_ = _own_round(request, pk)
     part = get_object_or_404(Part, pk=part_pk)
-    if _uploads(request):
+    if photo_views.uploads(request, "foto"):
         errors = _store_photos(request, round_, part)
     else:
         errors = ["Bitte ein Foto auswählen oder aufnehmen."]

@@ -16,7 +16,9 @@ from inspections.models import (
     ResultPhotoErasure,
     RoundEvent,
 )
-from inventory.models import PartEvent
+from inventory import damage_photos
+from inventory.models import DamagePhoto, DamagePhotoErasure, EventKind, PartEvent
+from inventory.services import record_event
 from tests.helpers import make_photo, signed_inspection
 from tests.inspections.conftest import MakePart
 
@@ -27,6 +29,8 @@ TABLES = (
     "inspections_resultphoto",
     "inspections_resultphotoerasure",
     "inventory_partevent",
+    "inventory_damagephoto",
+    "inventory_damagephotoerasure",
 )
 UPDATES = {
     "inspections_inspectionround": "inspector_name = 'geändert'",
@@ -35,6 +39,8 @@ UPDATES = {
     "inspections_resultphoto": "sha256 = repeat('0', 64)",
     "inspections_resultphotoerasure": "reason = 'geändert'",
     "inventory_partevent": "comment = 'geändert'",
+    "inventory_damagephoto": "sha256 = repeat('0', 64)",
+    "inventory_damagephotoerasure": "reason = 'geändert'",
 }
 
 
@@ -45,6 +51,8 @@ MODELS = [
     ResultPhoto,
     ResultPhotoErasure,
     PartEvent,
+    DamagePhoto,
+    DamagePhotoErasure,
 ]
 
 
@@ -60,6 +68,11 @@ def signed(make_part: MakePart, inspector: User, settings: Any, tmp_path: Path) 
     services.record_result(round_, part, Outcome.DEFECT, actor=inspector, comment="Naht offen")
     services.close_round(round_, actor=inspector)
     services.erase_photo(ResultPhoto.objects.get(), "Person im Bild", actor=inspector)
+    # Schadensfoto (#220) mit gelöschter Bilddatei
+    damage_photos.add_draft(part, make_photo(), "f.jpg", actor=inspector)
+    record_event(part, EventKind.LOCKED, actor=inspector, comment="Naht offen")
+    damage_photos.attach(part, actor=inspector)
+    damage_photos.erase(DamagePhoto.objects.get(), "Person im Bild", actor=inspector)
 
 
 @pytest.mark.parametrize("table", TABLES)

@@ -24,7 +24,7 @@ from core import images
 from inventory.models import Component, EventKind, Part, Photo
 from inventory.services import InventoryError
 
-MAX_BYTES = 25 * 1024 * 1024
+MAX_BYTES = images.MAX_BYTES
 
 ModelKey = tuple[str, str]
 

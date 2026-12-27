@@ -36,12 +36,14 @@ from inspections.models import (
     SignedProtocol,
 )
 from inspections.signature import SignatureError, stamp
-from inventory.models import Component
+from inventory import damage_photos
+from inventory.models import Component, DamagePhoto, EventKind
 from inventory.services import (
     InventoryError,
     attach_document,
     create_product,
     link_document,
+    record_event,
     update_component,
 )
 from legacy import seal
@@ -678,6 +680,66 @@ def test_m30_faked_erasure_is_found(inspector: User, make_part: MakePart) -> Non
 
     assert code == 1
     assert "Vorgang ohne Kettenglied" in text
+
+
+# --- M31–M33: Schadensfotos (#220) ---
+
+
+def damage_photo(inspector: User, make_part: MakePart) -> DamagePhoto:
+    part = make_part()
+    damage_photos.add_draft(part, make_photo("red"), "f.jpg", actor=inspector)
+    record_event(part, EventKind.LOCKED, actor=inspector, comment="Naht offen")
+    assert damage_photos.attach(part, actor=inspector) == ""
+    return DamagePhoto.objects.get()
+
+
+@pytest.mark.usefixtures("media_root")
+def test_m31_swapped_damage_photo_is_found(inspector: User, make_part: MakePart) -> None:
+    photo = damage_photo(inspector, make_part)
+    assert check()[0] == 0
+    Path(photo.thumbnail.path).write_bytes(make_photo("green"))
+
+    code, text = check()
+    assert code == 1 and f"{photo}: Bilddatei verändert." in text
+
+    Path(photo.thumbnail.path).unlink()
+
+    code, text = check()
+    assert code == 1 and f"{photo}: Bilddatei fehlt." in text
+
+
+@pytest.mark.usefixtures("media_root")
+def test_m32_damage_photo_and_checksum_changed(inspector: User, make_part: MakePart) -> None:
+    photo = damage_photo(inspector, make_part)
+    content = make_photo("green")
+    Path(photo.image.path).write_bytes(content)
+    tamper(
+        "inventory_damagephoto",
+        "UPDATE inventory_damagephoto SET sha256 = %s WHERE id = %s",
+        [hashlib.sha256(content).hexdigest(), photo.pk],
+    )
+
+    code, text = check()
+
+    assert code == 1 and "inventory.DamagePhoto" in text and "Vorgang wurde geändert" in text
+    assert "Bilddatei verändert" not in text  # nur die Kette deckt es auf
+
+
+@pytest.mark.usefixtures("media_root")
+def test_m33_faked_damage_photo_erasure_is_found(inspector: User, make_part: MakePart) -> None:
+    photo = damage_photo(inspector, make_part)
+    for file in (photo.image, photo.thumbnail):
+        Path(file.path).unlink()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO inventory_damagephotoerasure (photo_id, reason, found, at)"
+            " VALUES (%s, 'Person im Bild', 'intact', now())",
+            [photo.pk],
+        )
+
+    code, text = check()
+
+    assert code == 1 and "Vorgang ohne Kettenglied" in text
 
 
 def test_every_catalog_entry_has_a_numbered_test() -> None:

@@ -32,12 +32,12 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
-from core import chain, images
+from core import chain, images, photo_files
+from core.photo_files import MAX_PHOTOS, FileState
 from inspections import photos, protocol, signature
 from inspections.models import (
     EFFECTIVE_KINDS,
     OUTCOMES_WITH_COMMENT,
-    FileState,
     InspectionResult,
     InspectionRound,
     Outcome,
@@ -56,9 +56,6 @@ from inspections.models import (
 from inspections.signature import SignatureError
 from inventory.models import Component, EventKind, Part, normalize_ei
 from inventory.services import record_event
-
-# So viele Fotos passen zu einem Prüfergebnis (#219).
-MAX_PHOTOS = 5
 
 
 class InspectionError(ValueError):
@@ -245,7 +242,7 @@ def drop(round_: InspectionRound, part: Part, *, actor: User | None) -> None:
     _require_state(round_, RoundState.OPEN)
     if round_.results.filter(part=part).exists():
         raise InspectionError(f"{part} hat schon ein Ergebnis; bitte das Ergebnis ändern.")
-    photos.discard(RoundPhoto.objects.filter(entry__round=round_, entry__part=part))
+    photo_files.discard(RoundPhoto.objects.filter(entry__round=round_, entry__part=part))
     RoundPart.objects.filter(round=round_, part=part).delete()
 
 
@@ -293,7 +290,7 @@ def remove_photo(round_: InspectionRound, photo: RoundPhoto, *, actor: User | No
     _require_state(round_, RoundState.OPEN)
     if photo.entry.round_id != round_.pk:
         raise InspectionError(f"Das Foto gehört nicht zu {round_}.")
-    photos.discard([photo])
+    photo_files.discard([photo])
 
 
 @transaction.atomic
@@ -303,7 +300,7 @@ def erase_photo(photo: ResultPhoto, reason: str, *, actor: User | None) -> Resul
     Für Admin und PSA-Sachkundige, etwa wenn eine Person zu sehen ist. Eintrag und Prüfsummen
     bleiben, die Signatur gilt weiter; der Prüfknopf nennt die Löschung mit Grund.
     """
-    require(actor, Right.ERASE_RESULT_PHOTO)
+    require(actor, Right.ERASE_PHOTO_FILE)
     if not reason.strip():
         raise InspectionError("Das Löschen eines Befundfotos braucht einen Grund.")
     photo = ResultPhoto.objects.select_for_update().get(pk=photo.pk)
@@ -529,7 +526,7 @@ def _create_protocol(
 def _verify_photos(round_: InspectionRound) -> None:
     """Signiert wird nur, wenn die Bilddateien noch die vom Abschluss sind (#219)."""
     for photo in photos.of_round(round_):
-        state = photos.file_state(photo)
+        state = photo_files.file_state(photo)
         if state != FileState.INTACT and photos.erasure_of(photo) is None:
             raise InspectionError(
                 f"{photo} von {round_}: Bilddatei {state.label}. Bitte abbrechen und neu erfassen."
@@ -745,7 +742,7 @@ def cancel_round(round_: InspectionRound, *, actor: User | None, comment: str) -
     _require_state(round_, RoundState.OPEN, RoundState.CLOSED)
     if not comment.strip():
         raise InspectionError("Ein Abbruch braucht einen Kommentar.")
-    photos.discard(RoundPhoto.objects.filter(entry__round=round_))
+    photo_files.discard(RoundPhoto.objects.filter(entry__round=round_))
     for photo in photos.of_round(round_):
         if photos.erasure_of(photo) is None:
             photos.erase(photo, "Prüfungsrunde abgebrochen", actor=actor)

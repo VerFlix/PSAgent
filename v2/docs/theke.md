@@ -33,6 +33,10 @@ Weitere Wege an der Theke:
   Rückgabe. Antippen zeigt das Foto groß (nicht bei den Vorschlägen, dort wählt es das Teil). Das
   Foto hilft nur beim Erkennen, es zählt die EI. Gepflegt wird es auf der Teileseite, ab
   Trainer/Materialwart (#216).
+- **Foto vom Schaden** (#220, freiwillig): bei „Schaden melden“ und bei der Rückgabe je Teil, an dem
+  „Schaden“ angekreuzt ist. „Schaden melden“ zeigt zuerst das Foto des Teils zum Vergleichen. Das
+  Foto steht danach in der Zeitleiste der Teileseite und im Prüfmodus beim Hinweis „ist gesperrt“.
+  Gesperrt wird immer, auch wenn ein Foto scheitert. Der Kommentar bleibt Pflicht wie bisher.
 - **Tauschen** (#218): in „Teile“ zeigt der Knopf alle Teile, die für die Zeile frei sind, als
   Bilder; bei Gurten nur passende Größen, genau passende zuerst. Antippen übernimmt das Teil,
   „Abbrechen“ lässt die Zeile, wie sie ist. Der Server prüft das Teil dabei erneut. Von Hand

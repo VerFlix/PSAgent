@@ -9,6 +9,8 @@ from io import BytesIO
 
 from PIL import Image, ImageOps
 
+# Größte hochgeladene Datei.
+MAX_BYTES = 25 * 1024 * 1024
 # Obergrenze je Foto, gelesen aus dem Dateikopf vor dem Entpacken (Schutz vor Pixelbomben).
 # Handykameras liefern meist 12–50 Megapixel.
 MAX_PIXELS = 60_000_000

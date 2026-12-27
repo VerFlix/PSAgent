@@ -2,7 +2,8 @@
 
 {% for item in items %}- {{ item.name }}{% if item.eis %} (EI {{ item.eis }}){% endif %}
   gesperrt am {{ item.event.at|date:"d.m.Y H:i" }}{% if item.actor %} von {{ item.actor }}{% endif %}{% if item.from_inspection %}, aus einer PSA-Prüfung{% endif %}
-  Kommentar: {{ item.comment }}
+  Kommentar: {{ item.comment }}{% if item.photos %}
+  Foto vom Schaden: {% if item.photos == 1 %}1 Foto{% else %}{{ item.photos }} Fotos{% endif %} auf der Teileseite{% endif %}
   Stand jetzt: {{ item.status }}
   {{ item.link }}
 

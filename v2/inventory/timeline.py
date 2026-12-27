@@ -15,6 +15,7 @@ from inventory.models import Part
 
 if TYPE_CHECKING:
     from inspections.models import ResultPhoto
+    from inventory.models import DamagePhoto
 
 
 @dataclass(frozen=True)
@@ -25,7 +26,8 @@ class Entry:
     detail: str
     actor: str
     booking_id: int | None = None
-    photos: tuple["ResultPhoto", ...] = ()  # Befundfotos der Prüfung (#219)
+    # Befundfotos der Prüfung (#219), Schadensfotos der Sperre (#220)
+    photos: "tuple[ResultPhoto | DamagePhoto, ...]" = ()
 
 
 def actor_name(user: object, fallback: str = "") -> str:
@@ -39,8 +41,11 @@ def actor_name(user: object, fallback: str = "") -> str:
 def timeline(part: Part, *, with_names: bool) -> list[Entry]:
     """Alle Einträge zum Teil, neueste zuerst."""
     from inspections.models import EFFECTIVE_KINDS, InspectionResult, ResultPhoto, RoundEvent
+    from inventory.damage_photos import for_events
     from lending.models import LoanEvent
 
+    events = list(part.events.select_related("actor"))
+    damaged = for_events(events)
     entries = [
         Entry(
             event.at,
@@ -48,8 +53,9 @@ def timeline(part: Part, *, with_names: bool) -> list[Entry]:
             event.get_kind_display(),
             event.comment,
             actor_name(event.actor, "Altsystem"),
+            photos=tuple(damaged.get(event.pk, ())),
         )
-        for event in part.events.select_related("actor")
+        for event in events
     ]
 
     effective = RoundEvent.objects.filter(kind__in=EFFECTIVE_KINDS).values("round_id")

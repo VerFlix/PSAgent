@@ -24,8 +24,9 @@ from django.apps import apps
 from django.core import serializers
 from django.db import models
 
-from inspections.models import PhotoFiles, ResultPhoto, RoundPhoto
-from inventory.models import Document, Photo
+from core.photo_files import PhotoFiles
+from inspections.models import ResultPhoto, RoundPhoto
+from inventory.models import DamagePhoto, DamagePhotoDraft, Document, Photo
 
 logger = logging.getLogger(__name__)
 
@@ -62,12 +63,14 @@ def data() -> list[dict[str, Any]]:
 def _photos() -> Iterator[tuple[str, bytes]]:
     """Fotos unter dem Namen aus `daten.json`. Ein fehlendes Foto hält die Sicherung nicht auf.
 
-    Befundfotos, deren Bilddatei mit Grund gelöscht wurde, fehlen mit Absicht.
+    Befund- und Schadensfotos, deren Bilddatei mit Grund gelöscht wurde, fehlen mit Absicht.
     """
     photos: list[Photo | PhotoFiles] = [
         *Photo.objects.order_by("pk"),
         *ResultPhoto.objects.filter(erasure__isnull=True).order_by("pk"),
         *RoundPhoto.objects.order_by("pk"),
+        *DamagePhoto.objects.filter(erasure__isnull=True).order_by("pk"),
+        *DamagePhotoDraft.objects.order_by("pk"),
     ]
     for photo in photos:
         for file in (photo.image, photo.thumbnail):

@@ -1,0 +1,37 @@
+{# Kasten für freiwillige Fotos in einem Formular (#219, #220). htmx tauscht nur ihn aus, die Eingaben daneben bleiben. #}
+{# Braucht `part`, `title`, `text`, `photos`, `field`, `add_url`, `max_photos`, `show` (Bilder oder nur Links), dazu `errors` und `photo_query`. #}
+{# Der Knopf zum Abschicken trägt `data-after-photos`; während des Hochladens ist er gesperrt. #}
+<div class="photo-box" id="fotos-{{ part.pk }}">
+  <p><strong>{{ title }}</strong> (freiwillig)</p>
+  <p class="hint">{{ text }} Bitte keine Personen fotografieren.</p>
+  {% for error in errors %}<p class="message error" role="alert">{{ error }}</p>{% endfor %}
+  {% if photos %}
+  <ul class="plain photo-row">
+    {% for photo in photos %}
+    <li>
+      {% if show %}
+      <button type="button" class="thumb" data-photo-open aria-haspopup="dialog"><img src="{{ photo.small_url }}" alt="Foto {{ forloop.counter }} von {{ photos|length }}, groß ansehen"></button>
+      <dialog class="photo-dialog" aria-label="Foto {{ forloop.counter }}">
+        <div class="photo-large photo-only">
+          <img src="{{ photo.large_url }}" loading="lazy" alt="Foto {{ forloop.counter }}">
+          <div><button type="button" class="big" data-photo-close>Schließen</button></div>
+        </div>
+      </dialog>
+      {% else %}
+      <a href="{{ photo.large_url }}" target="_blank" rel="noopener">Foto ansehen</a>
+      {% endif %}
+      <button type="submit" class="link" aria-label="Entfernen: Foto {{ forloop.counter }}" formnovalidate formaction="{{ photo.remove_url }}{{ photo_query }}" hx-post="{{ photo.remove_url }}{{ photo_query }}" hx-params="none" hx-target="#fotos-{{ part.pk }}" hx-swap="outerHTML">Entfernen</button>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if photos|length < max_photos %}
+  <div class="file-buttons">
+    <label class="file-button only-touch">Foto aufnehmen<input id="foto-kamera-{{ part.pk }}" type="file" name="{{ field }}" accept="image/jpeg,image/png" capture="environment" hx-post="{{ add_url }}{{ photo_query }}" hx-trigger="change" hx-encoding="multipart/form-data" hx-params="{{ field }}" hx-target="#fotos-{{ part.pk }}" hx-swap="outerHTML" hx-indicator="#fotos-{{ part.pk }}" hx-disabled-elt="next [data-after-photos]"></label>
+    <label class="file-button">Foto auswählen<input id="foto-datei-{{ part.pk }}" type="file" name="{{ field }}" accept="image/jpeg,image/png" multiple hx-post="{{ add_url }}{{ photo_query }}" hx-trigger="change" hx-encoding="multipart/form-data" hx-params="{{ field }}" hx-target="#fotos-{{ part.pk }}" hx-swap="outerHTML" hx-indicator="#fotos-{{ part.pk }}" hx-disabled-elt="next [data-after-photos]"></label>
+  </div>
+  <p class="uploading hint" role="status">Foto wird hochgeladen …</p>
+  {% else %}
+  <p class="hint">Mehr als {{ max_photos }} Fotos je Teil sind nicht möglich.</p>
+  {% endif %}
+</div>

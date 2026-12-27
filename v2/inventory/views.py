@@ -23,8 +23,10 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from accounts.confirm import requires_yubikey
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
+from core.photo_files import MAX_PHOTOS
 from inspections.services import next_inspection_due, next_inspections_due
-from inventory import documents, export, labels, lock_digest, photos, sizes
+from inventory import damage_photos, documents, export, labels, lock_digest, photos, sizes
+from inventory.damage_photo_views import take_uploads
 from inventory.forms import (
     CommentForm,
     ComponentEditFormSet,
@@ -165,6 +167,7 @@ def part_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "next_due": next_inspection_due(part),
         "no_ppe": part.has_no_ppe(),
         "timeline": timeline(part, with_names=has_right(user, Right.LEND)),
+        "max_photos": MAX_PHOTOS,
         "documents": part.documents.order_by("title"),
         "may_lock": status not in (PartStatus.LOCKED, PartStatus.RETIRED)
         and has_right(user, Right.LOCK),
@@ -177,6 +180,8 @@ def part_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "comment_form": CommentForm(),
         "lock_storage": LOCK_STORAGE,
     }
+    if context["may_lock"]:
+        context["drafts"] = damage_photos.drafts(_actor(request), [part]).get(part.pk, [])
     return render(request, "inventory/part_detail.html", context)
 
 
@@ -379,33 +384,49 @@ def system_component_row(request: HttpRequest) -> HttpResponse:
 # --- Sperren und Entsperren ---
 
 
-def _event(request: HttpRequest, pk: int, kind: EventKind, done: str) -> HttpResponse:
+def _event(
+    request: HttpRequest, pk: int, kind: EventKind, done: str
+) -> tuple[HttpResponse, PartEvent | None]:
+    """Vorgang erfassen; zurück zur Teileseite, dazu der Vorgang, wenn es geklappt hat."""
     part = get_object_or_404(Part, pk=pk)
+    back = redirect("inventory:part_detail", pk=part.pk)
     form = CommentForm(request.POST)
     if not form.is_valid():
         messages.error(request, f"„{kind.label}“ braucht einen Kommentar.")
-        return redirect("inventory:part_detail", pk=part.pk)
+        return back, None
+    comment = form.cleaned_data["comment"]
     try:
-        record_event(part, kind, actor=_actor(request), comment=form.cleaned_data["comment"])
+        event = record_event(part, kind, actor=_actor(request), comment=comment)
     except InventoryError as error:
         messages.error(request, str(error))
-    else:
-        messages.success(request, f"{part} {done}.")  # Sperrlager-Hinweis steht auf der Seite
-    return redirect("inventory:part_detail", pk=part.pk)
+        return back, None
+    messages.success(request, f"{part} {done}.")  # Sperrlager-Hinweis steht auf der Seite
+    return back, event
 
 
 @requires(Right.LOCK)
 @require_POST
 def part_lock(request: HttpRequest, pk: int) -> HttpResponse:
-    """Sperren: jede Rolle ab Verleiher, jederzeit, mit Pflichtkommentar."""
-    return _event(request, pk, EventKind.LOCKED, "gesperrt")
+    """Sperren: jede Rolle ab Verleiher, jederzeit, mit Pflichtkommentar, auf Wunsch mit Foto.
+
+    Die Sperre hängt nie am Foto (#220): Scheitert eins, gibt es dazu nur eine Meldung.
+    """
+    part = get_object_or_404(Part, pk=pk)
+    problems = take_uploads(request, part)
+    response, event = _event(request, pk, EventKind.LOCKED, "gesperrt")
+    if event is not None:
+        problems.append(damage_photos.attach(part, actor=_actor(request)))
+    for problem in filter(None, problems):
+        messages.warning(request, problem)
+    return response
 
 
 @requires(Right.INSPECT)
 @require_POST
 def part_unlock(request: HttpRequest, pk: int) -> HttpResponse:
     """Entsperren: nur mit gültiger Sachkunde, mit Pflichtkommentar."""
-    return _event(request, pk, EventKind.UNLOCKED, "entsperrt")
+    response, _ = _event(request, pk, EventKind.UNLOCKED, "entsperrt")
+    return response
 
 
 # --- Bearbeiten (Parität 3) ---

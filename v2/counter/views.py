@@ -624,15 +624,16 @@ def finish(
 ) -> HttpResponse:
     """Vorgang abgeschlossen: ggf. Quittung, Meldung, am Vereinsgerät abmelden (#127)."""
     clear(request)
+    notes = [note] if note is not None else []
     if booking is not None and receipt is not None:
         try:
-            note = (messages.SUCCESS, receipts.send(booking, receipt))
+            notes.append((messages.SUCCESS, receipts.send(booking, receipt)))
         except receipts.ReceiptError as error:
-            note = (messages.WARNING, str(error))
+            notes.append((messages.WARNING, str(error)))
     logged_out = finish_operation(request)
     messages.success(request, f"{text} Abgemeldet." if logged_out else text)
-    if note is not None:
-        messages.add_message(request, *note)
+    for level, line in notes:
+        messages.add_message(request, level, line)
     return redirect("accounts:login" if logged_out else "counter:home")
 
 
