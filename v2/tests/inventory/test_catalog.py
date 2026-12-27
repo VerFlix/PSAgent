@@ -355,6 +355,42 @@ def test_merge(make_product: MakeProduct, trainer: User, actor: User) -> None:
     assert_sound()
 
 
+@pytest.mark.parametrize("own", ["target", "source"])
+def test_merge_keeps_different_standards_of_the_parts(
+    make_product: MakeProduct, trainer: User, own: str
+) -> None:
+    """Die Ausgabe der Norm gehört zum Gurt: Ohne Norm am Ziel verliert kein Teil seine eigene."""
+    old = make_product(model_name="Kestrel", standard="EN 12277:2007")
+    new = make_product(model_name="Kestrel", standard="EN 12277:2015")
+    model = change(model_of(old), trainer, standard="")
+    typo = make_product(model_name="Kestrl", standard="EN 12277:2015")
+    if own == "source":
+        update_component(first(old), actor=trainer, model_name="Kestrl")
+
+    planned = catalog.merge_plan(model, [model_of(typo)])
+    merged = catalog.apply(planned, actor=trainer)
+
+    assert merged.standard == "" and planned.model_changes == []
+    assert "standard" not in {change.field for change in planned.changes}
+    assert [texts(part)[1:] for part in (old, new, typo)] == [
+        ("Kestrel", "EN 12277:2007"),
+        ("Kestrel", "EN 12277:2015"),
+        ("Kestrel", "EN 12277:2015"),
+    ]
+    assert_sound()
+
+
+def test_merge_takes_no_standard_when_the_models_disagree(
+    make_product: MakeProduct, trainer: User
+) -> None:
+    target = make_product(model_name="Kestrel", standard="")
+    others = [make_product(model_name=n, standard=s) for n, s in (("A", "EN 1"), ("B", "EN 2"))]
+
+    planned = catalog.merge_plan(model_of(target), [model_of(part) for part in others])
+
+    assert planned.values["standard"] == ""
+
+
 def test_merge_keeps_one_photo(
     make_product: MakeProduct,
     trainer: User,

@@ -7,7 +7,7 @@
 - Eine GAL am Modell gilt sofort für alle vorhandenen und neuen Teile; GAL am einzelnen Teil
   bleiben.
 - Ähnliche Schreibweisen sind nur ein Vorschlag; jedes Zusammenführen bestätigt ein Mensch.
-- Eine leere Norm am Modell ersetzt nie die Norm am Teil.
+- Eine leere Norm am Modell ersetzt nie die Norm am Teil, auch nicht beim Zusammenführen.
 
 Wer ein Teil anlegt oder ändert, ordnet es über `inventory.services` dem Modell zu. Alles hier ab
 Trainer/Materialwart (Rechtetabelle, „Teile anlegen, Beschreibung, Fotos und GAL pflegen“).
@@ -224,10 +224,24 @@ def plan(
     )
 
 
+def _merged_standard(target: EquipmentModel, sources: Sequence[EquipmentModel]) -> str:
+    """Die Norm des Ziels; fehlt sie, die der anderen, wenn kein Teil dabei seine eigene verliert.
+
+    Die Ausgabe der Norm (z. B. EN 12277:2007) gehört zum einzelnen Teil. Eine leere Norm am Modell
+    kann Absicht sein und bleibt leer, sobald Teile oder Modelle verschiedene Angaben haben.
+    """
+    offered = {source.standard for source in sources if source.standard}
+    if target.standard or not offered:
+        return target.standard
+    own = components_in_stock([target, *sources]).values_list("standard", flat=True)
+    found = offered | {text for text in map(clean_text, own) if text}
+    return found.pop() if len(found) == 1 else ""
+
+
 def merge_plan(target: EquipmentModel, sources: Sequence[EquipmentModel]) -> Plan:
-    """Zusammenführen: Es gelten die Angaben des Ziels; nur eine fehlende Norm kommt dazu."""
-    values = values_of(target)
-    values["standard"] = next((m.standard for m in (target, *sources) if m.standard), "")
+    """Zusammenführen: Es gelten die Angaben des Ziels; eine fehlende Norm kommt nur dazu, wenn
+    sie eindeutig ist."""
+    values = values_of(target) | {"standard": _merged_standard(target, sources)}
     return plan(target, values, sources)
 
 

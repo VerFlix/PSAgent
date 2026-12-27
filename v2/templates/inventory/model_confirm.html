@@ -15,6 +15,7 @@
     <tbody>{% for label, old, new in plan.model_changes %}<tr><td>{{ label }}</td><td>{{ old|default:"–" }}</td><td><strong>{{ new|default:"–" }}</strong></td></tr>{% endfor %}</tbody>
   </table></div>
   {% endif %}
+  {% if plan.sources and not plan.values.standard %}<p>„gem. EN“ bleibt am Modell leer: Jedes Teil behält seine eigene Angabe.</p>{% endif %}
   {% if plan.rows %}
   <h2>An den Teilen</h2>
   {% include "inventory/_model_changes.html" with rows=plan.rows old_label="bisher" new_label="neu" %}

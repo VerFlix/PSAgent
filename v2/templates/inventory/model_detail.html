@@ -51,7 +51,7 @@
     <ul class="plain spaced">
     {% for document, count in part_documents %}
       <li>{% include "inventory/_document_link.html" %} <span class="hint">an {{ count }} von {{ parts }} Teil{{ parts|pluralize:"en" }}</span>
-        <form method="post" action="{% url 'inventory:model_gal_add' model.pk %}">{% csrf_token %}<button type="submit" name="dokument" value="{{ document.pk }}">Für das ganze Modell übernehmen</button></form></li>
+        <form method="post" action="{% url 'inventory:model_gal_add' model.pk %}">{% csrf_token %}<button type="submit" name="dokument" value="{{ document.pk }}">Für das ganze Modell übernehmen …</button></form></li>
     {% endfor %}
     </ul>
   {% endif %}

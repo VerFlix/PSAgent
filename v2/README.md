@@ -100,8 +100,9 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Produktnamen gehören von selbst dazu (Groß-/Kleinschreibung und Leerzeichen zählen nicht). Eine
   Änderung am Modell gilt für alle Teile im Bestand, vorher zeigt die Seite, für welche; je Bauteil
   bleibt der Stand in `ComponentRecord`. Die Bezeichnung eines Produkts („Klettergurt Kestrel“) folgt
-  dem Produktnamen, solange ihr niemand eine eigene gegeben hat. Ähnliche Schreibweisen schlägt die Liste vor, zusammen
-  führt sie nur, wer das bestätigt. Eine GAL am Modell gilt für alle vorhandenen und neuen Teile.
+  dem Produktnamen, solange ihr niemand eine eigene gegeben hat. Ist die Norm am Modell leer, behält
+  jedes Teil seine eigene. Ähnliche Schreibweisen schlägt die Liste vor, zusammen führt sie nur, wer
+  das bestätigt. Eine GAL am Modell gilt für alle vorhandenen und neuen Teile.
 - Mitgliedsausweis (#125): Der Strichcode des DAV-Ausweises findet bei Reservierung und Ausgabe
   die verbundene Person (Suchfeld, Handscanner oder Kamera des Tablets). Gespeichert ist nur die
   Mitgliedsnummer (Sektion/Ortsgruppe/Mitglied, 11 Ziffern), lokal am Entleiher. Der Strichcode

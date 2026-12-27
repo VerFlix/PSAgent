@@ -335,6 +335,18 @@ def test_model_with_parts_is_not_deleted(
     assert Component.objects.get().equipment_model == model
 
 
+def test_merge_page_says_that_the_standard_stays_empty(
+    client: Client, trainer: User, make_product: MakeProduct
+) -> None:
+    target = make_product(model_name="Kestrel", standard="")
+    others = [make_product(model_name=n, standard=s) for n, s in (("A", "EN 1"), ("B", "EN 2"))]
+    chosen = [model_of(part).pk for part in (target, *others)]
+
+    html = post(client, reverse("inventory:model_merge"), {"modell": chosen, "ziel": chosen[0]})
+
+    assert "„gem. EN“ bleibt am Modell leer" in html
+
+
 def test_gal_upload_adopt_and_release(
     client: Client, trainer: User, make_product: MakeProduct
 ) -> None:
@@ -346,9 +358,15 @@ def test_gal_upload_adopt_and_release(
 
     upload = SimpleUploadedFile("gal.pdf", PDF, content_type="application/pdf")
     first = post(client, address, {"gal_file": upload})
-    second = post(client, address, {"dokument": single.pk})
+    asked = post(client, address, {"dokument": single.pk})
 
+    # Erst fragen: Von den Teilen lässt sich die GAL nicht mehr entfernen.
+    assert "neu an 1 Teil im Bestand" in asked and "nicht wieder entfernen" in asked
+    assert model.documents.count() == other.documents.count() == 1
+    second = post(client, address, form_data(asked, "dokument") | {"confirm": "1"})
     assert "Teile, die sie neu haben: 2." in first and "Teile, die sie neu haben: 1." in second
+    again = post(client, address, {"dokument": single.pk, "confirm": "1"})
+    assert "gilt schon für das Modell" in again
     assert other.documents.count() == model.documents.count() == 2
     released = post(client, url("model_gal_remove", model), {"dokument": single.pk})
     assert "gilt nicht mehr für neue Teile" in released

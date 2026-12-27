@@ -185,11 +185,23 @@ def model_merge(request: HttpRequest) -> HttpResponse:
 @requires(Right.MANAGE_PARTS)
 @require_POST
 def model_gal_add(request: HttpRequest, pk: int) -> HttpResponse:
-    """GAL für alle Teile des Modells: neu, oder eine, die schon an einzelnen Teilen hängt."""
+    """GAL für alle Teile des Modells: neu, oder eine, die schon an einzelnen Teilen hängt.
+
+    Die vorhandene wird mit einem Klick gewählt; vorher fragt eine Seite nach, denn von den Teilen
+    lässt sich eine GAL nicht wieder entfernen.
+    """
     model = get_object_or_404(EquipmentModel, pk=pk)
     actor = _actor(request)
-    offered = {str(document.pk): document for document, _ in catalog.part_documents(model)}
-    document = offered.get(request.POST.get("dokument", ""))
+    wanted = request.POST.get("dokument", "")
+    if wanted.isdecimal() and model.documents.filter(pk=int(wanted)).exists():
+        messages.info(request, "Die GAL gilt schon für das Modell.")
+        return redirect("inventory:model_detail", pk=model.pk)
+    offered = {str(document.pk): (document, n) for document, n in catalog.part_documents(model)}
+    document, held = offered.get(wanted, (None, 0))
+    if document is not None and "confirm" not in request.POST:
+        parts = {component.part_id for component in catalog.components_in_stock([model])}
+        context = {"model": model, "document": document, "missing": len(parts) - held}
+        return render(request, "inventory/model_gal_confirm.html", context)
     form = GalRequiredForm(request.POST, request.FILES)
     if document is None and not form.is_valid():
         return _detail(request, model, form)

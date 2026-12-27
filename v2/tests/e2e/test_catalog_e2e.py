@@ -10,7 +10,7 @@ from playwright.sync_api import Page, expect
 from accounts.models import Role
 from inventory.models import EquipmentModel, Part
 from inventory.photos import save_photo
-from inventory.services import create_product
+from inventory.services import attach_document, create_product, link_document
 from tests.e2e.conftest import assert_fits_width, sign_in
 from tests.helpers import make_photo
 
@@ -117,6 +117,16 @@ def test_pages_fit_on_mobile(device_page: Page, site: str) -> None:
     ):
         device_page.goto(f"{site}/teile/modelle/{path}")
         assert_fits_width(device_page)
+    gal = link_document("https://example.org/gal.pdf", title=f"GAL {long}")
+    attach_document([Part.objects.latest("pk")], gal, actor=None)
+    device_page.goto(f"{site}/teile/modelle/{first}/")  # nur Teil 3
+    device_page.get_by_role("button", name="Für das ganze Modell übernehmen …").click()
+    expect(device_page.get_by_text("alle Teile im Bestand haben sie schon")).to_be_visible()
+    device_page.wait_for_load_state()
+    assert_fits_width(device_page)
+    device_page.get_by_role("button", name="Für alle Teile übernehmen").click()
+    expect(device_page.get_by_text("Teile, die sie neu haben: 0.")).to_be_visible()
+    device_page.goto(f"{site}/teile/modelle/zusammenfuehren/?modell={first}&modell={second}")
     device_page.get_by_role("radio").first.check()
     device_page.get_by_role("button", name="Weiter zur Bestätigung").click()
     expect(device_page.get_by_text("im Bestand werden geändert")).to_be_visible()
