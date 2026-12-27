@@ -365,12 +365,19 @@ def system_create(request: HttpRequest) -> HttpResponse:
 @requires(Right.MANAGE_PARTS)
 @require_GET
 def system_component_row(request: HttpRequest) -> HttpResponse:
-    """htmx: eine weitere leere Bauteilzeile; der Zähler des Formsets steigt mit (out of band)."""
+    """htmx: eine weitere leere Bauteilzeile; der Zähler des Formsets steigt mit (out of band).
+
+    Bei voller Zahl kommt nur ein Hinweis: Eine weitere Zeile hätte dieselben Feldnamen wie die
+    letzte und würde sie beim Absenden ersetzen (#274).
+    """
+    limit = ComponentFormSet.max_num
     try:
         index = int(request.GET.get(f"{COMPONENTS}-TOTAL_FORMS", ""))
     except ValueError:
         index = ComponentFormSet.min_num + ComponentFormSet.extra
-    index = max(0, min(index, ComponentFormSet.max_num - 1))
+    if index >= limit:
+        return render(request, "inventory/_component_limit.html", {"limit": limit})
+    index = max(0, index)
     row = ComponentForm(prefix=f"{COMPONENTS}-{index}")
     context = {"row": row, "number": index + 1, "total": index + 1, "prefix": COMPONENTS}
     return render(request, "inventory/_component_row.html", context)
