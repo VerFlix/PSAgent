@@ -436,6 +436,19 @@ def test_lost_gal_file_can_be_left_out(
     assert Part.objects.latest("pk").documents.count() == documents
 
 
+def test_new_gal_file_takes_back_without_gal(used_ei: None, client: Client, trainer: User) -> None:
+    """Erst „ohne GAL“, dann doch eine Datei: wieder nachfragen, nicht weglassen."""
+    url = reverse("inventory:product_create")
+    data = {**product_data("TST-ALT"), "without_gal": "on"}
+
+    page = client.post(url, {**data, "gal_file": _upload(name="gal-gurt.pdf")}).content.decode()
+
+    kept = form_data(page, "gal_url")
+    assert kept["gal_lost"] == ["gal-gurt.pdf"] and "without_gal" not in kept
+    client.post(url, {**kept, "bauteil-ei": "TST-NEU"})
+    assert Part.objects.count() == 1
+
+
 def test_no_question_without_a_lost_file(client: Client, trainer: User) -> None:
     page = client.get(reverse("inventory:product_create")).content.decode()
 

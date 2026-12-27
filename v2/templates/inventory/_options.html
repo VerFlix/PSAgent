@@ -11,7 +11,8 @@
       {% if field.name == "gal_file" and options.lost_file %}
       <div class="message warning" role="alert">
         <p>„{{ options.lost_file }}“ bitte erneut wählen: Der Browser behält eine Datei nach einem Fehler nicht. Oder unten einen Link angeben.</p>
-        <label class="check">{{ options.without_gal }} {{ options.without_gal.label }}</label>
+        {# Kam gerade eine Datei mit, gilt ein älteres Häkchen nicht mehr. #}
+        <label class="check"><input type="checkbox" name="without_gal"{% if options.without_gal.value and not options.files.gal_file %} checked{% endif %}> {{ options.without_gal.label }}</label>
         <input type="hidden" name="gal_lost" value="{{ options.lost_file }}">
       </div>
       {% endif %}
