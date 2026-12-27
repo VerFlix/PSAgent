@@ -1,6 +1,11 @@
 {# Foto am Teil (#216): eigenes Foto, sonst Modellfoto, sonst Platzhalter; Pflege ab Trainer/Materialwart. #}
+{# Sind Fotos abgeschaltet (#221), bleibt nur der Schalter. #}
 <section class="card" id="foto">
-  <h2>Foto</h2>
+  <div class="page-head">
+    <h2>Foto</h2>
+    {% include "inventory/_photo_switch.html" with anchor="#foto" %}
+  </div>
+  {% if request.user.show_photos %}
   <div class="photo-card">
     {% if photo %}
       <a class="photo" href="{% url 'inventory:photo_large' photo.pk %}" target="_blank" rel="noopener"><img src="{% url 'inventory:photo_small' photo.pk %}" alt="Foto von {{ part.name }}, groß öffnen"></a>
@@ -57,4 +62,5 @@
       {% endif %}
     </div>
   </div>
+  {% endif %}
 </section>

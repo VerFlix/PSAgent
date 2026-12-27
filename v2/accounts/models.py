@@ -84,6 +84,12 @@ class User(AbstractUser):
         help_text="Erhöhen beendet alle laufenden Sitzungen des Kontos.",
     )
 
+    show_photos = models.BooleanField(
+        "Fotos anzeigen",
+        default=True,
+        help_text="Prüfmodus, Teileliste und Teileseite (#221); die Theke zeigt Fotos immer.",
+    )
+
     objects: ClassVar[UserManager] = UserManager()
 
     class Meta:

@@ -2,7 +2,10 @@
 {% load static %}
 {% block title %}Prüfmodus{% endblock %}
 {% block content %}
-<h1>Prüfmodus</h1>
+<div class="page-head">
+  <h1>Prüfmodus</h1>
+  {% include "inventory/_photo_switch.html" %}
+</div>
 {% if round %}
 <section class="card">
   <h2>Teil hinzufügen</h2>
@@ -41,6 +44,7 @@
 </section>
 <script src="{% static 'vendor/jsQR-1.4.0.js' %}" defer></script>
 <script src="{% static 'js/pruefmodus.js' %}" defer></script>
+<script src="{% static 'js/foto.js' %}" defer></script>
 {% else %}
 <section class="card">
   <p>Keine offene Prüfungsrunde.</p>

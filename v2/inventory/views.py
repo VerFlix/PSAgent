@@ -95,8 +95,11 @@ def part_list(request: HttpRequest) -> HttpResponse:
             continue
         rows.append({"part": part, "status": status})
     due = next_inspections_due(row["part"] for row in rows)
+    show_photos = _actor(request).show_photos
+    found = photos.photos_for(row["part"] for row in rows) if show_photos else {}
     for row in rows:
         row["next_due"] = due[row["part"].pk]
+        row["photo"] = found.get(row["part"].pk)
     context = {
         "rows": rows,
         "query": query,
@@ -151,10 +154,11 @@ def part_detail(request: HttpRequest, pk: int) -> HttpResponse:
     status = part.status()
     user = request.user
     may_manage = has_right(user, Right.MANAGE_PARTS)
+    show_photos = _actor(request).show_photos
     context: dict[str, Any] = {
         "part": part,
-        "photo": photos.photos_for([part]).get(part.pk),
-        "photo_targets": photos.model_targets(part),
+        "photo": photos.photos_for([part]).get(part.pk) if show_photos else None,
+        "photo_targets": photos.model_targets(part) if show_photos else [],
         "may_add_photo": status != PartStatus.RETIRED and may_manage,
         "may_delete_photo": may_manage,
         "status": status,

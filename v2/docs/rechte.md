@@ -181,6 +181,10 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   anlegen, Beschreibung, Fotos und GAL pflegen …“ (ab Trainer/Materialwart), ansehen darf jede
   angemeldete Rolle. Modellfotos und eigene Fotos sind keine protokollierten Daten. Bei
   ausgesonderten Teilen lassen sie sich nur noch löschen.
+- Schalter „Fotos anzeigen“ (#221, Felix, 27.12.2026): gilt je Konto für Prüfmodus, Teileliste und
+  Teileseite und gehört zu „Eigenes Konto und Startseite“, jede Rolle schaltet nur für sich. Aus
+  heißt, der Server liefert auf diesen Seiten keine Fotos aus; an Rechten ändert er nichts. Die
+  Theke zeigt Fotos immer.
 - QR-Etiketten (#14): drucken gehört zu „Teile anlegen, Beschreibung, Fotos und GAL pflegen …“ (ab
   Trainer). Der QR-Code enthält nur den Link `/q/<EI>`, keine Personendaten; der Link führt nach
   der Anmeldung zur Teileseite und ist für jede Rolle mit „Verfügbarkeit sehen“ erreichbar.

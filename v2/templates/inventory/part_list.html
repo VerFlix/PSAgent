@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Teile{% endblock %}
 {% block content %}
-<h1>Teile</h1>
+<div class="page-head">
+  <h1>Teile</h1>
+  {% include "inventory/_photo_switch.html" %}
+</div>
 <p>{% if may_create %}<a href="{% url 'inventory:product_create' %}">Produkt anlegen</a> · <a href="{% url 'inventory:system_create' %}">System anlegen</a> · {% endif %}<a href="{% url 'inventory:part_archive' %}">Archiv ausgesonderter Teile</a></p>
 {% if may_configure_lock_digest %}<p class="hint"><a href="{% url 'inventory:lock_digest_settings' %}">Sammelmail zu neuen Sperren einstellen</a></p>{% endif %}
 <form method="get" class="card search">
@@ -22,11 +25,12 @@
 {% if rows %}
 <form method="get" action="{% url 'inventory:part_export' %}">
 <div class="table-scroll"><table class="list">
-  <thead><tr><th><span class="visually-hidden">markieren</span></th><th>Teil</th><th>EI</th><th>Status</th><th>nächste Prüfung</th></tr></thead>
+  <thead><tr><th><span class="visually-hidden">markieren</span></th>{% if request.user.show_photos %}<th><span class="visually-hidden">Foto</span></th>{% endif %}<th>Teil</th><th>EI</th><th>Status</th><th>nächste Prüfung</th></tr></thead>
   <tbody>
   {% for row in rows %}
     <tr>
       <td><input type="checkbox" name="teil" value="{{ row.part.pk }}" id="teil-{{ row.part.pk }}" aria-label="{{ row.part.name }} markieren" class="check"></td>
+      {% if request.user.show_photos %}<td><span class="thumb thumb-small"{% if not row.photo %} aria-hidden="true"{% endif %}>{% if row.photo %}<img src="{% url 'inventory:photo_small' row.photo.pk %}" loading="lazy" alt="Foto von {{ row.part.name }}">{% else %}{% include "inventory/_photo_placeholder.html" %}{% endif %}</span></td>{% endif %}
       <td><a href="{% url 'inventory:part_detail' row.part.pk %}">{{ row.part.name }}</a> <span class="hint">{{ row.part.get_kind_display }}</span></td>
       <td>{% for component in row.part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
       <td><span class="status status-{{ row.status }}">{{ row.status.label }}</span></td>
