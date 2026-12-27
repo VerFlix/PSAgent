@@ -181,13 +181,33 @@ class GalRequiredForm(GalForm):
 
 
 class PartOptionsForm(GalForm):
-    """Was für Produkt und System beim Anlegen gleich ist: GAL und „keine PSA“."""
+    """Was für Produkt und System beim Anlegen gleich ist: GAL und „keine PSA“.
 
+    Kommt das Formular mit einem Fehler zurück, hat der Browser die Dateiauswahl geleert. Damit das
+    Teil nicht unbemerkt ohne GAL entsteht (#272), merkt sich `gal_lost` den Namen der Datei: Ohne
+    neue Datei oder Link geht es nur mit dem Häkchen „ohne GAL anlegen“ weiter.
+    """
+
+    gal_lost = forms.CharField(required=False, widget=forms.HiddenInput)
+    without_gal = forms.BooleanField(label="ohne GAL anlegen", required=False)
     no_ppe = forms.BooleanField(
         label="keine PSA",
         required=False,
         help_text="Nur mit gültiger Sachkunde. Das Teil ist dann ohne PSA-Prüfung verleihbar.",
     )
+
+    @property
+    def lost_file(self) -> str:
+        """Name der Datei, die nach einem Fehler noch einmal gewählt werden muss; sonst leer."""
+        upload = self.files.get("gal_file")
+        return str(upload.name if upload else self.data.get("gal_lost", ""))
+
+    def clean(self) -> dict[str, Any]:
+        data = super().clean()
+        given = data.get("gal_file") or data.get("gal_url") or data.get("without_gal")
+        if self.lost_file and not given and not self.errors:
+            raise forms.ValidationError("Die GAL-Datei fehlt noch.")
+        return data
 
 
 class ProductForm(forms.Form):
