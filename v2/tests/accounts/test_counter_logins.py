@@ -184,9 +184,10 @@ def migrate(targets: list[tuple[str, str]]) -> None:
 
 @pytest.mark.django_db(transaction=True)
 def test_old_login_rows_survive_the_migration_and_the_chain_stays_green() -> None:
+    # Vor dem Zurückgehen: Das Modell kennt Spalten, die es im alten Stand noch nicht gibt (#221).
+    user = User.objects.create_user(username="altbestand", role=Role.LENDER)
     migrate(BEFORE)
     try:
-        user = User.objects.create_user(username="altbestand", role=Role.LENDER)
         for kind in ("pin_set", "login", "failed", "locked"):
             CounterEvent.objects.create(user=user, kind=kind)
         before = list(CounterEvent.objects.order_by("pk").values())

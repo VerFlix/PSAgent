@@ -4,16 +4,22 @@
   <p class="hint">Vor dem Prüfen: Papierformulare aus dem Notbetrieb („Sperrung“, „Ausgabe und Rückgabe“), die noch nicht nacherfasst sind, nach dem Teil durchsehen. Eine Sperre auf Papier zählt wie eine Sperre in PSAgent: Das Teil gehört ins Sperrlager.</p>
 
   <h3>Noch ohne Ergebnis ({{ pending|length }})</h3>
-  {% for part in pending %}
-  <article class="round-part">
+  {% for row in pending %}{% with part=row.part photo=row.photo %}
+  <article class="round-part{% if photo %} with-photo{% endif %}">
     <p><strong>{{ part.name }}</strong> <span class="hint">EI {% for component in part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></p>
+    {% if photo %}<div class="round-photo">
+      {% include "inventory/_photo_thumb.html" %}
+      <p class="hint">{% if photo.part_id %}Eigenes Foto dieses Teils.{% else %}Modellfoto: Die Farbe kann abweichen.{% endif %} Es zählt die EI.</p>
+    </div>{% endif %}
+    <div class="round-form">
     {% include "inspections/_result_form.html" with result=None %}
     <form method="post" action="{% url 'inspections:round_drop' round.pk part.pk %}" hx-post="{% url 'inspections:round_drop' round.pk part.pk %}" hx-target="#runde" hx-swap="outerHTML">
       {% csrf_token %}
       <button type="submit" class="link">Von der Liste nehmen</button>
     </form>
+    </div>
   </article>
-  {% empty %}
+  {% endwith %}{% empty %}
   <p class="hint">Keine Teile ohne Ergebnis. Weitere Teile scannen oder die EI eingeben.</p>
   {% endfor %}
 

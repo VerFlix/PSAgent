@@ -17,7 +17,7 @@ from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.signals import user_login_failed
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -291,6 +291,20 @@ def stamp(request: HttpRequest) -> HttpResponse:
     """Eigenen Briefkopf/Stempel ändern; immer das angemeldete Konto."""
     save_stamp(request, _current_user(request))
     return redirect("accounts:account")
+
+
+@requires(Right.ACCOUNT)
+@require_POST
+def show_photos(request: HttpRequest) -> HttpResponse:
+    """Schalter „Fotos anzeigen“ (#221): gilt für das eigene Konto; zurück zur Seite (`next`).
+
+    Das Formular nennt den gewünschten Zustand, damit doppeltes Absenden nicht zurückschaltet.
+    """
+    wanted = {"an": True, "aus": False}.get(request.POST.get("fotos", ""))
+    if wanted is None:
+        return HttpResponseBadRequest("Bitte „an“ oder „aus“ angeben.")
+    User.objects.filter(pk=_current_user(request).pk).update(show_photos=wanted)
+    return redirect(_next_url(request))
 
 
 @requires(Right.ACCOUNT)

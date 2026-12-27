@@ -14,6 +14,7 @@ urlpatterns = [
     path("abmelden/", views.logout_view, name="logout"),
     path("konto/", views.account, name="account"),
     path("konto/stempel/", views.stamp, name="stamp"),
+    path("konto/fotos/", views.show_photos, name="show_photos"),
     path("konto/theke/pin/", views.counter_pin, name="counter_pin"),
     path("konto/theke/qr-code/", views.counter_qr, name="counter_qr"),
     path(

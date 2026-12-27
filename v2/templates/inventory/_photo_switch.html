@@ -1,0 +1,7 @@
+{# Schalter „Fotos anzeigen“ (#221): je Konto, für Prüfmodus, Teileliste und Teileseite gemeinsam. #}
+{# Führt zurück zur Seite mit Suche und Filter; `anchor` springt dort zu einem Abschnitt. #}
+<form method="post" action="{% url 'accounts:show_photos' %}" class="switch-form">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}{{ anchor }}">
+  <button type="submit" name="fotos" value="{{ request.user.show_photos|yesno:'aus,an' }}" role="switch" aria-checked="{{ request.user.show_photos|yesno:'true,false' }}" class="switch">Fotos anzeigen <span class="switch-track"></span></button>
+</form>

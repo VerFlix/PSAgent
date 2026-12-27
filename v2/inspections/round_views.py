@@ -35,6 +35,7 @@ from inspections.models import (
 from inspections.services import InspectionError
 from inspections.signature import MAX_BYTES, SignatureError
 from inventory.models import Part
+from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, InventoryError
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -63,11 +64,13 @@ def scanned_ei(value: str) -> str:
     return unquote(text[marker + 3 :]) if marker >= 0 else text
 
 
-def _context(round_: InspectionRound) -> dict[str, Any]:
+def _context(round_: InspectionRound, actor: User) -> dict[str, Any]:
     suggestion = services.suggest_next_due(12)
+    pending = services.pending_parts(round_)
+    photos = photos_for(pending) if actor.show_photos else {}  # abschaltbar (#221)
     return {
         "round": round_,
-        "pending": services.pending_parts(round_),
+        "pending": [{"part": part, "photo": photos.get(part.pk)} for part in pending],
         "results": list(round_.current_results()),
         "outcomes": Outcome.choices,
         "suggestion": suggestion,
@@ -77,7 +80,7 @@ def _context(round_: InspectionRound) -> dict[str, Any]:
 
 def _answer(request: HttpRequest, round_: InspectionRound) -> HttpResponse:
     if request.headers.get("HX-Request") == "true":
-        return render(request, "inspections/_round.html", _context(round_))
+        return render(request, "inspections/_round.html", _context(round_, _actor(request)))
     return redirect("inspections:round_mode")
 
 
@@ -138,7 +141,7 @@ def round_mode(request: HttpRequest) -> HttpResponse:
     )
     context: dict[str, Any] = {"round": None, "unsigned": closed}
     if round_ is not None:
-        context.update(_context(round_))
+        context.update(_context(round_, actor))
     return render(request, "inspections/round.html", context)
 
 

@@ -14,7 +14,7 @@ from django.utils import timezone
 from accounts.models import Role
 from emergency.binder import _parts as binder_parts
 from inventory.export import parts_for_export, rows
-from inventory.models import EventKind, Part
+from inventory.models import EventKind, Part, Photo
 from inventory.services import create_product, link_document, record_event
 from tests.helpers import adopt_inspection, make_inspector
 
@@ -27,15 +27,31 @@ DAY = timedelta(days=1)
 
 def add_parts(first: int, last: int) -> None:
     """Künstliche Teile der Schnellzugriff-Arten: die meisten frei, dazu gesperrte, fällige, neue
-    und solche mit „keine PSA“."""
+    und solche mit „keine PSA“. Alle haben ein Modellfoto, einige ein eigenes (ohne Dateien)."""
     today = timezone.localdate()
     document = link_document(f"https://example.org/gal/{first}.pdf", title="GAL Testmodell")
     parts = []
     for number in range(first, last + 1):
         code, name, size = KINDS[number % len(KINDS)]
-        part = create_product({"designation": name, "ei": f"DAV-HL-{code}-{number}", "size": size})
+        part = create_product(
+            {
+                "designation": name,
+                "ei": f"DAV-HL-{code}-{number}",
+                "size": size,
+                "manufacturer": "Beispiel Bergsport",
+                "model_name": f"Modell {code}",
+            }
+        )
         part.documents.add(document)
         parts.append(part)
+        if number % 5 == 0:
+            Photo.objects.create(part=part, image="fotos/x.jpg", thumbnail="fotos/x-klein.jpg")
+    for code, _, _ in KINDS:
+        Photo.objects.get_or_create(
+            manufacturer_key="beispiel bergsport",
+            model_key=f"modell {code.lower()}",
+            defaults={"image": "fotos/m.jpg", "thumbnail": "fotos/m-klein.jpg"},
+        )
     *inspected, new, no_ppe = parts
     adopt_inspection(inspected, next_due=today + 200 * DAY)
     adopt_inspection(inspected[:1], next_due=today - DAY)
@@ -71,7 +87,7 @@ def few_and_many(action: Callable[[], object]) -> tuple[int, int]:
         ("lending:new_booking", False, "DAV-HL-G-"),
         ("lending:calendar", True, "Klettergurt"),
         ("inspections:next_due", False, "DAV-HL-G-"),
-        ("inventory:part_list", False, "DAV-HL-G-"),
+        ("inventory:part_list", False, "klein.jpg"),  # mit Fotos (#221)
     ],
 )
 def test_page_queries_do_not_grow_with_the_parts(
