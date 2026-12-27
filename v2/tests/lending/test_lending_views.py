@@ -577,6 +577,7 @@ def test_retired_and_unknown_parts_in_the_selection(
 
     assert "teil" not in form_data(page, "q")
     assert "(ist ausgesondert" in page
+    assert "passt nicht zum Filter" not in page  # es ist keiner gesetzt
 
 
 def test_viewer_cannot_use_show(client: Client, make_part: MakePart) -> None:

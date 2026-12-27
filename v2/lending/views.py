@@ -97,7 +97,7 @@ def _rows(start: date, end: date, query: str, chosen: set[int]) -> list[dict[str
             "sizes": _sizes(part),
             "reasons": reasons[part.pk],
             "chosen": part.pk in chosen,
-            "outside": part in outside,
+            "outside": bool(query) and part in outside,
         }
         for part in parts
     ]
