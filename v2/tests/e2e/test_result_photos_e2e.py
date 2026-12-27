@@ -54,7 +54,7 @@ def start(page: Page, site: str) -> tuple[User, Part, InspectionRound]:
 
 
 def box(page: Page) -> Locator:
-    return page.locator(".comment-photos")
+    return page.locator(".photo-box")
 
 
 def thumbs(page: Page) -> Locator:

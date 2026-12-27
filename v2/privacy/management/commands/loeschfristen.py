@@ -1,17 +1,23 @@
 """Verwaltungsbefehl: Personendaten nach Ablauf der Löschfrist löschen (für den täglichen Timer).
 
 Nennt Entleiher nur mit Nummer, damit im Protokoll des Timers keine Namen stehen. Löscht im
-selben Lauf alte Anmeldeprotokolle (Theke und Passwort-Anmeldung, #171) und Bilddateien gelöschter
-Befundfotos, die eine eingespielte Sicherung zurückgebracht hat (#219), und nennt nur Anzahlen.
-`--entleiher` löscht nur diesen einen Entleiher.
+selben Lauf alte Anmeldeprotokolle (Theke und Passwort-Anmeldung, #171), Bilddateien gelöschter
+Befund- und Schadensfotos, die eine eingespielte Sicherung zurückgebracht hat (#219, #220), und
+Schadensfotos, die nie abgeschickt wurden. Nennt nur Anzahlen. `--entleiher` löscht nur diesen
+einen Entleiher.
 """
 
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
-from inspections import photos
+from core import photo_files
+from core.photo_files import PhotoFiles
+from inspections.models import ResultPhoto
+from inventory import damage_photos
+from inventory.models import DamagePhoto
 from lending.models import Borrower
 from privacy import services
 
@@ -56,12 +62,22 @@ class Command(BaseCommand):
             f"{logs.counter} an der Theke, {logs.access_log} mit Passwort, {logs.failures} "
             f"Fehlversuche {'würden gelöscht' if dry_run else 'gelöscht'}."
         )
-        if left := photos.remove_erased_files(dry_run=dry_run):
-            self.stdout.write(
-                f"{'Probelauf: ' if dry_run else ''}{left} "
-                f"{'gelöschtes Befundfoto war' if left == 1 else 'gelöschte Befundfotos waren'} "
-                f"wieder da; Dateien {'würden gelöscht' if dry_run else 'gelöscht'}."
-            )
+        self._photos(dry_run=dry_run)
+
+    def _photos(self, *, dry_run: bool) -> None:
+        """Gelöschte Bilddateien, die wieder da sind, und liegengebliebene Schadensfotos."""
+        prefix, done = ("Probelauf: ", "würden gelöscht") if dry_run else ("", "gelöscht")
+        erased: tuple[tuple[str, Iterable[PhotoFiles]], ...] = (
+            ("Befundfoto", ResultPhoto.objects.filter(erasure__isnull=False)),
+            ("Schadensfoto", DamagePhoto.objects.filter(erasure__isnull=False)),
+        )
+        for label, photos in erased:
+            if left := photo_files.remove_again(photos, dry_run=dry_run):
+                was = f"gelöschtes {label} war" if left == 1 else f"gelöschte {label}s waren"
+                self.stdout.write(f"{prefix}{left} {was} wieder da; Dateien {done}.")
+        if stale := damage_photos.discard_stale(dry_run=dry_run):
+            what = "abgeschicktes Schadensfoto" if stale == 1 else "abgeschickte Schadensfotos"
+            self.stdout.write(f"{prefix}{stale} nicht {what}: {done}.")
 
     def _erase_one(self, number: int) -> None:
         borrower = Borrower.objects.filter(pk=number).first()

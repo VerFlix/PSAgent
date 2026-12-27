@@ -42,10 +42,10 @@ from pyhanko_certvalidator import ValidationContext
 
 from accounts import certificates
 from accounts.models import SigningCertificate
-from core import chain, timestamp, witness
+from core import chain, photo_files, timestamp, witness
+from core.photo_files import FileState
 from inspections import photos
 from inspections.models import (
-    FileState,
     InspectionResult,
     ResultPhoto,
     ResultPhotoErasure,
@@ -166,7 +166,7 @@ def _check_photos(signed: SignedProtocol, result: CheckResult) -> None:
     for photo in photos.of_round(signed.round):
         erasure = photos.erasure_of(photo)
         if erasure is None:
-            state = photos.file_state(photo)
+            state = photo_files.file_state(photo)
             if state == FileState.INTACT:
                 intact += 1
             else:
@@ -178,7 +178,7 @@ def _check_photos(signed: SignedProtocol, result: CheckResult) -> None:
         if erasure.found == FileState.MISSING:
             note += " (sie fehlte schon)"
         note += f", Grund: {erasure.reason}"
-        if photos.files_left(photo):
+        if photo_files.files_left(photo):
             note += " – Eine Datei ist noch da; der tägliche Löschlauf entfernt sie."
         result.notes.append(note)
     if intact:

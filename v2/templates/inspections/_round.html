@@ -4,7 +4,7 @@
   <p class="hint">Vor dem Prüfen: Papierformulare aus dem Notbetrieb („Sperrung“, „Ausgabe und Rückgabe“), die noch nicht nacherfasst sind, nach dem Teil durchsehen. Eine Sperre auf Papier zählt wie eine Sperre in PSAgent: Das Teil gehört ins Sperrlager.</p>
 
   <h3>Noch ohne Ergebnis ({{ pending|length }})</h3>
-  {% for row in pending %}{% with part=row.part photo=row.photo comment_photos=row.comment_photos %}
+  {% for row in pending %}{% with part=row.part photo=row.photo comment_photos=row.comment_photos lock=row.lock damage_photos=row.damage_photos %}
   <article class="round-part{% if photo %} with-photo{% endif %}">
     <p><strong>{{ part.name }}</strong> <span class="hint">EI {% for component in part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></p>
     {% if photo %}<div class="round-photo">
@@ -29,7 +29,7 @@
   <div class="table-scroll"><table class="list">
     <thead><tr><th>Teil</th><th>Ergebnis</th><th>Nächste Prüfung</th><th>Kommentar</th></tr></thead>
     <tbody>
-    {% for row in results %}{% with result=row.result part=row.result.part comment_photos=row.comment_photos %}
+    {% for row in results %}{% with result=row.result part=row.result.part comment_photos=row.comment_photos lock=row.lock damage_photos=row.damage_photos %}
       <tr>
         <td>{{ result.part.name }}</td>
         <td><span class="status status-{{ result.outcome }}">{{ result.get_outcome_display }}</span>{% if result.corrects %} <span class="hint">(geändert)</span>{% endif %}</td>

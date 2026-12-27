@@ -1,0 +1,5 @@
+{% extends "photos/proof_page.html" %}
+{% block after_erasure %}Die Sperre ändert sich dadurch nicht.{% endblock %}
+{% block about %}<p><strong>gesperrt</strong> am {{ event.at|date:"d.m.Y H:i" }} – {{ event.comment }}</p>
+  <p class="hint">Foto vom {{ photo.uploaded_at|date:"d.m.Y H:i" }}{% if taken_by %} · {{ taken_by }}{% endif %}</p>{% endblock %}
+{% block shown_later %}die Zeitleiste nennt die Löschung, der Grund steht auf dieser Seite.{% endblock %}

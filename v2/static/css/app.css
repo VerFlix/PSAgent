@@ -187,9 +187,10 @@ ol.timeline li.timeline-verleih { border-left: 3px solid #b7791f; margin-left: -
   .with-photo > .round-photo { display: flex; gap: 0.75rem; align-items: center; margin: 0 0 0.75rem; }
   .round-photo .thumb { width: 6rem; height: 6rem; }
 }
-/* Fotos zum Kommentar (#219): Kasten im Prüfmodus, kleine Fotos in Prüfbericht und Zeitleiste. */
-.comment-photos { max-width: 34rem; margin: 0.75rem 0; padding: 0.75rem 1rem; border: 2px dashed #9fb0bf; border-radius: 0.5rem; }
-.comment-photos > p { margin: 0 0 0.25rem; }
+/* Freiwillige Fotos (#219 Befund, #220 Schaden): Kasten im Formular, kleine Fotos in Prüfbericht
+   und Zeitleiste. */
+.photo-box { max-width: 34rem; margin: 0.75rem 0; padding: 0.75rem 1rem; border: 2px dashed #9fb0bf; border-radius: 0.5rem; }
+.photo-box > p { margin: 0 0 0.25rem; }
 .photo-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.75rem 0; }
 .photo-row li { display: flex; flex-direction: column; gap: 0.35rem; align-items: center; }
 .photo-row button.link { min-height: 2rem; }
@@ -200,9 +201,9 @@ ol.timeline li.timeline-verleih { border-left: 3px solid #b7791f; margin-left: -
 .file-button:focus-within { outline: 2px solid var(--fg); outline-offset: 2px; }
 /* Am PC öffnet „Foto aufnehmen“ nur dieselbe Dateiauswahl; dort reicht ein Knopf. */
 @media (hover: hover) and (pointer: fine) { .only-touch { display: none; } }
-.comment-photos .uploading { display: none; margin-top: 0.5rem; }
-.comment-photos.htmx-request .uploading { display: block; }
-.comment-photos.htmx-request .file-buttons { opacity: 0.5; pointer-events: none; }
+.photo-box .uploading { display: none; margin-top: 0.5rem; }
+.photo-box.htmx-request .uploading { display: block; }
+.photo-box.htmx-request .file-buttons { opacity: 0.5; pointer-events: none; }
 .photo-count { white-space: nowrap; }
 .finding-photos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .finding-photo { display: block; max-width: 100%; max-height: 75vh; border-radius: 0.5rem; background: #eef2f6; }

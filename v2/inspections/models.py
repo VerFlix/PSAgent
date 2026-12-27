@@ -16,10 +16,12 @@ Runde nichts am Bestand.
 
 from django.db import models
 from django.db.models import Q
+from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
 from core.append_only import AppendOnlyModel
+from core.photo_files import PhotoErasure, PhotoFiles
 from inventory.models import Part
 
 
@@ -440,25 +442,24 @@ class RoundPart(models.Model):
 # --- Befundfotos (#219) ---
 
 
-class PhotoFiles(models.Model):
-    """Ein Foto in zwei Fassungen, aufbereitet von `core.images`, mit Prüfsummen der Dateien."""
+class FindingPhotoFiles(PhotoFiles):
+    """Befundfoto, ob schon festgehalten oder noch in der offenen Runde."""
 
     image = models.FileField("Foto", upload_to="befundfotos/")
     thumbnail = models.FileField("Vorschau", upload_to="befundfotos/")
-    sha256 = models.CharField("SHA-256 des Fotos", max_length=64)
-    thumbnail_sha256 = models.CharField("SHA-256 der Vorschau", max_length=64)
-    uploaded_at = models.DateTimeField("hochgeladen am", default=timezone.now)
 
     class Meta:
         abstract = True
 
 
-class RoundPhoto(PhotoFiles):
+class RoundPhoto(FindingPhotoFiles):
     """Foto zum Kommentar, solange die Runde offen ist; lässt sich noch entfernen.
 
     Hängt am Teil in der Runde, nicht am Ergebnis: Das Foto entsteht oft vor dem Speichern, und
     ein geändertes Ergebnis behält es. Beim Abschluss wird daraus ein `ResultPhoto`.
     """
+
+    url_name = "inspections:round_photo"
 
     entry = models.ForeignKey(
         RoundPart, on_delete=models.PROTECT, related_name="photos", verbose_name="Teil in der Runde"
@@ -475,14 +476,21 @@ class RoundPhoto(PhotoFiles):
     def __str__(self) -> str:
         return f"Foto #{self.pk} zu {self.entry}"
 
+    @property
+    def remove_url(self) -> str:
+        return reverse(f"{self.url_name}_remove", args=[self.entry.round_id, self.pk])
 
-class ResultPhoto(PhotoFiles, AppendOnlyModel):
+
+class ResultPhoto(FindingPhotoFiles, AppendOnlyModel):
     """Befundfoto eines Prüfergebnisses, festgehalten beim Abschluss der Runde.
 
     Die Prüfsummen stehen in der Hash-Kette, in der Prüfsumme der Runde (Format 3) und im
     signierten Protokoll. Die Bilddatei selbst liegt daneben, damit sie sich löschen lässt, wenn
     versehentlich eine Person zu sehen ist (`ResultPhotoErasure`).
     """
+
+    url_name = "inspections:result_photo"
+    label = "Befundfoto"
 
     result = models.ForeignKey(
         InspectionResult,
@@ -510,31 +518,11 @@ class ResultPhoto(PhotoFiles, AppendOnlyModel):
         return f"Befundfoto #{self.pk}"
 
 
-class FileState(models.TextChoices):
-    """Zustand der Bilddateien, gemessen an den Prüfsummen."""
-
-    INTACT = "intact", "unverändert"
-    CHANGED = "changed", "verändert"
-    MISSING = "missing", "fehlt"
-
-
-class ResultPhotoErasure(AppendOnlyModel):
+class ResultPhotoErasure(PhotoErasure):
     """Die Bilddatei eines Befundfotos wurde gelöscht; Eintrag und Prüfsumme bleiben (#219)."""
 
     photo = models.OneToOneField(
         ResultPhoto, on_delete=models.PROTECT, related_name="erasure", verbose_name="Befundfoto"
-    )
-    reason = models.TextField("Grund")
-    # Traf die Löschung eine ausgetauschte Datei? Dann bleibt das ein Befund (`reports`).
-    found = models.CharField("Datei vor der Löschung", max_length=10, choices=FileState.choices)
-    at = models.DateTimeField("gelöscht am", default=timezone.now)
-    actor = models.ForeignKey(
-        User,
-        on_delete=models.PROTECT,
-        related_name="+",
-        null=True,
-        blank=True,
-        verbose_name="durch",
     )
 
     class Meta:

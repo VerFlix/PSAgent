@@ -6,6 +6,8 @@ Festlegung (Felix, 31.10. und 03.11.2026):
   (Kurzprüfung, Name, Unterschrift; Parität 17). Ein Schaden sperrt das Teil; dafür reicht der
   angetippte Grund, bei „Sonstiges“ braucht es einen Kommentar.
 - Schaden melden: Teil wählen, Grund und Pflichtkommentar, sperren (jede Rolle ab Verleiher).
+- In beiden Fällen auf Wunsch ein Foto vom Schaden (#220). Die Sperre hängt nie daran: Scheitert
+  ein Foto, ist das Teil trotzdem gesperrt und es gibt nur eine Meldung.
 - Keine neue Fachlogik: `lending.services.return_loans` und `inventory.services.record_event`.
   Nach jedem Vorgang meldet das Vereinsgerät ab.
 """
@@ -20,10 +22,13 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from accounts.rights import Right, has_right, requires
+from core.photo_files import MAX_PHOTOS
 from counter import kinds, stock
 from counter.damage import DamageError, lock_comment
 from counter.forms import DamageForm, ReturnDamageForm
 from counter.views import _actor, _int, finish
+from inventory import damage_photos
+from inventory.damage_photo_views import take_uploads
 from inventory.models import EventKind, Part
 from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, InventoryError, record_event
@@ -156,12 +161,16 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
         damaged = set()
         form = None
         damage = ReturnDamageForm()
+    # Ohne JavaScript oder bei laufendem Hochladen kommen die Fotos mit dem Formular.
+    photo_errors = {
+        loan.part_id: take_uploads(request, loan.part) for loan in lent if loan.pk in damaged
+    }
     if request.method == "POST" and form is None:
         problem = _mark(post, lent, back)
     signer = booking.borrower.display_name
     if form is not None and form.is_valid() and damage.is_valid():
         try:
-            return _take_back(request, booking, lent, back, damaged, form, damage)
+            return _take_back(request, booking, lent, back, damaged, form, damage, photo_errors)
         except (LendingError, DamageError) as error:
             problem = str(error)
     shown = form or ReturnForm(
@@ -173,10 +182,20 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
         }
     )
     photos = photos_for(loan.part for loan in lent)
+    drafts = damage_photos.drafts(_actor(request), [loan.part for loan in lent])
     context = {
         "booking": booking,
         "borrower": signer,
-        "rows": [{"loan": loan, "photo": photos.get(loan.part_id)} for loan in lent],
+        "rows": [
+            {
+                "loan": loan,
+                "photo": photos.get(loan.part_id),
+                "drafts": drafts.get(loan.part_id, []),
+                "photo_errors": photo_errors.get(loan.part_id, []),
+            }
+            for loan in lent
+        ],
+        "max_photos": MAX_PHOTOS,
         "back": back,
         "damaged": damaged,
         "today": services.today(),
@@ -198,6 +217,7 @@ def _take_back(
     damaged: set[int],
     form: ReturnForm,
     damage: DamageForm,
+    photo_errors: dict[int, list[str]],
 ) -> HttpResponse:
     chosen = [loan for loan in lent if loan.pk in back]
     if not chosen:
@@ -229,7 +249,17 @@ def _take_back(
     else:
         text += "."
     receipt = ReceiptKind.RETURN if form.cleaned_data["receipt"] else None
-    return finish(request, text, booking=booking, receipt=receipt)
+    actor = _actor(request)
+    problems = [error for errors in photo_errors.values() for error in errors]
+    problems += [damage_photos.attach(loan.part, actor=actor) for loan in chosen if loan.pk in lock]
+    damage_photos.discard_drafts([loan.part for loan in chosen if loan.pk not in lock], actor=actor)
+    return finish(request, text, booking=booking, receipt=receipt, note=_photo_note(problems))
+
+
+def _photo_note(problems: list[str]) -> tuple[int, str] | None:
+    """Hinweis nach der Sperre, wenn ein Foto fehlt; jede Meldung einmal."""
+    text = " ".join(dict.fromkeys(filter(None, problems)))
+    return (messages.WARNING, f"Gesperrt, aber ohne dieses Foto: {text}") if text else None
 
 
 def _damage_target(raw: str) -> tuple[Part | None, str, str]:
@@ -249,11 +279,14 @@ def damage_report(request: HttpRequest) -> HttpResponse:
     post = request.POST
     part: Part | None = None
     ei = problem = ""
+    photo_errors: list[str] = []
     damage = DamageForm(post if "sperren" in post else None)
     if request.method == "POST":
         if "sperren" in post:
             part = Part.objects.filter(pk=_int(post, "teil") or 0).first()
             ei = post.get("teil_ei", "")
+            if part is not None:
+                photo_errors = take_uploads(request, part)
             if part is None:
                 problem = "Bitte zuerst das Teil wählen."
             elif damage.is_valid():
@@ -264,11 +297,20 @@ def damage_report(request: HttpRequest) -> HttpResponse:
                 except (DamageError, InventoryError) as error:
                     problem = str(error)
                 else:
-                    return finish(request, f"Gesperrt: {part.name} {ei}. {LOCK_STORAGE}")
+                    problems = [*photo_errors, damage_photos.attach(part, actor=_actor(request))]
+                    return finish(
+                        request,
+                        f"Gesperrt: {part.name} {ei}. {LOCK_STORAGE}",
+                        note=_photo_note(problems),
+                    )
         else:
             part, ei, problem = _damage_target(post.get("ei", ""))
     context = {
         "part": part,
+        "photo": photos_for([part]).get(part.pk) if part is not None else None,
+        "drafts": damage_photos.drafts(_actor(request), [part]).get(part.pk, []) if part else [],
+        "photo_errors": photo_errors,
+        "max_photos": MAX_PHOTOS,
         "ei": ei,
         "locked": part is not None and part.is_locked(),
         "lent": part is not None

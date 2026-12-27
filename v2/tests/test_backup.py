@@ -15,8 +15,10 @@ from accounts.enrollment import create_token
 from accounts.models import Passkey, Role
 from inspections import services
 from inspections.models import Outcome, ResultPhoto, RoundPhoto
+from inventory import damage_photos
+from inventory.models import DamagePhoto, DamagePhotoDraft, EventKind
 from inventory.photos import save_photo
-from inventory.services import create_product, store_document_file
+from inventory.services import create_product, record_event, store_document_file
 from lending.services import create_borrower
 from tests.helpers import make_inspector, make_photo
 from tests.yubikey_client import login_with_yubikey
@@ -135,6 +137,34 @@ def test_backup_contains_finding_photos(
     assert "fehlt" not in caplog.text
     models = {record["model"] for record in json.loads(archive.read("daten.json"))}
     assert {"inspections.resultphoto", "inspections.resultphotoerasure"} <= models
+
+
+def test_backup_contains_damage_photos(
+    client: Client, caplog: pytest.LogCaptureFixture, django_capture_on_commit_callbacks: Any
+) -> None:
+    """Schadensfotos (#220), auch noch nicht abgeschickte; mit Grund gelöschte fehlen."""
+    admin = make_inspector(role=Role.ADMIN)
+    login_with_yubikey(client, admin)
+    parts = [create_product({"designation": "Gurt", "ei": f"TST-B{i}"}) for i in (7, 8, 9)]
+    for part, color in zip(parts, ("red", "blue", "green"), strict=True):
+        damage_photos.add_draft(part, make_photo(color), "f.jpg", actor=admin)
+        if part != parts[-1]:
+            record_event(part, EventKind.LOCKED, actor=admin, comment="Naht offen")
+            damage_photos.attach(part, actor=admin)
+    kept, erased = DamagePhoto.objects.order_by("pk")
+    with django_capture_on_commit_callbacks(execute=True):
+        damage_photos.erase(erased, "Person im Bild", actor=admin)
+
+    archive = download(client)
+
+    checksums = archive.read("pruefsummen.sha256").decode()
+    for photo in (kept, DamagePhotoDraft.objects.get()):
+        assert f"{photo.sha256}  dateien/{photo.image.name}" in checksums
+        assert f"{photo.thumbnail_sha256}  dateien/{photo.thumbnail.name}" in checksums
+    assert not [name for name in archive.namelist() if str(erased.image.name) in name]
+    assert "fehlt" not in caplog.text
+    models = {record["model"] for record in json.loads(archive.read("daten.json"))}
+    assert {"inventory.damagephoto", "inventory.damagephotoerasure"} <= models
 
 
 def test_backup_leaves_out_credentials(client: Client) -> None:

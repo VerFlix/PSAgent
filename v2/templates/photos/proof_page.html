@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{# Seite eines Befund- oder Schadensfotos: groß, mit Prüfsumme und Löschen (#219, #220). #}
+{% block title %}{{ photo.label }} {{ part.name }}{% endblock %}
+{% block content %}
+<h1>{{ photo.label }}: {{ part.name }}</h1>
+<section class="card">
+  {% if erasure %}
+  <p><strong>Bilddatei gelöscht</strong> am {{ erasure.at|date:"d.m.Y H:i" }}{% if erased_by %} durch {{ erased_by }}{% endif %}. Grund: {{ erasure.reason }}</p>
+  <p class="hint">Eintrag und Prüfsumme bleiben. {% block after_erasure %}{% endblock %}</p>
+  {% else %}
+  <img class="finding-photo" src="{{ photo.large_url }}" alt="{{ photo.label }} zu {{ part.name }}">
+  {% endif %}
+  {% block about %}{% endblock %}
+  <p class="hint break">SHA-256 <code>{{ photo.sha256 }}</code></p>
+  <p class="actions">
+    <a href="{% url 'inventory:part_detail' part.pk %}#zeitleiste">Zur Teileseite</a>
+    {% block links %}{% endblock %}
+  </p>
+</section>
+{% if may_erase %}
+<section class="card">
+  <details>
+    <summary>Bilddatei löschen</summary>
+    <form method="post" action="{{ erase_url }}">
+      {% csrf_token %}
+      <p class="hint">Zum Beispiel, wenn eine Person zu sehen ist. Das lässt sich nicht rückgängig machen. Eintrag und Prüfsumme bleiben; {% block shown_later %}{% endblock %} In älteren Sicherungen bleibt die Datei, bis diese ablaufen.</p>
+      <label for="erase-reason">Grund</label>
+      <input id="erase-reason" name="reason" maxlength="500" required>
+      <p class="hint">{{ no_names }}</p>
+      <button type="submit" class="danger">Bilddatei löschen</button>
+    </form>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

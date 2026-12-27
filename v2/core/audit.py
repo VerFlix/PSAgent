@@ -11,7 +11,7 @@
    Unraid (`.txt`). Jeder Kopf darin muss in der Kette stehen, sein Zeitstempel muss zum Hash
    passen und die angegebene Zeit tragen,
 4. jeder signierte Prüfbericht wie mit dem Prüfknopf (`inspections.reports.check`), auch die
-   Bilddateien der Befundfotos (#219),
+   Bilddateien der Befundfotos (#219); dazu die Bilddateien der Schadensfotos (#220),
 5. das Import-Siegel und der Altbestand dagegen (`legacy.seal_check`, #223),
 6. mit `--fingerabdruecke` die Zertifikatsliste gegen eine Liste außerhalb des Servers
    (Konzept: „Das Prüfwerkzeug … vergleicht mit dieser Liste, nicht mit der auf dem Pi“).
@@ -192,6 +192,21 @@ def _check_master_data(result: CheckResult) -> None:
         )
 
 
+def _check_damage_photos(result: CheckResult) -> None:
+    """Bilddateien der Schadensfotos (#220) gegen ihre Prüfsummen; ohne Inhalte zu nennen."""
+    from inventory import damage_photos
+
+    intact, findings, erased = damage_photos.check_files()
+    result.findings.extend(findings)
+    if intact:
+        result.confirmed.append(f"Schadensfotos: {intact} wie beim Sperren gespeichert")
+    if erased:
+        result.notes.append(
+            f"{erased} Schadensfoto{'s' if erased != 1 else ''}: "
+            "Bilddatei mit Grund gelöscht, Prüfsumme bleibt."
+        )
+
+
 def _check_reports(result: CheckResult) -> None:
     from inspections.models import ResultPhotoErasure, SignedProtocol
     from legacy.models import LegacyReport
@@ -294,6 +309,7 @@ def run(
         _check_witnesses(records, result)
     _check_master_data(result)
     _check_reports(result)
+    _check_damage_photos(result)
     _check_import_seal(result)
     if listed is not None:
         _check_fingerprints(listed, result)

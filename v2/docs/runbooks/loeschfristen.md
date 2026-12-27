@@ -44,10 +44,10 @@ Nie gelöscht wird bei:
 4. Täglich um 3 Uhr startet der Timer `psagent-loeschfristen.timer` den Befehl `loeschfristen`
    (`server-einrichten.md`, Schritt 7). Die Ausgabe landet im Journal und enthält keine Namen.
 
-## Befundfotos (#219)
+## Befund- und Schadensfotos (#219, #220)
 
-Fotos zu Prüfergebnissen haben keine Löschfrist: Sie zeigen Ausrüstung und gehören zum
-Prüfprotokoll. Ist doch eine Person zu sehen, löscht ein Admin oder PSA-Sachkundige*r die
+Fotos zu Prüfergebnissen und Sperren haben keine Löschfrist: Sie zeigen Ausrüstung und gehören
+zum Prüfprotokoll bzw. zur Sperre. Ist doch eine Person zu sehen, löscht ein Admin oder PSA-Sachkundige*r die
 Bilddatei: Teileseite oder Prüfbericht → Foto antippen → „Bilddatei löschen“ mit Grund. Eintrag
 und Prüfsumme bleiben, die Signatur gilt weiter.
 
@@ -55,6 +55,9 @@ und Prüfsumme bleiben, die Signatur gilt weiter.
 - Bringt eine eingespielte Sicherung ein gelöschtes Foto zurück, löscht `loeschfristen` es beim
   nächsten Lauf wieder und nennt die Anzahl.
 - Bricht jemand eine Prüfungsrunde ab, löscht PSAgent ihre Fotos gleich mit.
+- Ein Foto vom Schaden, dessen Sperre nie abgeschickt wurde, gilt eine Stunde. Danach löscht es
+  PSAgent, spätestens beim nächsten Lauf von `loeschfristen` („… nicht abgeschickte
+  Schadensfotos“).
 
 ## Anmeldeprotokolle (#171)
 

@@ -9,6 +9,8 @@ Festlegung (Felix, 04.11.2026):
   Änderung mit YubiKey, in der Ansicht geprüft) und kann eine Testmail senden.
 - Inhalt je Sperre: Teil, EI, Zeitpunkt, wer gesperrt hat, Kommentar (an der Theke mit Grund),
   Stand jetzt und Link zur Teileseite. Keine Daten des Entleihers.
+- Gibt es Fotos vom Schaden (#220), nennt die Mail nur die Zahl; ansehen lassen sie sich auf der
+  Teileseite (Felix, 27.12.2026).
 
 „Neu“ heißt: nach der jüngsten Sperre der letzten gesendeten Mail erfasst
 (`LockDigestRun.last_event`), auch wenn der Zeitpunkt zurückliegt (Nacherfassung nach dem
@@ -27,6 +29,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
+from inventory import damage_photos
 from inventory.models import EventKind, LockDigestRun, LockDigestSetting, PartEvent
 from inventory.timeline import actor_name
 from mailer.digests import DigestError, absolute_link, clean_recipients, send_each
@@ -44,6 +47,7 @@ class Item:
     actor: str
     comment: str
     from_inspection: bool
+    photos: int  # Fotos vom Schaden, ohne gelöschte (#220)
     status: str
     link: str
 
@@ -103,12 +107,13 @@ def _new_events() -> QuerySet[PartEvent]:
 
 def new_locks() -> list[Item]:
     """Sperren seit der letzten Mail, in der Reihenfolge ihrer Erfassung."""
-    events = (
+    events = list(
         _new_events()
         .select_related("part", "actor")
         .prefetch_related("part__components", "part__events")
         .order_by("pk")
     )
+    damaged = damage_photos.for_events(events)
     return [
         Item(
             event=event,
@@ -117,6 +122,9 @@ def new_locks() -> list[Item]:
             actor=actor_name(event.actor),
             comment=event.comment.strip().replace("\n", "\n    "),
             from_inspection=event.inspection_result_id is not None,
+            photos=sum(
+                damage_photos.erasure_of(photo) is None for photo in damaged.get(event.pk, ())
+            ),
             status=event.part.status().label,
             link=absolute_link("inventory:part_detail", event.part_id),
         )

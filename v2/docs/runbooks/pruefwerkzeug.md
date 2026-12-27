@@ -12,6 +12,7 @@ findet, steht in `docs/manipulationen.md`.
   - jedes Bauteil gegen seinen festgehaltenen Stand (EI, Herstellungsjahr, Datum 1. Einsatz und
     die übrigen Felder, #20) und jedes Teil gegen Bezeichnung und GAL (#223),
   - jeden signierten Prüfbericht wie der Prüfknopf, auch die Bilddateien der Befundfotos (#219),
+  - die Bilddateien der Schadensfotos an Sperren (#220),
   - das Import-Siegel und jede aus dem Altsystem übernommene Zeile dagegen (#223,
     `docs/altsystem-import.md`),
   - auf Wunsch die Zeugen-Mails bzw. Kopf-Dateien (`--zeugen`) und die Papierliste der
@@ -44,8 +45,13 @@ die Bilddateien mit ihren Prüfsummen:
 | Meldung | Bedeutung |
 | --- | --- |
 | „Befundfoto #…: Bilddatei verändert“ | Befund: Die Datei wurde ausgetauscht oder ist beschädigt. |
-| „Befundfoto #…: Bilddatei fehlt“ | Befund. Nach einer Wiederherstellung erwartbar bei Fotos, die nach der letzten nächtlichen Sicherung dazukamen (`docs/runbooks/sicherung.md`, „Nach der Wiederherstellung: Befundfotos“). |
+| „Befundfoto #…: Bilddatei fehlt“ | Befund. Nach einer Wiederherstellung erwartbar bei Fotos, die nach der letzten nächtlichen Sicherung dazukamen (`docs/runbooks/sicherung.md`, „Nach der Wiederherstellung: Befund- und Schadensfotos“). |
 | „… Bilddatei am … gelöscht, Grund: …“ | Hinweis, kein Befund: Admin oder PSA-Sachkundige*r hat die Datei gelöscht, z. B. weil eine Person zu sehen war. `kette_pruefen` nennt nur die Anzahl, den Grund zeigt der Prüfknopf. |
+
+**Schadensfotos (#220):** Fotos vom Schaden hängen an einer Sperre, nicht an einem Prüfbericht. Ihre
+Prüfsummen stehen in der Hash-Kette, sind aber nicht signiert. `kette_pruefen` vergleicht die
+Bilddateien damit und meldet wie oben „Schadensfoto #…: Bilddatei verändert“ oder „fehlt“; mit
+Grund gelöschte nennt es nur als Anzahl. Den Grund zeigt die Seite des Fotos.
 
 **Import-Siegel (#223):** Nach dem Import der Altdaten lautet das Ergebnis „nicht prüfbar“, bis das
 Siegel signiert ist („Import-Siegel: Noch nicht signiert …“). Das ist kein Befund. Geänderte

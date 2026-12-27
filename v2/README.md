@@ -113,7 +113,8 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   danach meldet das Vereinsgerät ab. Rückgabe: offene Ausleihen, überfällige zuerst; ein
   gescanntes Teil öffnet seine Ausleihe, Teilrückgabe ist möglich, ein Schaden sperrt das Teil
   (Grund antippen, bei „Sonstiges“ mit Kommentar). Schaden melden: Teil wählen, Grund und
-  Kommentar, sperren. Der Grund steht im Sperrkommentar. Heute: Abholungen, fällige und
+  Kommentar, sperren. Der Grund steht im Sperrkommentar; ein Foto vom Schaden ist freiwillig (#220)
+  und geht auch beim Sperren auf der Teileseite. Heute: Abholungen, fällige und
   überfällige Rückgaben, Bestand im Schnellzugriff (je Größe heute frei, verliehen, gesperrt).
   Die übrigen Bereiche öffnen die normale Ansicht, am Theke-Gerät für Touch vergrößert;
   `docs/theke.md` listet den Weg zu jeder Verleiher-Funktion. Art-Kürzel, Schnellzugriff,

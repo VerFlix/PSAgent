@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from core.append_only import AppendOnlyModel
+from core.photo_files import PhotoErasure, PhotoFiles
 from inventory.sizes import SIZE_CHOICES, SIZES
 
 
@@ -437,6 +438,101 @@ class PartEvent(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()}: {self.part} ({self.at:%d.%m.%Y %H:%M})"
+
+
+class DamagePhotoFiles(PhotoFiles):
+    """Foto vom Schaden (#220), ob schon an einer Sperre oder noch nicht abgeschickt."""
+
+    image = models.FileField("Foto", upload_to="schadensfotos/")
+    thumbnail = models.FileField("Vorschau", upload_to="schadensfotos/")
+
+    class Meta:
+        abstract = True
+
+
+class DamagePhotoDraft(DamagePhotoFiles):
+    """Schon hochgeladenes Foto, solange die Sperre noch nicht abgeschickt ist.
+
+    Gehört der Person, die es aufgenommen hat, und dem Teil; lässt sich noch entfernen. Mit der
+    Sperre wird daraus ein `DamagePhoto`. Liegengebliebene löscht `inventory.damage_photos`.
+    """
+
+    url_name = "inventory:damage_draft"
+
+    part = models.ForeignKey(
+        Part, on_delete=models.PROTECT, related_name="damage_drafts", verbose_name="Teil"
+    )
+    user = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="+", verbose_name="aufgenommen von"
+    )
+
+    class Meta:
+        verbose_name = "noch nicht abgeschicktes Schadensfoto"
+        verbose_name_plural = "noch nicht abgeschickte Schadensfotos"
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=["part", "user", "sha256"], name="inventory_damagedraft_once"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Schadensfoto zu {self.part}, noch nicht abgeschickt"
+
+
+class DamagePhoto(DamagePhotoFiles, AppendOnlyModel):
+    """Foto vom Schaden zu einer Sperre (#220). Wird nur angehängt; steht in der Hash-Kette.
+
+    Die Bilddatei liegt daneben, damit sie sich löschen lässt, wenn versehentlich eine Person zu
+    sehen ist (`DamagePhotoErasure`).
+    """
+
+    url_name = "inventory:damage_photo"
+    label = "Schadensfoto"
+
+    event = models.ForeignKey(
+        PartEvent, on_delete=models.PROTECT, related_name="photos", verbose_name="Sperre"
+    )
+    actor = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="+", verbose_name="aufgenommen von"
+    )
+
+    class Meta:
+        verbose_name = "Schadensfoto"
+        verbose_name_plural = "Schadensfotos"
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(fields=["event", "sha256"], name="inventory_damagephoto_once"),
+            models.CheckConstraint(
+                condition=Q(sha256__regex=r"^[0-9a-f]{64}$")
+                & Q(thumbnail_sha256__regex=r"^[0-9a-f]{64}$"),
+                name="inventory_damagephoto_checksums",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Schadensfoto #{self.pk}"
+
+
+class DamagePhotoErasure(PhotoErasure):
+    """Die Bilddatei eines Schadensfotos wurde gelöscht; Eintrag und Prüfsumme bleiben (#220)."""
+
+    photo = models.OneToOneField(
+        DamagePhoto, on_delete=models.PROTECT, related_name="erasure", verbose_name="Schadensfoto"
+    )
+
+    class Meta:
+        verbose_name = "Löschung eines Schadensfotos"
+        verbose_name_plural = "Löschungen von Schadensfotos"
+        ordering = ("at", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(reason__regex=r"\S"), name="inventory_damage_erasure_reason"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.photo} gelöscht am {timezone.localtime(self.at):%d.%m.%Y}"
 
 
 class LockDigestSetting(AppendOnlyModel):

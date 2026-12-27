@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from inventory import views
+from inventory import damage_photo_views, views
 
 app_name = "inventory"
 
@@ -20,10 +20,42 @@ urlpatterns = [
     path("foto/<int:pk>/gross.jpg", views.photo_large, name="photo_large"),
     path("sperr-sammelmail/", views.lock_digest_settings, name="lock_digest_settings"),
     path("sperr-sammelmail/testmail/", views.lock_digest_test, name="lock_digest_test"),
+    path(
+        "schadensfoto/entwurf/<int:pk>/klein.jpg",
+        damage_photo_views.damage_draft_small,
+        name="damage_draft_small",
+    ),
+    path(
+        "schadensfoto/entwurf/<int:pk>/gross.jpg",
+        damage_photo_views.damage_draft_large,
+        name="damage_draft_large",
+    ),
+    path(
+        "schadensfoto/entwurf/<int:pk>/entfernen/",
+        damage_photo_views.damage_draft_remove,
+        name="damage_draft_remove",
+    ),
+    path("schadensfoto/<int:pk>/", damage_photo_views.damage_photo, name="damage_photo"),
+    path(
+        "schadensfoto/<int:pk>/klein.jpg",
+        damage_photo_views.damage_photo_small,
+        name="damage_photo_small",
+    ),
+    path(
+        "schadensfoto/<int:pk>/gross.jpg",
+        damage_photo_views.damage_photo_large,
+        name="damage_photo_large",
+    ),
+    path(
+        "schadensfoto/<int:pk>/loeschen/",
+        damage_photo_views.damage_photo_erase,
+        name="damage_photo_erase",
+    ),
     path("<int:pk>/", views.part_detail, name="part_detail"),
     path("<int:pk>/bearbeiten/", views.part_edit, name="part_edit"),
     path("<int:pk>/foto/", views.part_photo_save, name="part_photo_save"),
     path("<int:pk>/foto/loeschen/", views.part_photo_delete, name="part_photo_delete"),
+    path("<int:pk>/schadensfoto/", damage_photo_views.damage_photo_add, name="damage_photo_add"),
     path("<int:pk>/sperren/", views.part_lock, name="part_lock"),
     path("<int:pk>/entsperren/", views.part_unlock, name="part_unlock"),
     path("<int:pk>/einsatzdokumentation.pdf", views.part_usage_log, name="part_usage_log"),

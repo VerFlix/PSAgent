@@ -6,21 +6,29 @@
 {% if problem %}<p class="notice error" role="alert">{{ problem }}</p>{% endif %}
 {% if part %}
   <section class="card">
-    <h2>{{ ei }} {{ part.name }}</h2>
+    <div class="identify">
+      {% if photo %}<img src="{% url 'inventory:photo_large' photo.pk %}" alt="Foto von {{ part.name }}">{% else %}<span class="thumb" aria-hidden="true">{% include "inventory/_photo_placeholder.html" %}</span>{% endif %}
+      <div>
+        <h2>{{ ei }} <span>{{ part.name }}</span></h2>
+        <p class="notice info">Ist es dieses Teil? Bitte die EI auf dem Etikett vergleichen.</p>
+        {% if photo and not photo.part_id %}<p class="hint">Modellfoto: Die Farbe kann abweichen.</p>{% endif %}
+        <p><a class="button" href="{% url 'counter:damage_report' %}">Anderes Teil</a></p>
+      </div>
+    </div>
     {% if lent %}<p class="hint">Das Teil ist gerade verliehen; gesperrt wird trotzdem sofort.</p>{% endif %}
     {% if locked %}
       <p class="notice info" role="status">Das Teil ist bereits gesperrt.</p>
     {% else %}
-      <form method="post">
+      <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
         <input type="hidden" name="teil" value="{{ part.pk }}">
         <input type="hidden" name="teil_ei" value="{{ ei }}">
         {% include "counter/_damage_fields.html" with legend="Grund" hint="Grund und Kommentar sind Pflicht. Entsperren können nur PSA-Sachkundige." %}
-        <button type="submit" name="sperren" value="1" class="big primary danger-fill">Sperren</button>
+        {% include "inventory/_damage_photos.html" with at_counter=True %}
+        <button type="submit" name="sperren" value="1" data-after-photos class="big primary danger-fill">Sperren</button>
       </form>
     {% endif %}
   </section>
-  <p><a class="button" href="{% url 'counter:damage_report' %}">Anderes Teil</a></p>
 {% else %}
   <section class="card other">
     <form method="post" id="ei-form" action="{% url 'counter:damage_report' %}">
