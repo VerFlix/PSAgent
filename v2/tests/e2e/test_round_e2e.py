@@ -251,18 +251,21 @@ def test_unsaved_entries_survive_other_parts(device_page: Page, site: str) -> No
     other.get_by_role("radio", name="in Ordnung").check()
     other.get_by_role("button", name="Speichern").click()
     expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
+    expect(first.get_by_role("radio", name="in Ordnung")).to_be_checked()
     lock = record_event(
         Part.objects.get(components__ei="TST-U1"), EventKind.LOCKED, actor=None, comment="Naht"
     )
     add(page, "TST-U3", 2)
 
     expect(due).to_have_value(chosen)
-    expect(first.get_by_role("radio", name="in Ordnung")).to_be_checked()
     expect(first.get_by_label(COMMENT)).to_have_value("Etikett kaum lesbar")
     expect(
         first.get_by_text(f"ist gesperrt seit {timezone.localtime(lock.at):%d.%m.%Y}")
     ).to_be_visible()
     expect(card(page, "TST-U3").get_by_label("Nächste Prüfung")).to_have_value(proposal)
+    # „in Ordnung“ höbe die neue Sperre auf; das Ergebnis muss deshalb neu gewählt werden.
+    expect(first.get_by_role("radio", name="in Ordnung")).not_to_be_checked()
+    first.get_by_role("radio", name="in Ordnung").check()
     first.get_by_role("button", name="Speichern").click()
 
     expect(page.get_by_role("heading", name="Erfasst (2)")).to_be_visible()
@@ -315,3 +318,32 @@ def test_change_of_a_result_keeps_or_shows_the_stored_values(page: Page, site: s
     change.get_by_text("Ändern", exact=True).click()
     expect(change.get_by_role("radio", name="in Ordnung")).to_be_checked()
     expect(change.get_by_label(COMMENT)).to_have_value("Naht ist nur verschmutzt")
+
+
+def test_change_from_another_device_is_not_mixed(page: Page, site: str) -> None:
+    """#269: Hat ein anderes Gerät das Ergebnis geändert, gelten nicht halb alte Eingaben."""
+    start_with(page, site, "TST-U1")
+    part = Part.objects.get()
+    services.set_result(
+        InspectionRound.objects.get(),
+        part,
+        Outcome.PASSED,
+        actor=InspectionRound.objects.get().inspector,
+        next_due=services.suggest_next_due(12),
+    )
+    page.reload()
+    change = page.locator("details", has=page.locator("form.result-form"))
+    change.get_by_text("Ändern", exact=True).click()
+    change.get_by_role("button", name="+6 Monate").click()
+
+    round_ = InspectionRound.objects.get()
+    services.set_result(
+        round_, part, Outcome.DEFECT, actor=round_.inspector, comment="Riss gefunden"
+    )
+    create_product({"designation": "Teil TST-U2", "ei": "TST-U2"})
+    add(page, "TST-U2", 1)
+
+    expect(page.get_by_text("inzwischen an anderer Stelle geändert")).to_be_visible()
+    expect(change.get_by_role("radio", name="Mangel, sperren")).to_be_checked()
+    expect(change.get_by_label("Nächste Prüfung")).to_have_value("")
+    expect(change.get_by_label(COMMENT)).to_have_value("Riss gefunden")
