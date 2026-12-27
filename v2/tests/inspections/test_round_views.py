@@ -9,6 +9,7 @@ from inspections import services
 from inspections.models import Outcome, RoundState
 from inspections.round_views import scanned_ei
 from tests.helpers import make_inspector
+from tests.html_forms import form_data
 from tests.inspections.conftest import MakePart, in_days
 
 pytestmark = pytest.mark.django_db
@@ -219,3 +220,42 @@ def test_expert_without_qualification_is_refused(client: Client) -> None:
     client.force_login(make_inspector(qualified=False))
 
     assert client.get(reverse("inspections:round_mode")).status_code == 403
+
+
+def test_change_shows_a_missing_date_as_missing(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    """#276: „Ändern“ ersetzt ein bewusst leeres Datum nicht durch den Vorschlag +1 Jahr."""
+    round_ = services.start_round(actor=inspector)
+    part = make_part()
+    services.collect(round_, part, actor=inspector)
+    url = reverse("inspections:round_result", args=[round_.pk, part.pk])
+    page = expert_client.get(reverse("inspections:round_mode")).content.decode()
+    assert form_data(page, "next_due")["next_due"] == [services.suggest_next_due(12).isoformat()]
+    data = {"outcome": Outcome.DEFECT, "comment": "Naht offen", "next_due": ""}
+    page = expert_client.post(url, data, headers=HTMX).content.decode()
+
+    change = form_data(page, "next_due")
+    expert_client.post(url, {**change, "comment": "Naht offen, 3 cm"}, headers=HTMX)
+
+    assert change["next_due"] == [""]
+    result = round_.current_results().get()
+    assert (result.comment, result.next_due) == ("Naht offen, 3 cm", None)
+
+
+def test_changing_to_passed_still_needs_a_date(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    round_ = services.start_round(actor=inspector)
+    part = make_part()
+    services.collect(round_, part, actor=inspector)
+    services.set_result(round_, part, Outcome.DEFECT, actor=inspector, comment="Naht offen")
+
+    page = expert_client.post(
+        reverse("inspections:round_result", args=[round_.pk, part.pk]),
+        {"outcome": Outcome.PASSED, "comment": "Naht ist in Ordnung", "next_due": ""},
+        headers=HTMX,
+    ).content.decode()
+
+    assert "braucht das Datum der nächsten Prüfung" in page
+    assert round_.current_results().get().outcome == Outcome.DEFECT

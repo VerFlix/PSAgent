@@ -1,8 +1,10 @@
 """Ende-zu-Ende: Stammdaten im Browser (#13: Teil anlegen, Sperren; Parität 1, 2)."""
 
 from datetime import date
+from pathlib import Path
 
 import pytest
+from django.test import override_settings
 from playwright.sync_api import Page, expect
 
 from accounts.models import Role
@@ -87,3 +89,53 @@ def test_parts_pages_fit_on_devices(device_page: Page, site: str) -> None:
         device_page.goto(f"{site}{path}")
         expect(device_page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
         assert_fits_width(device_page)
+
+
+def test_gal_file_after_an_input_error(page: Page, site: str, tmp_path: Path) -> None:
+    """#272: Der Browser leert die Dateiauswahl; die Seite sagt es und fragt nach."""
+    sign_in(page, site, Role.TRAINER)
+    create_product({"designation": "Alt", "ei": "TST-ALT"})
+    pdf = tmp_path / "gal-helm.pdf"
+    pdf.write_bytes(b"%PDF-1.4 kuenstliche GAL\n%%EOF\n")
+
+    with override_settings(MEDIA_ROOT=tmp_path / "media"):
+        page.goto(f"{site}/teile/neu/produkt/")
+        page.get_by_label("Produktbezeichnung").fill("Helm")
+        page.get_by_label("Einzelidentifikation (EI)").fill("TST-ALT")
+        page.get_by_label("GAL als PDF").set_input_files(str(pdf))
+        page.get_by_role("button", name="Anlegen").click()
+        expect(page.get_by_text("„gal-helm.pdf“ bitte erneut wählen")).to_be_visible()
+
+        page.get_by_label("Einzelidentifikation (EI)").fill("TST-NEU")
+        page.get_by_role("button", name="Anlegen").click()
+        expect(page.get_by_text("„gal-helm.pdf“ bitte erneut wählen")).to_be_visible()
+        assert Part.objects.count() == 1
+
+        page.get_by_label("GAL als PDF").set_input_files(str(pdf))
+        page.get_by_role("button", name="Anlegen").click()
+        expect(page.get_by_role("heading", name="Helm")).to_be_visible()
+        assert Part.objects.latest("pk").documents.count() == 1
+
+
+def test_system_stops_at_30_components(page: Page, site: str) -> None:
+    """#274: Keine Zeile mit den Feldnamen der 30., sondern ein Hinweis."""
+    sign_in(page, site, Role.TRAINER)
+
+    page.goto(f"{site}/teile/neu/system/")
+    page.get_by_label("Name des Systems").fill("Großes System")
+    rows = page.locator("fieldset.component")
+    more = page.get_by_role("button", name="Weiteres Bauteil")
+    for count in range(4, 31):
+        more.click()
+        expect(rows).to_have_count(count)
+    more.click()
+    expect(page.get_by_text("höchstens 30 Bauteile")).to_be_visible()
+    more.click()
+    expect(page.get_by_text("höchstens 30 Bauteile")).to_have_count(1)
+    expect(rows).to_have_count(30)
+    for index in range(30):
+        page.locator(f"#id_bauteile-{index}-ei").fill(f"TST-SYS-{index + 1}")
+    page.get_by_role("button", name="Anlegen").click()
+
+    expect(page.get_by_role("heading", name="Großes System")).to_be_visible()
+    assert Part.objects.get().components.count() == 30

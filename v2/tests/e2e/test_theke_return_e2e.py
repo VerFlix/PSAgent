@@ -14,7 +14,7 @@ from accounts.models import Role
 from inventory.models import EventKind, PartEvent
 from lending.models import Loan, LoanStatus
 from lending.services import lend
-from tests.e2e.conftest import assert_fits_width, sign_in
+from tests.e2e.conftest import assert_fits_width, drawn, sign_in
 from tests.e2e.test_theke_e2e import TABLET, known_borrower, ready_part, sign, use_theke_device
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
@@ -86,6 +86,68 @@ def test_return_by_scanning_with_damage(page: Page, site: str) -> None:
     expect(page.get_by_text("Gesperrte Teile kommen ins Sperrlager")).to_be_visible()  # #206
     event = PartEvent.objects.get(part=helmet.part, kind=EventKind.LOCKED)
     assert event.comment == "Sturz belastet"
+
+
+def test_damage_description_and_comment_stay_apart(page: Page, site: str) -> None:
+    """#267: Zwei Textfelder auf der Seite; jeder Text landet dort, wo er getippt wurde."""
+    page.set_viewport_size(TABLET)
+    sign_in(page, site, Role.LENDER)
+    (loan,) = lent_since(2, 0, ("DAV-HL-H-31", "Kletterhelm"))
+
+    page.goto(f"{site}/theke/rueckgabe/{loan.booking_id}/")
+    page.get_by_label("Schaden an DAV-HL-H-31").check()
+    page.get_by_label("Sonstiges").check()
+    page.get_by_text("Was ist beschädigt?").click()  # die Beschriftung führt ins richtige Feld
+    page.keyboard.type("Riss in der Schale")
+    page.get_by_text("Kommentar", exact=True).click()
+    page.keyboard.type("Tasche fehlt")
+    finish_return(page)
+
+    expect(page.get_by_text("Zurückgenommen: 1 Teil, davon 1 gesperrt.")).to_be_visible()
+    locked = PartEvent.objects.get(part=loan.part, kind=EventKind.LOCKED)
+    assert locked.comment == "Sonstiges: Riss in der Schale"
+    assert loan.events.latest("pk").comment == "Tasche fehlt"
+
+
+def test_forgotten_damage_mark_keeps_reason_and_signature(page: Page, site: str) -> None:
+    """#268, #273: Grund ohne „Schaden“ am Teil: Hinweis; Eingaben und Unterschrift bleiben."""
+    page.set_viewport_size(TABLET)
+    sign_in(page, site, Role.LENDER)
+    (loan,) = lent_since(2, 0, ("DAV-HL-H-31", "Kletterhelm"))
+
+    page.goto(f"{site}/theke/rueckgabe/{loan.booking_id}/")
+    page.get_by_label("DAV-HL-H-31 Kletterhelm", exact=False).check()
+    page.get_by_label("Sturz belastet").check()
+    finish_return(page)
+
+    expect(page.get_by_text("bei keinem Teil „Schaden“ angekreuzt")).to_be_visible()
+    expect(page.get_by_label("Sturz belastet")).to_be_checked()
+    assert drawn(page)
+    page.get_by_label("Schaden an DAV-HL-H-31").check()
+    page.get_by_role("button", name="Zurücknehmen").click()
+
+    expect(page.get_by_text("Zurückgenommen: 1 Teil, davon 1 gesperrt.")).to_be_visible()
+
+
+def test_reason_tapped_by_mistake_can_be_taken_back(page: Page, site: str) -> None:
+    """#268: Ein heiles Teil geht zurück, ohne die Seite neu zu laden oder „Schaden“ anzukreuzen."""
+    page.set_viewport_size(TABLET)
+    sign_in(page, site, Role.LENDER)
+    (loan,) = lent_since(2, 0, ("DAV-HL-H-31", "Kletterhelm"))
+
+    page.goto(f"{site}/theke/rueckgabe/{loan.booking_id}/")
+    expect(page.get_by_label("kein Schaden")).to_be_checked()
+    page.get_by_label("DAV-HL-H-31 Kletterhelm", exact=False).check()
+    page.get_by_label("Sturz belastet").check()
+    finish_return(page)
+    expect(page.get_by_text("bei keinem Teil „Schaden“ angekreuzt")).to_be_visible()
+
+    page.get_by_label("kein Schaden").check()
+    assert_fits_width(page)
+    page.get_by_role("button", name="Zurücknehmen").click()
+
+    expect(page.get_by_text("Zurückgenommen: 1 Teil.")).to_be_visible()
+    assert not loan.part.is_locked()
 
 
 def test_report_damage(page: Page, site: str) -> None:

@@ -3,6 +3,7 @@
 {% block content %}
 <h1>Änderungen an {{ part.name }} bestätigen</h1>
 <section class="card">
+  {% if conflicts %}<p class="message warning" role="alert">Jemand anderes hat inzwischen geändert: {{ conflicts|join:", " }}. Es ist noch nichts gespeichert. Unter „bisher“ steht der neue Stand; „Speichern“ ersetzt ihn durch deine Angaben.</p>{% endif %}
   <div class="table-scroll"><table class="list">
     <thead><tr><th>Wo</th><th>Feld</th><th>bisher</th><th>neu</th></tr></thead>
     <tbody>
@@ -13,9 +14,9 @@
   </table></div>
   <form method="post">
     {% csrf_token %}
-    {% for field in form %}{{ field.as_hidden }}{% endfor %}
+    {{ form.as_hidden_fields }}
     {{ components.management_form }}
-    {% for row in components %}{% for field in row %}{{ field.as_hidden }}{% endfor %}{% endfor %}
+    {% for row in components %}{{ row.as_hidden_fields }}{% endfor %}
     <button type="submit" name="confirm" value="1" class="primary">Speichern</button>
     <button type="submit" name="back" value="1">Zurück zum Formular</button>
   </form>

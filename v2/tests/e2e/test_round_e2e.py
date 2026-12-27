@@ -12,12 +12,12 @@ from pathlib import Path
 import pytest
 import segno
 from django.utils import timezone
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from accounts.models import Qualification, Role, User
 from inspections import services
-from inspections.models import InspectionRound, Outcome, RoundState
-from inventory.models import EventKind
+from inspections.models import InspectionResult, InspectionRound, Outcome, RoundState
+from inventory.models import EventKind, Part
 from inventory.services import create_product, record_event
 from tests.e2e.conftest import assert_fits_width, sign_in
 from tests.signing import signed_protocol, signing_environment
@@ -61,7 +61,7 @@ def test_parity_7_round_on_devices(device_page: Page, site: str) -> None:
     second = page.locator("article.round-part").first
     second.get_by_role("button", name="Speichern").click()  # ohne Wahl: Browser hält an
     expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
-    second.get_by_label("in Ordnung").check()
+    second.get_by_role("radio", name="in Ordnung").check()
     second.get_by_role("button", name="+6 Monate").click()
     second.get_by_role("button", name="Speichern").click()
     expect(page.get_by_role("heading", name="Erfasst (2)")).to_be_visible()
@@ -206,3 +206,144 @@ def test_165_locked_part_on_devices(device_page: Page, site: str, tmp_path: Path
     assert_fits_width(page)
     assert round_.state() == RoundState.SIGNED
     assert part.is_locked()
+
+
+FIELD = "EI (tippen, Handscanner oder Kamera)"
+COMMENT = "Kommentar (Pflicht"
+
+
+def start_with(page: Page, site: str, *eis: str) -> None:
+    """Prüfungsrunde mit diesen Teilen, alle noch ohne Ergebnis."""
+    qualify(sign_in(page, site, Role.PPE_EXPERT))
+    for ei in eis:
+        create_product({"designation": f"Teil {ei}", "ei": ei})
+    page.goto(f"{site}/pruefung/runde/")
+    page.get_by_role("button", name="Prüfungsrunde beginnen").click()
+    for count, ei in enumerate(eis, 1):
+        add(page, ei, count)
+
+
+def add(page: Page, ei: str, count: int) -> None:
+    page.get_by_label(FIELD).fill(ei)
+    page.get_by_role("button", name="Hinzufügen").click()
+    expect(page.get_by_role("heading", name=f"Noch ohne Ergebnis ({count})")).to_be_visible()
+
+
+def card(page: Page, ei: str) -> Locator:
+    return page.locator("article.round-part").filter(has_text=ei)
+
+
+def test_unsaved_entries_survive_other_parts(device_page: Page, site: str) -> None:
+    """#269: Ein anderes Teil speichern oder scannen setzt „+6 Monate“ nicht auf +1 Jahr zurück."""
+    page = device_page
+    start_with(page, site, "TST-U1", "TST-U2")
+    create_product({"designation": "Teil TST-U3", "ei": "TST-U3"})
+    first = card(page, "TST-U1")
+    due = first.get_by_label("Nächste Prüfung")
+    proposal = due.input_value()
+    first.get_by_role("radio", name="in Ordnung").check()
+    first.get_by_label(COMMENT).fill("Etikett kaum lesbar")
+    first.get_by_role("button", name="+6 Monate").click()
+    chosen = due.input_value()
+    assert chosen != proposal
+
+    other = card(page, "TST-U2")
+    other.get_by_role("radio", name="in Ordnung").check()
+    other.get_by_role("button", name="Speichern").click()
+    expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
+    expect(first.get_by_role("radio", name="in Ordnung")).to_be_checked()
+    lock = record_event(
+        Part.objects.get(components__ei="TST-U1"), EventKind.LOCKED, actor=None, comment="Naht"
+    )
+    add(page, "TST-U3", 2)
+
+    expect(due).to_have_value(chosen)
+    expect(first.get_by_label(COMMENT)).to_have_value("Etikett kaum lesbar")
+    expect(
+        first.get_by_text(f"ist gesperrt seit {timezone.localtime(lock.at):%d.%m.%Y}")
+    ).to_be_visible()
+    expect(card(page, "TST-U3").get_by_label("Nächste Prüfung")).to_have_value(proposal)
+    # „in Ordnung“ höbe die neue Sperre auf; das Ergebnis muss deshalb neu gewählt werden.
+    expect(first.get_by_role("radio", name="in Ordnung")).not_to_be_checked()
+    first.get_by_role("radio", name="in Ordnung").check()
+    first.get_by_role("button", name="Speichern").click()
+
+    expect(page.get_by_role("heading", name="Erfasst (2)")).to_be_visible()
+    result = InspectionResult.objects.get(part__components__ei="TST-U1")
+    assert (result.outcome, result.comment) == (Outcome.PASSED, "Etikett kaum lesbar")
+    assert str(result.next_due) == chosen
+
+
+def test_refused_result_keeps_the_entries(page: Page, site: str) -> None:
+    """#269: Fehlt der Kommentar, bleiben Ergebnis und Datum stehen."""
+    start_with(page, site, "TST-U1")
+    part = card(page, "TST-U1")
+    part.get_by_label("Mangel, sperren").check()
+    part.get_by_role("button", name="+6 Monate").click()
+    chosen = part.get_by_label("Nächste Prüfung").input_value()
+    part.get_by_role("button", name="Speichern").click()
+
+    expect(page.get_by_text("braucht einen Kommentar")).to_be_visible()
+    expect(part.get_by_label("Mangel, sperren")).to_be_checked()
+    expect(part.get_by_label("Nächste Prüfung")).to_have_value(chosen)
+
+
+def test_change_of_a_result_keeps_or_shows_the_stored_values(page: Page, site: str) -> None:
+    """#269, #276: „Ändern“ nach Abweisung mit Eingaben, nach dem Speichern mit neuem Stand."""
+    start_with(page, site, "TST-U1")
+    part = card(page, "TST-U1")
+    part.get_by_label("Mangel, sperren").check()
+    part.get_by_label("Nächste Prüfung").fill("")
+    part.get_by_label(COMMENT).fill("Naht offen")
+    part.get_by_role("button", name="Speichern").click()
+    expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
+
+    change = page.locator("details", has=page.locator("form.result-form"))
+    change.get_by_text("Ändern", exact=True).click()
+    expect(change.get_by_label("Nächste Prüfung")).to_have_value("")
+    change.get_by_role("radio", name="in Ordnung").check()
+    change.get_by_label(COMMENT).fill("Naht ist nur verschmutzt")
+    change.get_by_role("button", name="Speichern").click()
+
+    expect(page.get_by_text("braucht das Datum der nächsten Prüfung")).to_be_visible()
+    expect(
+        change.get_by_role("radio", name="in Ordnung")
+    ).to_be_checked()  # aufgeklappt, mit den Eingaben
+    expect(change.get_by_label(COMMENT)).to_have_value("Naht ist nur verschmutzt")
+    change.get_by_role("button", name="+6 Monate").click()
+    change.get_by_role("button", name="Speichern").click()
+
+    expect(page.get_by_text("(geändert)")).to_be_visible()
+    expect(change.get_by_label(COMMENT)).to_be_hidden()
+    change.get_by_text("Ändern", exact=True).click()
+    expect(change.get_by_role("radio", name="in Ordnung")).to_be_checked()
+    expect(change.get_by_label(COMMENT)).to_have_value("Naht ist nur verschmutzt")
+
+
+def test_change_from_another_device_is_not_mixed(page: Page, site: str) -> None:
+    """#269: Hat ein anderes Gerät das Ergebnis geändert, gelten nicht halb alte Eingaben."""
+    start_with(page, site, "TST-U1")
+    part = Part.objects.get()
+    services.set_result(
+        InspectionRound.objects.get(),
+        part,
+        Outcome.PASSED,
+        actor=InspectionRound.objects.get().inspector,
+        next_due=services.suggest_next_due(12),
+    )
+    page.reload()
+    change = page.locator("details", has=page.locator("form.result-form"))
+    change.get_by_text("Ändern", exact=True).click()
+    change.get_by_role("button", name="+6 Monate").click()
+
+    round_ = InspectionRound.objects.get()
+    services.set_result(
+        round_, part, Outcome.DEFECT, actor=round_.inspector, comment="Riss gefunden"
+    )
+    create_product({"designation": "Teil TST-U2", "ei": "TST-U2"})
+    add(page, "TST-U2", 1)
+
+    expect(page.get_by_text("inzwischen an anderer Stelle geändert")).to_be_visible()
+    expect(change.get_by_role("radio", name="Mangel, sperren")).to_be_checked()
+    expect(change.get_by_label("Nächste Prüfung")).to_have_value("")
+    expect(change.get_by_label(COMMENT)).to_have_value("Riss gefunden")

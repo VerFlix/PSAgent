@@ -4,6 +4,10 @@
 Herstellerbescheinigung. Danach hängt der Client an jedes Formular an eine Adresse, die eine
 Bestätigung verlangt, eine frische Bestätigung an, genau wie `static/js/passkey.js` im Browser.
 Ohne diesen Aufruf sendet er unverändert; so lassen sich die verbotenen Fälle prüfen.
+
+Dauerprüfung (#267): Jede HTML-Seite, die ein Test abruft, darf jede id nur einmal enthalten.
+Sonst treffen Beschriftung und Skript das falsche Feld; meist sind dann auch zwei Felder gleich
+benannt, und der Server liest nur eines davon.
 """
 
 import json
@@ -17,6 +21,7 @@ from django.utils import timezone
 from accounts.confirm import FIELD
 from accounts.models import Passkey, User
 from tests.accounts.softkey import SoftKey
+from tests.html_forms import duplicate_ids
 
 
 def needs_confirmation(path: str) -> bool:
@@ -28,6 +33,13 @@ def needs_confirmation(path: str) -> bool:
 
 class YubiKeyClient(Client):
     key: SoftKey | None = None
+
+    def request(self, **request: Any) -> Any:
+        response = super().request(**request)
+        if not response.streaming and response.get("Content-Type", "").startswith("text/html"):
+            double = duplicate_ids(response.content.decode(response.charset))
+            assert not double, f"{request.get('PATH_INFO')}: doppelte id {', '.join(double)}"
+        return response
 
     def confirmation(self, path: str) -> str:
         """Bestätigung für genau eine Anfrage an `path`, wie sie der Browser mitschickt."""

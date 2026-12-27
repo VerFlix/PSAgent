@@ -67,13 +67,16 @@ def _actor(request: HttpRequest) -> User:
     return request.user
 
 
-def _candidates(query: str) -> list[Part]:
+def _candidates(query: str, chosen: set[int]) -> tuple[list[Part], list[Part]]:
+    """Teile im Bestand zum Filter und schon gewählte, die nicht (mehr) dazu passen (#275)."""
     parts = Part.objects.prefetch_related(
         Prefetch("components", queryset=Component.objects.order_by("position")),
         "events",
         "documents",
     ).order_by("name", "id")
-    return [part for part in search_parts(parts, query) if part.status() != PartStatus.RETIRED]
+    found = [part for part in search_parts(parts, query) if part.status() != PartStatus.RETIRED]
+    missing = chosen - {part.pk for part in found}
+    return found, list(parts.filter(pk__in=missing)) if missing else []
 
 
 def _sizes(part: Part) -> str:
@@ -82,8 +85,9 @@ def _sizes(part: Part) -> str:
 
 
 def _rows(start: date, end: date, query: str, chosen: set[int]) -> list[dict[str, Any]]:
-    """Alle Teile im Bestand mit Verfügbarkeit im Zeitraum (Parität 13), Foto und Größe (#222)."""
-    parts = _candidates(query)
+    """Teile im Bestand mit Verfügbarkeit im Zeitraum (Parität 13), Foto und Größe (#222)."""
+    found, outside = _candidates(query, chosen)
+    parts = [*outside, *found]
     reasons = services.unavailability_by_part(parts, start, end)
     photos = photos_for(parts)
     return [
@@ -93,6 +97,7 @@ def _rows(start: date, end: date, query: str, chosen: set[int]) -> list[dict[str
             "sizes": _sizes(part),
             "reasons": reasons[part.pk],
             "chosen": part.pk in chosen,
+            "outside": bool(query) and part in outside,
         }
         for part in parts
     ]
@@ -183,12 +188,16 @@ def _page(
     chosen: set[int],
     status: int = 200,
 ) -> HttpResponse:
-    rows = []
+    context: dict[str, Any] = {"period": period, "borrower_form": borrower_form}
     if period.is_valid():
         data = period.cleaned_data
         rows = _rows(data["start"], data["end"], data["q"].strip(), chosen)
-    context: dict[str, Any] = {"period": period, "rows": rows, "borrower_form": borrower_form}
-    selected = str(borrower_form.data.get("borrower", ""))
+        # Nicht freie Teile haben kein Häkchen; die Auswahl schrumpft deshalb nicht wortlos.
+        dropped = [row for row in rows if row["chosen"] and row["reasons"]]
+        context.update({"rows": rows, "dropped": dropped})
+    else:
+        context["kept"] = _parts(list(chosen))
+    selected = str(borrower_form["borrower"].value() or "")
     if selected.isdigit():
         borrower = Borrower.objects.filter(pk=int(selected), contact__isnull=False).first()
         if borrower is not None:
@@ -209,7 +218,12 @@ def _status(request: HttpRequest, borrower: Borrower) -> dict[str, Any]:
 @requires(Right.LEND)
 @require_http_methods(["GET", "POST"])
 def new_booking(request: HttpRequest) -> HttpResponse:
-    """Parität 12: reservieren oder direkt ausleihen, mehrere Teile, Zeitraum, Filter."""
+    """Parität 12: reservieren oder direkt ausleihen, mehrere Teile, Zeitraum, Filter.
+
+    Alles steht in einem Formular: Es gilt der Zeitraum, der zu sehen ist (#270), und „Verfügbarkeit
+    anzeigen“ behält Auswahl und Angaben (#275). Personendaten gehen dabei nur per POST, nie in
+    die Adresse der Seite.
+    """
     if request.method == "GET":
         period = PeriodForm(request.GET) if "start" in request.GET else None
         if period is None:
@@ -221,6 +235,12 @@ def new_booking(request: HttpRequest) -> HttpResponse:
     period = PeriodForm(request.POST)
     borrower_form = BorrowerForm(request.POST)
     chosen = _chosen(request)
+    if request.POST.get("action") == "show":
+        # Ungebunden: Fehlt der Entleiher noch, ist das hier kein Fehler.
+        entered = BorrowerForm(initial=request.POST.dict())
+        return _page(
+            request, period, entered, set(chosen), status=200 if period.is_valid() else 400
+        )
     if not (period.is_valid() and borrower_form.is_valid()):
         return _page(request, period, borrower_form, set(chosen), status=400)
     if not chosen:
@@ -570,8 +590,8 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method == "GET":
         return render(request, "lending/booking_return.html", context)
     chosen = _selected(request, loans, LoanStatus.LENT)
-    lock = {int(value) for value in request.POST.getlist("sperren") if value.isdigit()}
-    lock &= {loan.pk for loan in chosen}
+    marked = {value for value in request.POST.getlist("sperren") if value.isdigit()}
+    lock = {loan.pk for loan in lent if str(loan.pk) in marked}
     context.update(chosen={loan.pk for loan in chosen}, locked=lock)
     if not form.is_valid():
         return render(request, "lending/booking_return.html", context, status=400)
@@ -579,8 +599,20 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
     try:
         if not chosen:
             raise LendingError("Bitte mindestens ein Teil wählen.")
+        # Nichts still verwerfen (#268): Sonst bliebe ein beschädigtes Teil verleihbar.
+        if staying := [str(loan.part) for loan in lent if loan.pk in lock and loan not in chosen]:
+            verb = "ist" if len(staying) == 1 else "sind"
+            raise LendingError(
+                f"{', '.join(staying)} {verb} zum Sperren angekreuzt, aber nicht als zurück. "
+                "Bitte beides ankreuzen oder das Häkchen unter „sperren“ entfernen."
+            )
         if lock and not reason:
             raise LendingError("Bitte den Grund der Sperre angeben.")
+        if reason and not lock:
+            raise LendingError(
+                "Grund der Sperre angegeben, aber kein Teil zum Sperren angekreuzt. Bitte das "
+                "Teil unter „sperren“ ankreuzen oder den Grund entfernen."
+            )
         services.return_loans(
             chosen,
             actor=_actor(request),

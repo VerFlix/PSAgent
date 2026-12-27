@@ -12,6 +12,7 @@
       {% with number=forloop.counter %}{% include "inventory/_component_fields.html" %}{% endwith %}
     {% endfor %}
   </div>
+  <p id="component-limit" role="status"></p>
   <p class="hint">Leere Bauteilzeilen werden ignoriert. Jedes Bauteil braucht eine eigene EI.</p>
   <button type="button" hx-get="{% url 'inventory:system_component_row' %}"
           hx-include="#id_bauteile-TOTAL_FORMS" hx-target="#components" hx-swap="beforeend">Weiteres Bauteil</button>

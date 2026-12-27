@@ -612,10 +612,38 @@ def _parts_of(eis: Sequence[str]) -> list[Part]:
     return parts
 
 
+# Angaben, die ohne das Datum ihres Abschnitts nirgends eingetragen würden (#268).
+CHECKOUT_ENTRIES = (
+    "planned_return",
+    "borrower_name",
+    "address",
+    "phone",
+    "email",
+    "issued_by_name",
+    "quick_check",
+    "gal_provided",
+)
+RETURN_ENTRIES = ("return_quick_check", "return_comment", "lock_reason", "received_by_name")
+
+
+def _entered(data: dict[str, Any], names: Sequence[str]) -> bool:
+    return any(str(data.get(name) or "").strip() for name in names)
+
+
 def _validate(data: dict[str, Any], sheet: FormSheet) -> None:
     issued, returned = data.get("issued_on"), data.get("returned_on")
     if issued is None and returned is None:
         raise BackfillError("Bitte Ausgabe oder Rückgabe vom Formular eintragen.")
+    if issued is None and _entered(data, CHECKOUT_ENTRIES):
+        raise BackfillError(
+            "Angaben zur Ausgabe eingetragen, aber „Datum Ausgabe“ fehlt. War das Teil schon vor "
+            "dem Ausfall verliehen, bitte nur den Abschnitt „Rückgabe“ ausfüllen."
+        )
+    if returned is None and _entered(data, RETURN_ENTRIES):
+        raise BackfillError(
+            "Angaben zur Rückgabe eingetragen, aber „Datum Rückgabe“ fehlt. Ist das Teil noch "
+            "nicht zurück, bitte den Abschnitt „Rückgabe“ leer lassen."
+        )
     if issued is not None:
         _check_form_date(issued, sheet)
         planned = data.get("planned_return")

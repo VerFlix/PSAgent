@@ -22,7 +22,7 @@ from django.views.decorators.http import require_http_methods
 from accounts.rights import Right, has_right, requires
 from counter import kinds, stock
 from counter.damage import DamageError, lock_comment
-from counter.forms import DamageForm
+from counter.forms import DamageForm, ReturnDamageForm
 from counter.views import _actor, _int, finish
 from inventory.models import EventKind, Part
 from inventory.photos import photos_for
@@ -149,13 +149,13 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
         # Ein beschädigtes Teil liegt auf dem Tresen: „Schaden“ heißt auch „zurück“.
         back = _ids(post, "zurueck", allowed) | damaged
         form = ReturnForm(post) if "zuruecknehmen" in post else None
-        damage = DamageForm(post)
+        damage = ReturnDamageForm(post)
     else:
         start = _int(request.GET, "teil")
         back = {start} if start in allowed else set()
         damaged = set()
         form = None
-        damage = DamageForm()
+        damage = ReturnDamageForm()
     if request.method == "POST" and form is None:
         problem = _mark(post, lent, back)
     signer = booking.borrower.display_name
@@ -203,10 +203,15 @@ def _take_back(
     if not chosen:
         raise LendingError("Bitte mindestens ein zurückgegebenes Teil ankreuzen oder scannen.")
     lock = damaged & back
-    comment = None
+    data, comment = damage.cleaned_data, None
     if lock:
-        data = damage.cleaned_data
         comment = lock_comment(data["reason"], data["comment"], comment_required=False)
+    elif data["reason"] or data["comment"].strip():
+        raise DamageError(
+            "Grund oder Beschreibung eines Schadens angegeben, aber bei keinem Teil „Schaden“ "
+            "angekreuzt. Bitte das beschädigte Teil ankreuzen oder „kein Schaden“ wählen und die "
+            "Beschreibung leeren."
+        )
     services.return_loans(
         chosen,
         actor=_actor(request),
