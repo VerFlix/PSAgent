@@ -120,6 +120,15 @@ def assert_fits_width(page: Page) -> None:
     assert overflow <= 0, f"Seite ist {overflow}px breiter als der Bildschirm: {page.url}"
 
 
+def drawn(page: Page) -> bool:
+    """Ob auf der Unterschriftsfläche etwas zu sehen ist."""
+    return bool(
+        page.locator("canvas.signature").evaluate(
+            "c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v > 0)"
+        )
+    )
+
+
 def add_yubikey(page: Page, user: User) -> Callable[[], None]:
     """Virtueller Schlüssel im Browser mit einem YubiKey-Passkey von `user` (Bescheinigung geprüft).
 

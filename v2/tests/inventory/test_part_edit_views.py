@@ -19,8 +19,10 @@ from inventory.services import (
     record_event,
     rename_part,
     store_document_file,
+    update_component,
 )
 from tests.helpers import make_inspector
+from tests.html_forms import form_data
 from tests.inventory.conftest import MakeProduct, MakeSystem
 
 pytestmark = pytest.mark.django_db
@@ -287,6 +289,102 @@ def test_rename_needs_manage_parts(role: Role, make_product: MakeProduct) -> Non
 
     part.refresh_from_db()
     assert part.name != "Neu"
+
+
+# --- Gleichzeitige Änderungen (#271) ---
+
+
+def opened(client: Client, part: Part, **changes: str) -> dict[str, Any]:
+    """Öffnet das Formular, ändert Felder und geht zur Bestätigung; gibt deren Daten zurück."""
+    url = reverse("inventory:part_edit", args=[part.pk])
+    data = form_data(client.get(url).content.decode(), "name")
+    page = client.post(url, {**data, **changes}).content.decode()
+    assert "Änderungen an" in page
+    return form_data(page, "name")
+
+
+def confirm(client: Client, part: Part, data: dict[str, Any]) -> Any:
+    return client.post(
+        reverse("inventory:part_edit", args=[part.pk]), {**data, "confirm": "1"}, follow=True
+    )
+
+
+def test_change_by_someone_else_survives(client: Client, make_product: MakeProduct) -> None:
+    """Gespeichert wird nur, was die Person selbst geändert hat, auch nach der Bestätigung."""
+    login(client, Role.PPE_EXPERT, qualified=True)
+    part = make_product("TST-G1", purchase_date=date(2024, 2, 1), year_of_manufacture=2023)
+    data = opened(client, part, name="Gurt rot", **{"bauteile-0-size": "M"})
+
+    other = make_inspector(username="andere")
+    update_component(
+        part.components.get(),
+        actor=other,
+        purchase_date=date(2025, 5, 5),
+        serial_number="SN-NEU",
+        year_of_manufacture=2024,
+    )
+    response = confirm(client, part, data)
+
+    assert "Änderungen an" in response.content.decode()
+    part.refresh_from_db()
+    component = part.components.get()
+    assert (part.name, component.size) == ("Gurt rot", "M")
+    assert (component.purchase_date, component.serial_number) == (date(2025, 5, 5), "SN-NEU")
+    assert component.year_of_manufacture == 2024
+    assert component.records.latest("pk").changed == ["size"]
+
+
+def test_same_field_changed_by_someone_else_is_asked_again(
+    client: Client, make_product: MakeProduct
+) -> None:
+    login(client, Role.TRAINER)
+    part = make_product("TST-G2", serial_number="SN-ALT")
+    data = opened(client, part, **{"bauteile-0-serial_number": "SN-VON-MIR"})
+
+    update_component(part.components.get(), actor=make_inspector(), serial_number="SN-ANDERE")
+    response = confirm(client, part, data)
+
+    page = response.content.decode()
+    assert "inzwischen geändert" in page and "Seriennummer" in page
+    assert "<td>SN-ANDERE</td><td><strong>SN-VON-MIR</strong></td>" in page
+    assert part.components.get().serial_number == "SN-ANDERE"  # noch nichts gespeichert
+
+    confirm(client, part, form_data(page, "name"))
+
+    assert part.components.get().serial_number == "SN-VON-MIR"
+
+
+def test_same_name_and_no_ppe_changed_by_someone_else(
+    client: Client, make_product: MakeProduct
+) -> None:
+    login(client, Role.PPE_EXPERT, qualified=True)
+    part = make_product("TST-G3")
+    data = opened(client, part, name="Gurt rot", no_ppe="on")
+    other = make_inspector(username="andere")
+    rename_part(part, "Gurt blau", actor=other)
+
+    page = confirm(client, part, data).content.decode()
+
+    assert "inzwischen geändert" in page
+    part.refresh_from_db()
+    assert part.name == "Gurt blau" and not part.has_no_ppe()
+
+    confirm(client, part, form_data(page, "name"))
+
+    part.refresh_from_db()
+    assert part.name == "Gurt rot" and part.has_no_ppe()
+
+
+def test_both_made_the_same_change(client: Client, make_product: MakeProduct) -> None:
+    login(client, Role.TRAINER)
+    part = make_product("TST-G4")
+    data = opened(client, part, name="Gurt rot")
+    rename_part(part, "Gurt rot", actor=make_inspector())
+
+    page = confirm(client, part, data).content.decode()
+
+    assert "Keine Änderungen" in page
+    assert part.records.count() == 2  # Anlage und die Umbenennung der anderen Person
 
 
 # --- Parität 4: GAL an mehrere Teile ---

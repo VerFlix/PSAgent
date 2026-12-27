@@ -134,3 +134,63 @@ def test_reserve_on_phone(device_page: Page, site: str) -> None:
     expect(page.get_by_text("Reserviert: 1 Teil(e)")).to_be_visible()
     assert_fits_width(page)
     assert Loan.objects.get().status == LoanStatus.RESERVED
+
+
+def test_changed_period_counts_without_refreshing_the_list(device_page: Page, site: str) -> None:
+    """#270: Reserviert wird der Zeitraum, der im Formular steht."""
+    page = device_page
+    sign_in(page, site, Role.LENDER)
+    ready_part("TST-V4", designation="Helm")
+    start = timezone.localdate() + timedelta(days=7)
+
+    page.goto(f"{site}/verleih/neu/")
+    page.get_by_label("von").fill(start.isoformat())
+    page.get_by_label("bis einschließlich").fill((start + timedelta(days=2)).isoformat())
+    page.get_by_label("Helm wählen").check()
+    page.get_by_label("Name", exact=True).fill("Noa Probe")
+    page.get_by_role("button", name="Reservieren").click()
+
+    expect(page.get_by_text("Reserviert: 1 Teil(e)")).to_be_visible()
+    loan = Loan.objects.get()
+    assert (loan.start, loan.end) == (start, start + timedelta(days=2))
+
+
+def test_changed_end_counts_for_the_checkout(page: Page, site: str) -> None:
+    sign_in(page, site, Role.LENDER)
+    ready_part("TST-V5", designation="Helm")
+    end = timezone.localdate() + timedelta(days=9)
+
+    page.goto(f"{site}/verleih/neu/")
+    page.get_by_label("Helm wählen").check()
+    page.get_by_label("Name", exact=True).fill("Noa Probe")
+    page.get_by_label("Adresse").fill("Testweg 1, 00000 Teststadt")
+    page.get_by_label("E-Mail").fill("noa@example.org")
+    page.get_by_label("bis einschließlich").fill(end.isoformat())
+    page.get_by_role("button", name="Weiter zur Ausgabe (ab heute)").click()
+
+    expect(page.get_by_text(f"bis {end:%d.%m.%Y}")).to_be_visible()
+
+
+def test_selection_survives_period_and_filter(device_page: Page, site: str) -> None:
+    """#275: Teile nacheinander über den Filter suchen, ohne Auswahl und Angaben zu verlieren."""
+    page = device_page
+    sign_in(page, site, Role.LENDER)
+    helmet = ready_part("TST-V6", designation="Helm")
+    ready_part("TST-V7", designation="Seil")
+    end = timezone.localdate() + timedelta(days=4)
+
+    page.goto(f"{site}/verleih/neu/?teil={helmet.pk}")
+    page.get_by_label("Name", exact=True).fill("Noa Probe")
+    page.get_by_label("bis einschließlich").fill(end.isoformat())
+    page.get_by_label("Filter").fill("seil")
+    page.get_by_label("Filter").press("Enter")
+    page.get_by_label("Seil wählen").check()
+    assert_fits_width(page)
+    assert "Noa" not in page.url
+    page.get_by_role("button", name="Reservieren").click()
+
+    expect(page.get_by_text("Reserviert: 2 Teil(e)")).to_be_visible()
+    assert {(loan.part.name, loan.end) for loan in Loan.objects.all()} == {
+        ("Helm", end),
+        ("Seil", end),
+    }

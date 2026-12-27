@@ -14,6 +14,7 @@ from accounts.models import Role, User
 from inventory.models import Component, Document, EventKind, Part, PartKind, PartStatus
 from inventory.services import create_product, record_event
 from tests.helpers import adopt_inspection, make_inspector
+from tests.html_forms import form_data
 from tests.inventory.conftest import MakeProduct
 
 pytestmark = pytest.mark.django_db
@@ -201,7 +202,31 @@ def test_parity_2_component_row_via_htmx(client: Client, trainer: User) -> None:
     assert 'hx-swap-oob="true"' in html
 
 
-@pytest.mark.parametrize("value", ["abc", "-5", "999"])
+@pytest.mark.parametrize("value", ["30", "31", "999"])
+def test_no_component_row_beyond_the_limit(value: str, client: Client, trainer: User) -> None:
+    """#274: Eine weitere Zeile hieße wie die 30. und würde sie beim Absenden ersetzen."""
+    html = client.get(
+        reverse("inventory:system_component_row"), {"bauteile-TOTAL_FORMS": value}
+    ).content.decode()
+
+    assert 'name="bauteile-' not in html
+    assert "höchstens 30 Bauteile" in html
+
+
+def test_system_with_30_components_is_complete(client: Client, trainer: User) -> None:
+    html = client.get(
+        reverse("inventory:system_component_row"), {"bauteile-TOTAL_FORMS": "29"}
+    ).content.decode()
+    assert 'name="bauteile-29-ei"' in html
+
+    client.post(
+        reverse("inventory:system_create"), system_data(*[f"TST-V{n}" for n in range(30)], rows=30)
+    )
+
+    assert Part.objects.get().components.count() == 30
+
+
+@pytest.mark.parametrize("value", ["abc", "-5"])
 def test_component_row_index_is_bounded(value: str, client: Client, trainer: User) -> None:
     html = client.get(
         reverse("inventory:system_component_row"), {"bauteile-TOTAL_FORMS": value}
@@ -355,3 +380,65 @@ def test_locking_locked_part_shows_message(client: Client, make_product: MakePro
 
     assert "bereits gesperrt" in response.content.decode()
     assert part.events.count() == 1
+
+
+# --- GAL-Datei nach einem Eingabefehler (#272) ---
+
+
+@pytest.fixture
+def used_ei() -> None:
+    create_product({"designation": "Alt", "ei": "TST-ALT"})
+
+
+def system_input(ei: str) -> dict[str, Any]:
+    return system_data(ei)
+
+
+@pytest.mark.parametrize(
+    ("view", "values"),
+    [("inventory:product_create", product_data), ("inventory:system_create", system_input)],
+    ids=["Produkt", "System"],
+)
+def test_lost_gal_file_is_asked_for_again(
+    view: str, values: Any, used_ei: None, client: Client, trainer: User
+) -> None:
+    """Der Browser leert die Dateiauswahl; das Teil entsteht nicht still ohne GAL."""
+    page = client.post(
+        reverse(view), {**values("TST-ALT"), "gal_file": _upload(name="gal-gurt.pdf")}
+    ).content.decode()
+    assert "„gal-gurt.pdf“ bitte erneut wählen" in page
+    data = {**form_data(page, "gal_url"), **values("TST-NEU")}
+
+    page = client.post(reverse(view), data).content.decode()
+
+    assert "„gal-gurt.pdf“ bitte erneut wählen" in page
+    assert Part.objects.count() == 1
+
+    client.post(reverse(view), {**data, "gal_file": _upload(name="gal-gurt.pdf")})
+
+    assert Part.objects.latest("pk").documents.get().title.startswith("GAL")
+
+
+@pytest.mark.parametrize(
+    ("extra", "documents"),
+    [({"without_gal": "on"}, 0), ({"gal_url": "https://example.org/gal.pdf"}, 1)],
+    ids=["ohne GAL", "Link"],
+)
+def test_lost_gal_file_can_be_left_out(
+    extra: dict[str, str], documents: int, used_ei: None, client: Client, trainer: User
+) -> None:
+    url = reverse("inventory:product_create")
+    page = client.post(url, {**product_data("TST-ALT"), "gal_file": _upload()}).content.decode()
+    data = {**form_data(page, "gal_url"), **product_data("TST-NEU"), **extra}
+
+    client.post(url, data)
+
+    assert Part.objects.latest("pk").documents.count() == documents
+
+
+def test_no_question_without_a_lost_file(client: Client, trainer: User) -> None:
+    page = client.get(reverse("inventory:product_create")).content.decode()
+
+    assert "without_gal" not in page and "erneut wählen" not in page
+    client.post(reverse("inventory:product_create"), product_data())
+    assert Part.objects.count() == 1

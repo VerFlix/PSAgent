@@ -14,6 +14,7 @@ from lending.services import create_borrower, lend, reserve, return_loans
 from lending.signatures import svg
 from privacy.services import erase_borrower
 from tests.helpers import make_inspector
+from tests.html_forms import form_data
 from tests.lending.conftest import DAY, STROKES, TODAY, MakePart, checkout_kwargs, return_kwargs
 
 pytestmark = pytest.mark.django_db
@@ -238,6 +239,47 @@ def test_parity_17_lock_needs_reason(
     assert response.status_code == 400
     assert "Grund der Sperre" in response.content.decode()
     assert booking.loans.get().status == LoanStatus.LENT
+
+
+def test_lock_reason_without_a_marked_part_is_refused(
+    lender_client: Client, lender: User, make_part: MakePart, borrower: Borrower
+) -> None:
+    """#268: Der Grund der Sperre wird nicht still verworfen."""
+    booking = _lent(make_part, borrower, lender)
+
+    response = lender_client.post(
+        reverse("lending:booking_return", args=[booking.pk]),
+        return_data(booking, lock_reason="Naht offen"),
+    )
+
+    page = response.content.decode()
+    assert response.status_code == 400 and "kein Teil zum Sperren angekreuzt" in page
+    assert form_data(page, "lock_reason")["lock_reason"] == ["Naht offen"]
+    loan = booking.loans.get()
+    assert loan.status == LoanStatus.LENT and not loan.part.is_locked()
+
+
+def test_locked_part_must_come_back(
+    lender_client: Client, lender: User, make_part: MakePart, borrower: Borrower
+) -> None:
+    """#268: „sperren“ ohne „zurück“ am selben Teil wird nicht still verworfen."""
+    booking = _lent(make_part, borrower, lender, count=2)
+    first, second = booking.loans.order_by("pk")
+
+    response = lender_client.post(
+        reverse("lending:booking_return", args=[booking.pk]),
+        return_data(
+            booking, ausleihe=[str(first.pk)], sperren=[str(second.pk)], lock_reason="Naht offen"
+        ),
+    )
+
+    page = response.content.decode()
+    assert response.status_code == 400
+    assert f"{second.part} ist zum Sperren angekreuzt, aber nicht als zurück" in page
+    ticked = form_data(page, "lock_reason")
+    assert (ticked["ausleihe"], ticked["sperren"]) == ([str(first.pk)], [str(second.pk)])
+    assert not booking.loans.exclude(status=LoanStatus.LENT).exists()
+    assert not first.part.is_locked() and not second.part.is_locked()
 
 
 @pytest.mark.parametrize(

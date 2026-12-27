@@ -11,8 +11,9 @@ from playwright.sync_api import Page, expect
 
 from accounts.models import Qualification, Role
 from inventory.models import Document
-from inventory.services import create_product, store_document_file
+from inventory.services import create_product, store_document_file, update_component
 from tests.e2e.conftest import assert_fits_width, sign_in
+from tests.helpers import make_inspector
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 PDF = b"%PDF-1.4 kuenstliche GAL\n%%EOF\n"
@@ -144,3 +145,27 @@ def test_edit_and_gal_pages_fit_on_devices(device_page: Page, site: str) -> None
         device_page.goto(f"{site}{path}")
         expect(device_page.get_by_role("heading").first).to_be_visible()
         assert_fits_width(device_page)
+
+
+def test_edit_keeps_what_someone_else_changed(page: Page, site: str) -> None:
+    """#271: Auf der Bestätigungsseite stehen gelassen; inzwischen trägt jemand anderes nach."""
+    sign_in(page, site, Role.TRAINER)
+    part = create_product(
+        {"designation": "Helm", "ei": "TST-E7", "purchase_date": date(2024, 2, 1)}
+    )
+
+    page.goto(f"{site}/teile/{part.pk}/bearbeiten/")
+    page.get_by_label("Bezeichnung des Teils").fill("Helm rot")
+    page.get_by_role("button", name="Weiter zur Bestätigung").click()
+    expect(page.get_by_role("cell", name="Helm rot")).to_be_visible()
+    update_component(
+        part.components.get(),
+        actor=make_inspector(),
+        purchase_date=date(2025, 5, 5),
+        serial_number="SN-NEU",
+    )
+    page.get_by_role("button", name="Speichern").click()
+
+    expect(page.get_by_role("heading", name="Helm rot")).to_be_visible()
+    component = part.components.get()
+    assert (component.purchase_date, component.serial_number) == (date(2025, 5, 5), "SN-NEU")
