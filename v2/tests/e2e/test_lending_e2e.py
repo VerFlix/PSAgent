@@ -41,8 +41,9 @@ def sign(page: Page) -> None:
     page.mouse.up()
 
 
-def test_new_booking_starts_with_today_until_tomorrow(page: Page, site: str) -> None:
+def test_new_booking_starts_with_today_until_tomorrow(device_page: Page, site: str) -> None:
     """Parität 12: „von“ und „bis“ zeigen den Zeitraum, für den die Liste schon gilt."""
+    page = device_page
     sign_in(page, site, Role.LENDER)
     ready_part("TST-V0")
     today = timezone.localdate()
