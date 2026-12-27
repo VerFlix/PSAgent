@@ -7,7 +7,7 @@
     {% endfor %}
   </fieldset>
   <label for="due-{{ part.pk }}{% if result %}-c{% endif %}">Nächste Prüfung (nicht bei „aussondern“)</label>
-  <input id="due-{{ part.pk }}{% if result %}-c{% endif %}" type="date" name="next_due" value="{% if result and result.next_due %}{{ result.next_due|date:'Y-m-d' }}{% else %}{{ suggestion|date:'Y-m-d' }}{% endif %}">
+  <input id="due-{{ part.pk }}{% if result %}-c{% endif %}" type="date" name="next_due" value="{% if result %}{{ result.next_due|date:'Y-m-d' }}{% else %}{{ suggestion|date:'Y-m-d' }}{% endif %}">
   <button type="button" data-set-date="{{ suggestion_short|date:'Y-m-d' }}">+6 Monate</button>
   <button type="button" data-set-date="{{ suggestion|date:'Y-m-d' }}">+1 Jahr</button>
   {% with lock=part.current_lock %}
