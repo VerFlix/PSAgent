@@ -135,6 +135,15 @@ input.check { width: auto; display: inline; }
 /* Schalter „Fotos anzeigen“ (#221) rechts neben der Überschrift, am Handy darunter. */
 .page-head { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: center; justify-content: space-between; }
 .page-head > :first-child { min-width: 0; }
+/* Modellkatalog (#224): lange Namen brechen um, Tabellen scrollen weiter in sich. */
+.wrap { overflow-wrap: anywhere; }
+.wrap .list { overflow-wrap: normal; }
+.wrap label .hint { font-weight: 400; }
+.spaced > li { margin-bottom: 0.75rem; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 1.25rem; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; }
+.thumb.dropped { opacity: 0.45; }
 .switch-form { margin: 0; }
 button.switch { display: inline-flex; gap: 0.6rem; align-items: center; min-height: 2.75rem; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); font-family: inherit; font-weight: 600; }
 .switch-track { flex: none; width: 2.75rem; height: 1.5rem; padding: 0.15rem; border: 1px solid transparent; border-radius: 0.75rem; background: #6b7885; }

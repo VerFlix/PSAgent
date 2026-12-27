@@ -95,6 +95,13 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Kindergurt 1/2; nicht Teil der EI. Pflegen ab Trainer/Materialwart; der Import lässt sie leer.
   Die Teileliste filtert nach „passt für“ (ein Bereich passt für jede enthaltene Größe); das
   QR-Etikett nennt die Größe.
+- Modelle (#224, `/teile/modelle/`, ab Trainer): beschreiben gleiche Teile einmal mit Hersteller,
+  Produktname, Norm und GAL. Ein Modell entsteht mit dem ersten Teil; Teile mit gleichem Hersteller und
+  Produktnamen gehören von selbst dazu (Groß-/Kleinschreibung und Leerzeichen zählen nicht). Eine
+  Änderung am Modell gilt für alle Teile im Bestand, vorher zeigt die Seite, für welche; je Bauteil
+  bleibt der Stand in `ComponentRecord`. Die Bezeichnung eines Produkts („Klettergurt Kestrel“) folgt
+  dem Produktnamen, solange ihr niemand eine eigene gegeben hat. Ähnliche Schreibweisen schlägt die Liste vor, zusammen
+  führt sie nur, wer das bestätigt. Eine GAL am Modell gilt für alle vorhandenen und neuen Teile.
 - Mitgliedsausweis (#125): Der Strichcode des DAV-Ausweises findet bei Reservierung und Ausgabe
   die verbundene Person (Suchfeld, Handscanner oder Kamera des Tablets). Gespeichert ist nur die
   Mitgliedsnummer (Sektion/Ortsgruppe/Mitglied, 11 Ziffern), lokal am Entleiher. Der Strichcode

@@ -36,6 +36,7 @@
     {% endfor %}
     </tbody>
   </table></div>
+  {% if equipment_models %}<p class="wrap">Modell{{ equipment_models|length|pluralize:"e" }}: {% for model in equipment_models %}<a href="{% url 'inventory:model_detail' model.pk %}">{{ model }}</a>{% if not forloop.last %}, {% endif %}{% endfor %} <span class="hint">(gemeinsame Angaben und GAL aller gleichen Teile)</span></p>{% endif %}
 </section>
 
 <section class="card">

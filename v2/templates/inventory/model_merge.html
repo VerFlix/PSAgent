@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Modelle zusammenführen{% endblock %}
+{% block content %}
+<h1>Modelle zusammenführen</h1>
+<form method="post" class="card wrap">
+  {% csrf_token %}
+  <fieldset>
+    <legend>Welches Modell bleibt?</legend>
+    <p>Alle Teile im Bestand bekommen seine Angaben. Die anderen Modelle entfallen.</p>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% for row in rows %}
+      <input type="hidden" name="modell" value="{{ row.model.pk }}">
+      <label class="check"><input type="radio" name="ziel" value="{{ row.model.pk }}" required{% if target == row.model.pk|stringformat:"d" %} checked{% endif %}> <span>{{ row.model }}<br><span class="hint">gem. EN: {{ row.model.standard|default:"–" }} · {{ row.parts }} Teil{{ row.parts|pluralize:"e" }} im Bestand · {{ row.documents|default:"keine" }} GAL{% if row.model.pk in with_photo %} · mit Foto{% endif %}</span></span></label>
+    {% endfor %}
+  </fieldset>
+  <p class="hint">Die GAL aller Modelle gelten danach für alle Teile. Vor dem Speichern siehst du, was sich ändert.</p>
+  <button type="submit" class="primary">Weiter zur Bestätigung</button>
+</form>
+<p><a href="{% url 'inventory:model_list' %}">Abbrechen</a></p>
+{% endblock %}

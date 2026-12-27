@@ -82,6 +82,10 @@ bearbeitete Teile und Löschungen nach der Löschfrist sind kein Befund, weil ei
 Hash-Kette sie erklärt; eine Änderung ohne passenden Vorgang ist einer. Grenzen:
 `docs/manipulationen.md`.
 
+Beim Import entsteht je Hersteller und Produktname ein Modell (#224). Es steht nicht im Siegel, weil
+es sich aus den Bauteilen ergibt. Ähnliche Schreibweisen lassen sich danach unter `/teile/modelle/`
+zusammenführen; das Prüfwerkzeug wertet das als erklärte Änderung.
+
 Bis zur Signatur endet `kette_pruefen` mit „nicht prüfbar“ (Rückgabewert 2). Der tägliche Lauf um
 00:10 Uhr meldet das an Uptime Kuma; am besten am Tag des Imports signieren.
 
@@ -112,7 +116,7 @@ wegen ihrer EI ablehnt. Ausgesonderte Teile stehen hier nicht.
 | Abschnitt | Was gemeldet wird | Was zu tun ist |
 | --- | --- | --- |
 | Fehlende Angaben | Bauteile ohne (gültiges) Herstellungsjahr oder Datum des 1. Einsatzes, außer bei „keine PSA“ | Im Altsystem nachtragen. In PSAgent darf das nur, wer gültige Sachkunde hat. |
-| Ähnliche Schreibweisen | Hersteller und Produktnamen, die vermutlich dasselbe meinen: Groß-/Kleinschreibung, Leer- und Satzzeichen, Rechtsform, Hersteller im Produktnamen, einzelne Tippfehler, gekürzte Herstellernamen | Selbst entscheiden und im Altsystem angleichen. |
+| Ähnliche Schreibweisen | Hersteller und Produktnamen, die vermutlich dasselbe meinen: Groß-/Kleinschreibung, Leer- und Satzzeichen, Rechtsform, Hersteller im Produktnamen, einzelne Tippfehler, gekürzte Herstellernamen | Selbst entscheiden und im Altsystem angleichen, oder nach dem Import unter `/teile/modelle/` zusammenführen. |
 | EI ohne Art für die Theke | Teile, deren Art die Theke nicht am Kürzel der EI erkennt (`counter/kinds.py`) | Die EI nur ändern, wenn sie am Teil selbst anders steht. Fehlt ein Kürzel, unter „Theke-Einstellungen“ ergänzen. |
 | Hersteller und Produktnamen | Übersicht mit Anzahl | Auf Abkürzungen achten, die der Vergleich nicht erkennt. |
 

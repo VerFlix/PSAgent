@@ -5,10 +5,9 @@ Altsystem leichter bereinigen lässt als danach in PSAgent:
 
 - **Fehlende Angaben:** Herstellungsjahr und Datum des 1. Einsatzes. In PSAgent ändert beides nur,
   wer gültige Sachkunde hat; ohne sie lässt sich später keine Lebensdauer berechnen.
-- **Ähnliche Schreibweisen** von Hersteller und Produktname. Verglichen wird vorsichtig: Ziffern
-  und kurze Wörter müssen gleich sein, denn „Modell A5“ und „Modell B5“ sind verschiedene
-  Produkte. Abkürzungen (z. B. Anfangsbuchstaben) erkennt der Vergleich nicht; dafür gibt es die
-  Übersicht. Entscheiden muss immer ein Mensch.
+- **Ähnliche Schreibweisen** von Hersteller und Produktname, vorsichtig verglichen
+  (`inventory.spelling`). Was der Vergleich nicht erkennt, zeigt die Übersicht. Entscheiden muss
+  immer ein Mensch.
 - **EI ohne Art für die Theke:** Die Theke erkennt die Art eines Teils am Kürzel in der EI
   (`counter.kinds`).
 
@@ -16,26 +15,15 @@ Gezählt werden Teile im Bestand, auch solche, die der Import wegen ihrer EI abl
 Durchgang. Der Bericht nennt Teile nur über Nummer und EI.
 """
 
-import re
-import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from functools import lru_cache
 
 from counter import kinds
+from inventory.spelling import groups, manufacturer_relation, model_relation
 
 UNKNOWN = "ohne Angabe"
-MIN_TYPO = 5  # kürzere Wörter unterscheiden sich oft nur in einem Buchstaben und sind doch andere
-MIN_PREFIX = 3
-UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
-LEGAL_FORMS = frozenset(
-    {"ab", "ag", "as", "bv", "co", "corp", "ek", "gmbh", "inc", "kg", "llc", "ltd", "mbh", "ohg"}
-    | {"oy", "sa", "sarl", "sas", "se", "sl", "spa", "srl", "ug"}
-)
-
-Tokens = tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -160,106 +148,6 @@ def _unknown_kinds(entries: Iterable[Entry], known: Sequence[str]) -> list[str]:
 # --- Schreibweisen ---
 
 
-@lru_cache(maxsize=4096)
-def _tokens(text: str) -> Tokens:
-    """Wörter und Zahlen ohne Groß-/Kleinschreibung, Satzzeichen und Akzente."""
-    plain = unicodedata.normalize("NFC", text).casefold().translate(UMLAUTS)
-    plain = "".join(c for c in unicodedata.normalize("NFKD", plain) if not unicodedata.combining(c))
-    plain = re.sub(r"(?<=\b[^\W\d_])\.", "", plain)  # „S.p.A.“ ist ein Wort, „9.8“ sind zwei Zahlen
-    return tuple(re.findall(r"[^\W_]+", plain))
-
-
-def _join(tokens: Tokens) -> str:
-    """Wörter ohne Leerzeichen („Testa 2“ = „Testa2“); zwischen Zahlen bleibt eine Trennung."""
-    return re.sub(r"(?<=\d) (?=\d)", ".", " ".join(tokens)).replace(" ", "")
-
-
-def _without_legal_form(tokens: Tokens) -> Tokens:
-    end = len(tokens)
-    while end and tokens[end - 1] in LEGAL_FORMS:
-        end -= 1
-    return tokens[:end] or tokens
-
-
-def _distance(a: str, b: str) -> int:
-    """Zahl der Tippfehler: Buchstabe zu viel, zu wenig, falsch oder zwei vertauscht."""
-    before: list[int] = []
-    previous = list(range(len(b) + 1))
-    for i, char in enumerate(a, 1):
-        current = [i]
-        for j, other in enumerate(b, 1):
-            cost = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (char != other))
-            if i > 1 and j > 1 and char == b[j - 2] and other == a[i - 2]:
-                cost = min(cost, before[j - 2] + 1)
-            current.append(cost)
-        before, previous = previous, current
-    return previous[-1]
-
-
-def _same_word(a: str, b: str) -> bool:
-    if a == b:
-        return True
-    shorter = min(len(a), len(b))
-    if shorter < MIN_TYPO or not (a.isalpha() and b.isalpha()):
-        return False
-    return _distance(a, b) <= (2 if shorter >= 8 else 1)
-
-
-def _typo(a: Tokens, b: Tokens) -> bool:
-    return len(a) == len(b) and all(_same_word(x, y) for x, y in zip(a, b, strict=True))
-
-
-def _prefix(a: Tokens, b: Tokens) -> bool:
-    short, long = sorted((a, b), key=len)
-    return bool(short) and len(short[0]) >= MIN_PREFIX and long[: len(short)] == short
-
-
-def _relation(a: str, b: str, core: Callable[[Tokens], Tokens], extra: str) -> str:
-    """Worin sich zwei Schreibweisen unterscheiden; leer, wenn sie wohl Verschiedenes meinen."""
-    if a.split() == b.split():
-        return "nur Leerzeichen anders"
-    left, right = _tokens(a), _tokens(b)
-    if not left or not right:
-        return ""
-    if _join(left) == _join(right):
-        return "andere Schreibweise"
-    left, right = core(left), core(right)
-    if _join(left) == _join(right):
-        return extra
-    return "vielleicht Tippfehler" if _typo(left, right) else ""
-
-
-def _manufacturer_relation(a: str, b: str) -> str:
-    found = _relation(a, b, _without_legal_form, "mit oder ohne Rechtsform")
-    if not found and _prefix(_without_legal_form(_tokens(a)), _without_legal_form(_tokens(b))):
-        return "kürzer oder länger"
-    return found
-
-
-def _model_relation(manufacturers: Iterable[str]) -> Callable[[str, str], str]:
-    """Vergleich von Produktnamen; der Hersteller am Anfang des Namens zählt nicht mit."""
-    names = {_without_legal_form(_tokens(name)) for name in manufacturers}
-    longest_first = sorted(filter(None, names), key=len, reverse=True)
-
-    def core(tokens: Tokens) -> Tokens:
-        for name in longest_first:
-            if tokens[: len(name)] == name and len(tokens) > len(name):
-                return tokens[len(name) :]
-        return tokens
-
-    return lambda a, b: _relation(a, b, core, "mit oder ohne Hersteller im Namen")
-
-
-def _groups(names: Iterable[str], relation: Callable[[str, str], str]) -> list[list[str]]:
-    """Fasst ähnliche Namen zusammen, auch über eine dritte Schreibweise hinweg."""
-    groups: list[list[str]] = []
-    for name in names:
-        near = [group for group in groups if any(relation(name, other) for other in group)]
-        groups = [group for group in groups if group not in near]
-        groups.append([*(other for group in near for other in group), name])
-    return groups
-
-
 def _describe(
     what: str,
     group: list[str],
@@ -288,9 +176,9 @@ def _by_name(entries: Iterable[Entry], name: Callable[[Entry], str]) -> dict[str
 
 def _spellings(entries: Sequence[Entry]) -> list[str]:
     makers = _by_name(entries, lambda entry: entry.manufacturer)
-    maker_groups = _groups(sorted(makers), _manufacturer_relation)
+    maker_groups = groups(sorted(makers), manufacturer_relation)
     lines = [
-        _describe("Hersteller", group, makers, _manufacturer_relation)
+        _describe("Hersteller", group, makers, manufacturer_relation)
         for group in maker_groups
         if len(group) > 1
     ]
@@ -299,10 +187,10 @@ def _spellings(entries: Sequence[Entry]) -> list[str]:
         usual = min(group, key=lambda name: (-len(makers[name]), name))
         own = [entry for name in group for entry in makers[name]]
         models = _by_name(own, lambda entry: entry.model_name)
-        relation = _model_relation(group)
+        relation = model_relation(group)
         lines += [
             _describe("Produktname", names, models, relation, maker=usual)
-            for names in _groups(sorted(models), relation)
+            for names in groups(sorted(models), relation)
             if len(names) > 1
         ]
     return lines

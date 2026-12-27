@@ -70,7 +70,8 @@ STATEMENT = (
     "vorher verändert wurden, lässt sich damit nicht belegen."
 )
 
-# Alle Tabellen, die der Import füllt; ein Test vergleicht das mit einem echten Lauf.
+# Alle Tabellen, die der Import füllt; ein Test vergleicht das mit einem echten Lauf. Der
+# Modellkatalog (#224) fehlt mit Absicht: Er entsteht aus den Bauteilen und darf sich ändern.
 SEALED: tuple[type[models.Model], ...] = (
     Part,
     PartRecord,
@@ -96,6 +97,7 @@ MUTABLE = tuple(model for model in SEALED if model not in CHAINED and model is n
 CONTACT_FIELDS = ("name", "address", "email", "phone")
 # Kein Feld, sondern die Zuordnung der GAL zum Teil (Nummern der Dokumente).
 DOCUMENTS = "documents"
+NOT_SEALED_FIELDS = frozenset({"equipment_model_id"})
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -152,7 +154,13 @@ def _value(value: Any) -> Any:
 
 
 def fields_of(model: type[models.Model]) -> list[str]:
-    fields = chain.fields_of(model)
+    """Was das Siegel je Zeile festhält.
+
+    Ohne die Zuordnung zum Modell (#224): Sie ergibt sich aus Hersteller und Produktname, die das
+    Siegel enthält, und ändert sich beim Zusammenführen, ohne dass am Bauteil etwas anders wird.
+    Ob beides zusammenpasst, prüft `inventory.services.component_problems`.
+    """
+    fields = [name for name in chain.fields_of(model) if name not in NOT_SEALED_FIELDS]
     return [*fields, DOCUMENTS] if model is Part else fields
 
 

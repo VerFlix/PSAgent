@@ -1,52 +1,35 @@
 """Fotos am Teil: Modellfoto, am einzelnen Teil ersetzbar (#216, Felix, 23.12.2026).
 
-Ein Modellfoto hängt an Hersteller und Produktname, verglichen ohne Groß-/Kleinschreibung und
-überzählige Leerzeichen. Es gilt: eigenes Foto des Teils, sonst das Modellfoto des ersten
-Bauteils, das eines hat. Maßgeblich bleibt immer die EI; das Foto hilft nur beim Erkennen.
+Ein Modellfoto hängt am Modell des Bauteils (#224). Es gilt: eigenes Foto des Teils, sonst das
+Modellfoto des ersten Bauteils, das eines hat. Maßgeblich bleibt immer die EI; das Foto hilft nur
+beim Erkennen.
 
 Hochladen, ersetzen und löschen ab Trainer/Materialwart (Rechtetabelle, „Teile anlegen,
 Beschreibung, Fotos und GAL pflegen“).
 """
 
 import uuid
-from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
-from django.db.models import prefetch_related_objects
+from django.db.models import Count, prefetch_related_objects
 from django.db.models.fields.files import FieldFile
 
 from accounts.models import User
 from accounts.rights import Right, require
 from core import images
-from inventory.models import Component, EventKind, Part, Photo
+from inventory.models import Component, EquipmentModel, EventKind, Part, Photo
 from inventory.services import InventoryError
 
 MAX_BYTES = images.MAX_BYTES
 
-ModelKey = tuple[str, str]
 
-
-def _normalized(value: str) -> str:
-    return " ".join(value.split()).casefold()
-
-
-def model_key(component: Component) -> ModelKey | None:
-    """Vergleichsschlüssel des Modells; None, wenn Hersteller oder Produktname fehlt."""
-    key = _normalized(component.manufacturer), _normalized(component.model_name)
-    return key if all(key) else None
-
-
-def _key_of(photo: Photo) -> ModelKey:
-    return photo.manufacturer_key, photo.model_key
-
-
-def _model_photos(keys: Iterable[ModelKey]) -> dict[ModelKey, Photo]:
-    wanted = set(keys)
-    found = Photo.objects.filter(part__isnull=True, model_key__in={model for _, model in wanted})
-    return {_key_of(photo): photo for photo in found if _key_of(photo) in wanted}
+def model_photos(models: Iterable[int]) -> dict[int, Photo]:
+    """Modellfotos (Schlüssel: Modell-ID); Modelle ohne Foto fehlen."""
+    found = Photo.objects.filter(equipment_model__in=set(models))
+    return {photo.equipment_model_id: photo for photo in found if photo.equipment_model_id}
 
 
 def photos_for(parts: Iterable[Part]) -> dict[int, Photo]:
@@ -56,17 +39,17 @@ def photos_for(parts: Iterable[Part]) -> dict[int, Photo]:
     """
     parts = list(parts)
     prefetch_related_objects(parts, "components")
-    keys = {
-        part.pk: [key for c in part.components.all() if (key := model_key(c)) is not None]
+    models = {
+        part.pk: [c.equipment_model_id for c in part.components.all() if c.equipment_model_id]
         for part in parts
     }
-    models = _model_photos(key for part_keys in keys.values() for key in part_keys)
+    pictures = model_photos(pk for own_models in models.values() for pk in own_models)
     found = {
-        pk: next(models[key] for key in part_keys if key in models)
-        for pk, part_keys in keys.items()
-        if any(key in models for key in part_keys)
+        part_id: next(pictures[pk] for pk in own_models if pk in pictures)
+        for part_id, own_models in models.items()
+        if any(pk in pictures for pk in own_models)
     }
-    own = Photo.objects.filter(part__in=keys)
+    own = Photo.objects.filter(part__in=models)
     return found | {photo.part_id: photo for photo in own if photo.part_id is not None}
 
 
@@ -75,30 +58,40 @@ class ModelTarget:
     """Ein Modell am Teil, für das ein Foto gelten kann."""
 
     component: Component
+    model: EquipmentModel
     photo: Photo | None
     parts: int  # Teile mit diesem Modell, ohne ausgesonderte
 
     @property
     def label(self) -> str:
-        return f"{self.component.manufacturer.strip()} {self.component.model_name.strip()}"
+        return str(self.model)
+
+
+def parts_in_stock(models: Iterable[int]) -> dict[int, int]:
+    """Zahl der Teile je Modell (Schlüssel: Modell-ID), ohne ausgesonderte; ohne Teile fehlt es."""
+    in_stock = Component.objects.exclude(part__events__kind=EventKind.RETIRED)
+    counts = (
+        in_stock.filter(equipment_model__in=set(models))
+        .order_by()
+        .values_list("equipment_model")
+        .annotate(parts=Count("part", distinct=True))
+    )
+    return dict(counts)
 
 
 def model_targets(part: Part) -> list[ModelTarget]:
     """Die Modelle der Bauteile, jedes einmal, mit Foto und Zahl der betroffenen Teile."""
-    components: dict[ModelKey, Component] = {}
+    components: dict[int, Component] = {}
     for component in part.components.all():
-        key = model_key(component)
-        if key is not None:
-            components.setdefault(key, component)
+        if component.equipment_model_id is not None:
+            components.setdefault(component.equipment_model_id, component)
     if not components:
         return []
-    models = _model_photos(components)
-    in_stock = Component.objects.exclude(part__events__kind=EventKind.RETIRED)
-    pairs = {(c.part_id, model_key(c)) for c in in_stock.only("part", "manufacturer", "model_name")}
-    counts = Counter(key for _, key in pairs)
+    models = EquipmentModel.objects.in_bulk(components)
+    pictures, counts = model_photos(components), parts_in_stock(components)
     return [
-        ModelTarget(component, models.get(key), counts[key])
-        for key, component in components.items()
+        ModelTarget(component, models[pk], pictures.get(pk), counts.get(pk, 0))
+        for pk, component in components.items()
     ]
 
 
@@ -108,7 +101,7 @@ def _delete_files(files: Iterable[FieldFile]) -> None:
             file.storage.delete(file.name)
 
 
-def _remove(photo: Photo) -> None:
+def remove(photo: Photo) -> None:
     """Löscht die Zeile; die Dateien erst nach dem Commit, damit ein Abbruch nichts verliert."""
     files = [photo.image, photo.thumbnail]
     photo.delete()
@@ -138,13 +131,10 @@ def save_photo(
     else:
         if component.part_id != part.pk:
             raise InventoryError(f"{component} gehört nicht zu {part}.")
-        key = model_key(component)
-        if key is None:
+        photo.equipment_model = component.equipment_model
+        if photo.equipment_model is None:
             raise InventoryError("Ein Modellfoto braucht Hersteller und Produktname am Bauteil.")
-        photo.manufacturer_key, photo.model_key = key
-        replaced = Photo.objects.filter(
-            part__isnull=True, manufacturer_key=key[0], model_key=key[1]
-        )
+        replaced = Photo.objects.filter(equipment_model=photo.equipment_model)
     try:
         prepared = images.prepare(content, filename)
     except images.ImageError as error:
@@ -155,7 +145,7 @@ def save_photo(
             photo.image.save(f"{name}.jpg", ContentFile(prepared.large), save=False)
             photo.thumbnail.save(f"{name}-klein.jpg", ContentFile(prepared.small), save=False)
             for old in replaced:
-                _remove(old)
+                remove(old)
             photo.save()
     except BaseException as error:
         _delete_files([photo.image, photo.thumbnail])
@@ -174,7 +164,9 @@ def delete_photo(part: Part, photo: Photo, *, actor: User | None) -> None:
     Geht auch bei ausgesonderten Teilen, etwa wenn doch eine Person im Bild ist.
     """
     require(actor, Right.MANAGE_PARTS)
-    keys = {model_key(component) for component in part.components.all()}
-    if photo.part_id != part.pk and (photo.part_id is not None or _key_of(photo) not in keys):
+    models = {component.equipment_model_id for component in part.components.all()}
+    if photo.part_id != part.pk and (
+        photo.part_id is not None or photo.equipment_model_id not in models
+    ):
         raise InventoryError(f"Das Foto gehört nicht zu {part}.")
-    _remove(photo)
+    remove(photo)

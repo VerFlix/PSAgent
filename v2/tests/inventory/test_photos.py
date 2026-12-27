@@ -249,25 +249,23 @@ def test_service_rejects_lower_roles(make_product: MakeProduct, role: Role) -> N
 @pytest.mark.parametrize(
     "fields",
     [
-        {},  # weder Teil noch Modell
-        {"manufacturer_key": "beispiel"},
-        {"model_key": "kestrel"},
-        {"with_part": True, "manufacturer_key": "beispiel", "model_key": "kestrel"},
+        (),  # weder Teil noch Modell
+        ("part", "equipment_model"),
     ],
 )
 def test_database_allows_only_part_or_model(
-    make_product: MakeProduct, fields: dict[str, Any]
+    make_product: MakeProduct, fields: tuple[str, ...]
 ) -> None:
-    values = dict(fields)
-    if values.pop("with_part", False):
-        values["part"] = make_product()
+    part = make_product()
+    targets = {"part": part, "equipment_model": first(part).equipment_model}
+    values = {name: targets[name] for name in fields}
 
     with pytest.raises(IntegrityError), transaction.atomic():
         Photo.objects.create(image="fotos/a.jpg", thumbnail="fotos/b.jpg", **values)
 
 
-def test_database_allows_one_photo_per_model() -> None:
-    values = {"manufacturer_key": "beispiel", "model_key": "kestrel"}
+def test_database_allows_one_photo_per_model(make_product: MakeProduct) -> None:
+    values = {"equipment_model": first(make_product()).equipment_model}
     Photo.objects.create(image="fotos/a.jpg", thumbnail="fotos/b.jpg", **values)
 
     with pytest.raises(IntegrityError), transaction.atomic():

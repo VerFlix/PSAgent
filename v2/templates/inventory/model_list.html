@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Modelle{% endblock %}
+{% block content %}
+<h1>Modelle</h1>
+<p><a href="{% url 'inventory:model_create' %}">Modell anlegen</a> · <a href="{% url 'inventory:part_list' %}">Zurück zur Teileliste</a></p>
+<p class="hint">Ein Modell beschreibt gleiche Teile einmal: Hersteller, Produktname, Norm und GAL. Es entsteht von selbst mit dem ersten Teil.</p>
+{% if similar %}
+<section class="card wrap" id="aehnlich">
+  <h2>Ähnliche Schreibweisen</h2>
+  <p>Vielleicht ist hier dasselbe gemeint. Zusammengeführt wird nur, was du bestätigst.</p>
+  <ul class="plain spaced">
+  {% for group in similar %}
+    <li>
+      {% for row in group %}<a href="{% url 'inventory:model_detail' row.model.pk %}">{{ row.model }}</a> ({{ row.parts }} Teil{{ row.parts|pluralize:"e" }}){% if not forloop.last %} · {% endif %}{% endfor %}<br>
+      <a href="{% url 'inventory:model_merge' %}?{% for row in group %}modell={{ row.model.pk }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}">Vergleichen und zusammenführen</a>
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<form method="get" class="card wrap search">
+  <label for="q">Suche (Hersteller, Produktname, Norm)</label>
+  <input id="q" name="q" value="{{ query }}" type="search">
+  <button type="submit">Suchen</button>
+</form>
+{% if rows %}
+<form method="get" action="{% url 'inventory:model_merge' %}">
+  <div class="table-scroll"><table class="list">
+    <thead><tr><th><span class="visually-hidden">markieren</span></th><th>Modell</th><th>gem. EN</th><th>Teile im Bestand</th><th>GAL</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td><input type="checkbox" name="modell" value="{{ row.model.pk }}" aria-label="{{ row.model }} markieren" class="check"></td>
+        <td><a href="{% url 'inventory:model_detail' row.model.pk %}">{{ row.model }}</a>{% if row.deviating %} <span class="hint">{{ row.deviating }} Teil{{ row.deviating|pluralize:"e" }} mit anderen Angaben</span>{% endif %}</td>
+        <td>{{ row.model.standard|default:"–" }}</td>
+        <td>{{ row.parts }}</td>
+        <td>{{ row.documents|default:"–" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="actions"><button type="submit">Markierte zusammenführen</button></p>
+</form>
+{% elif total %}
+<p>Kein Modell gefunden.</p>
+{% else %}
+<p>Noch keine Modelle. Sie entstehen mit dem ersten Teil, das Hersteller und Produktname hat.</p>
+{% endif %}
+{% endblock %}

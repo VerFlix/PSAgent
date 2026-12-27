@@ -33,6 +33,8 @@ NOT_SEALED = {
     "legacy.ImportSeal",
     "legacy.SealSalt",
     "lending.SignatureContent",
+    # Der Modellkatalog (#224) entsteht aus den Bauteilen; deren Angaben sind versiegelt.
+    "inventory.EquipmentModel",
 }
 
 

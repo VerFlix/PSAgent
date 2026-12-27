@@ -17,7 +17,7 @@ from django.urls import reverse
 
 from accounts.models import Role, User
 from inventory.models import EventKind, Part
-from inventory.services import record_event
+from inventory.services import record_event, update_component
 from lending.models import Borrower
 from lending.services import reserve
 from tests.counter.conftest import DAY, TODAY, MakePart
@@ -79,7 +79,7 @@ def test_options_show_all_free_parts_and_mark_the_current(
     client_lender: Client, helmets: list[Part]
 ) -> None:
     model, own = model_photo(helmets[0]), own_photo(helmets[1])
-    helmets[2].components.update(model_name="Anderes Modell")
+    update_component(helmets[2].components.get(), actor=None, model_name="Anderes Modell")
 
     page = options(client_lender, helmets[0])
 

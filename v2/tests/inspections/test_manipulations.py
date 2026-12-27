@@ -742,6 +742,26 @@ def test_m33_faked_damage_photo_erasure_is_found(inspector: User, make_part: Mak
     assert code == 1 and "Vorgang ohne Kettenglied" in text
 
 
+def test_m34_component_moved_to_another_model_is_found(make_part: MakePart) -> None:
+    """Das Modell steht nicht in der Kette; es muss zum festgehaltenen Bauteil passen (#224)."""
+    part = make_part(manufacturer="Beispiel Bergsport", model_name="Kestrel")
+    other = make_part(manufacturer="Beispiel Bergsport", model_name="Falco").components.get()
+    component = part.components.get()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE inventory_component SET equipment_model_id = %s WHERE id = %s",
+            [other.equipment_model_id, component.pk],
+        )
+
+    code, text = check()
+
+    assert code == 1
+    assert (
+        f"Stammdaten: Bauteil #{component.pk} (Teil #{part.pk}): Modell passt nicht zu Hersteller "
+        "und Produktname." in text
+    )
+
+
 def test_every_catalog_entry_has_a_numbered_test() -> None:
     """#20: Je Katalogeintrag eine Testfunktion, die Katalognummer steht im Namen."""
     root = Path(__file__).resolve().parents[2]

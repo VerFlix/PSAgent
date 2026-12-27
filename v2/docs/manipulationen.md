@@ -56,6 +56,7 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
 | M31 | Bilddatei eines Schadensfotos an einer Sperre ausgetauscht oder gelöscht | „Schadensfoto #…: Bilddatei verändert“ bzw. „fehlt“ | `test_m31_swapped_damage_photo_is_found` |
 | M32 | Schadensfoto ausgetauscht und seine Prüfsumme in der Datenbank angepasst | Kette: „Vorgang wurde geändert“ | `test_m32_damage_photo_and_checksum_changed` |
 | M33 | Schadensfoto gelöscht und die Löschung an der App vorbei eingetragen | Kette: „Vorgang ohne Kettenglied“ | `test_m33_faked_damage_photo_erasure_is_found` |
+| M34 | Bauteil in der Datenbank einem anderen Modell zugeordnet, damit es dessen GAL und Foto zeigt | „Stammdaten: Bauteil #…: Modell passt nicht zu Hersteller und Produktname“ | `test_m34_component_moved_to_another_model_is_found` |
 
 ## Grenzen
 
@@ -75,6 +76,11 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
   (`ComponentRecord`, #20) sowie Bezeichnung und GAL des Teils (`PartRecord`, #223). Teile und
   Bauteile von davor haben keinen festgehaltenen Stand und gelten als „an der App vorbei
   angelegt“; echte Daten gibt es vor dem Import (#29) nicht.
+- **Modellkatalog (#224):** Die Modelle selbst stehen nicht in der Kette. Maßgeblich ist, was an
+  Bauteil und Teil festgehalten ist; Protokolle, PD und Prüfwerkzeug lesen nur das. Wer ein Modell an
+  der App vorbei umbenennt, fällt auf, weil Hersteller und Produktname der Bauteile nicht mehr passen.
+  Eine dort geänderte Norm oder GAL fällt nicht auf; an den Teilen ändert sie erst etwas, wenn jemand
+  das Modell in der App bestätigt oder ein neues Teil anlegt, und dann mit festgehaltenem Stand.
 - **GAL-Dateien:** Das Prüfwerkzeug vergleicht die hinterlegte Prüfsumme und den Dateinamen, liest
   die Datei auf der Platte aber nicht. Eine Datei, die jemand dort austauscht, fällt nicht auf.
 - **Befundfotos (#219):** Admin und PSA-Sachkundige dürfen die Bilddatei mit Pflichtgrund löschen,
