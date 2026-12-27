@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django import forms
+from django.utils.html import format_html_join
 
 from core.widgets import IsoDateInput
 from inventory.models import Component, normalize_ei
@@ -13,9 +14,11 @@ GAL_MAX_BYTES = 20 * 1024 * 1024
 
 # Die Typparameter kennen nur die Stubs; zur Laufzeit sind die Klassen nicht generisch.
 if TYPE_CHECKING:
+    _Form = forms.Form
     _ModelForm = forms.ModelForm[Component]
     _FormSet = forms.BaseFormSet["ComponentForm"]
 else:
+    _Form = object
     _ModelForm = forms.ModelForm
     _FormSet = forms.BaseFormSet
 
@@ -74,9 +77,66 @@ ComponentFormSet = forms.formset_factory(
 )
 
 
+class OpenedValuesMixin(_Form):
+    """Trennt eigene Änderungen von denen, die inzwischen jemand anderes gespeichert hat (#271).
+
+    Jedes Feld schickt zusätzlich mit, was beim Öffnen der Seite darin stand (`initial-…`,
+    `show_hidden_initial` von Django). Ohne diesen Wert sähe ein altes Formular so aus, als hätte
+    die Person alles Neuere zurückgesetzt. Fehlt er, zählt der gespeicherte Stand.
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for name, field in self.fields.items():
+            field.show_hidden_initial = not self.is_bound or self._opened(name) in self.data
+
+    def _opened(self, name: str) -> str:
+        return self.add_initial_prefix(name)
+
+    def _is_stored(self, name: str, value: Any) -> bool:
+        return not self.fields[name].has_changed(self.initial.get(name), value)
+
+    def own_changes(self) -> list[str]:
+        """Felder, die die Person geändert hat und die noch nicht so gespeichert sind."""
+        return [
+            name for name in self.changed_data if not self._is_stored(name, self.cleaned_data[name])
+        ]
+
+    def conflicts(self) -> list[str]:
+        """Selbst geänderte Felder, die seit dem Öffnen auch jemand anderes geändert hat."""
+        return [
+            name
+            for name in self.own_changes()
+            if self.fields[name].show_hidden_initial
+            and not self._is_stored(name, self.data[self._opened(name)])
+        ]
+
+    def on_current_state(self) -> dict[str, str]:
+        """Die eigenen Änderungen auf dem gespeicherten Stand, als Formulardaten."""
+        own, data = self.own_changes(), {}
+        for name, field in self.fields.items():
+            if name not in self.initial or field.disabled:
+                continue
+            stored = self.initial[name]
+            data[self._opened(name)] = "" if stored is None else str(stored)
+            if name not in own:
+                data[self.add_prefix(name)] = data[self._opened(name)]
+        return data
+
+    def as_hidden_fields(self) -> str:
+        """Alle Felder unsichtbar, mit den Werten vom Öffnen, für die Bestätigungsseite."""
+        return format_html_join(
+            "", "{}{}", ((field.as_hidden(), field.as_hidden(only_initial=True)) for field in self)
+        )
+
+
+class ComponentEditForm(OpenedValuesMixin, ComponentForm):
+    """Ein Bauteil bearbeiten."""
+
+
 # Bauteile eines bestehenden Teils bearbeiten (Parität 3); Bauteile kommen nicht hinzu.
 ComponentEditFormSet = forms.modelformset_factory(
-    Component, form=ComponentForm, fields=COMPONENT_FIELDS, extra=0, edit_only=True
+    Component, form=ComponentEditForm, fields=COMPONENT_FIELDS, extra=0, edit_only=True
 )
 
 
@@ -143,7 +203,7 @@ class SystemForm(forms.Form):
     name = forms.CharField(label="Name des Systems", max_length=200)
 
 
-class PartEditForm(forms.Form):
+class PartEditForm(OpenedValuesMixin, forms.Form):
     """Bezeichnung und „keine PSA“ eines bestehenden Teils (Parität 3)."""
 
     name = forms.CharField(label="Bezeichnung des Teils", max_length=200)

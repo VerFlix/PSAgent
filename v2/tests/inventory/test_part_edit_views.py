@@ -315,7 +315,7 @@ def test_change_by_someone_else_survives(client: Client, make_product: MakeProdu
     part = make_product("TST-G1", purchase_date=date(2024, 2, 1), year_of_manufacture=2023)
     data = opened(client, part, name="Gurt rot", **{"bauteile-0-size": "M"})
 
-    other = make_inspector(username="andere")
+    other = make_inspector()
     update_component(
         part.components.get(),
         actor=other,
@@ -345,7 +345,7 @@ def test_same_field_changed_by_someone_else_is_asked_again(
     response = confirm(client, part, data)
 
     page = response.content.decode()
-    assert "inzwischen geändert" in page and "Seriennummer" in page
+    assert "inzwischen geändert: Seriennummer." in page
     assert "<td>SN-ANDERE</td><td><strong>SN-VON-MIR</strong></td>" in page
     assert part.components.get().serial_number == "SN-ANDERE"  # noch nichts gespeichert
 
@@ -360,7 +360,7 @@ def test_same_name_and_no_ppe_changed_by_someone_else(
     login(client, Role.PPE_EXPERT, qualified=True)
     part = make_product("TST-G3")
     data = opened(client, part, name="Gurt rot", no_ppe="on")
-    other = make_inspector(username="andere")
+    other = make_inspector()
     rename_part(part, "Gurt blau", actor=other)
 
     page = confirm(client, part, data).content.decode()
@@ -385,6 +385,59 @@ def test_both_made_the_same_change(client: Client, make_product: MakeProduct) ->
 
     assert "Keine Änderungen" in page
     assert part.records.count() == 2  # Anlage und die Umbenennung der anderen Person
+
+
+def test_change_before_the_confirmation_page_is_named_there(
+    client: Client, make_product: MakeProduct
+) -> None:
+    login(client, Role.TRAINER)
+    part = make_product("TST-G5", serial_number="SN-ALT")
+    url = reverse("inventory:part_edit", args=[part.pk])
+    data = form_data(client.get(url).content.decode(), "name")
+    update_component(
+        part.components.get(), actor=make_inspector(), serial_number="SN-ANDERE", size="M"
+    )
+
+    page = client.post(url, {**data, "bauteile-0-serial_number": "SN-VON-MIR"}).content.decode()
+
+    assert "inzwischen geändert: Seriennummer." in page
+    assert "Größe" not in page  # nicht selbst geändert, also auch nicht zurückgesetzt
+    back = client.post(url, {**form_data(page, "name"), "back": "1"}).content.decode()
+    shown = form_data(back, "name")
+    assert shown["bauteile-0-serial_number"] == ["SN-VON-MIR"]
+    assert shown["bauteile-0-size"] == ["M"]
+
+    confirm(client, part, form_data(page, "name"))
+
+    component = part.components.get()
+    assert (component.serial_number, component.size) == ("SN-VON-MIR", "M")
+
+
+def test_opened_values_do_not_open_ppe_fields(client: Client, make_product: MakeProduct) -> None:
+    """Ohne Sachkunde bleiben die PSA-Felder zu, auch mit selbst gebauten `initial-…`-Werten."""
+    login(client, Role.TRAINER, qualified=False)
+    part = make_product("TST-G6", year_of_manufacture=2023)
+    data = opened(client, part, name="Gurt rot")
+    update_component(part.components.get(), actor=make_inspector(), ei="TST-G6-NEU")
+
+    confirm(
+        client,
+        part,
+        {
+            **data,
+            "bauteile-0-ei": "TST-FREMD",
+            "initial-bauteile-0-ei": "TST-ANDERS",
+            "bauteile-0-year_of_manufacture": "2001",
+            "initial-bauteile-0-year_of_manufacture": "2002",
+            "no_ppe": "on",
+            "initial-no_ppe": "False",
+        },
+    )
+
+    part.refresh_from_db()
+    component = part.components.get()
+    assert (component.ei, component.year_of_manufacture) == ("TST-G6-NEU", 2023)
+    assert part.name == "Gurt rot" and not part.has_no_ppe()
 
 
 # --- Parität 4: GAL an mehrere Teile ---
