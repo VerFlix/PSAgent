@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from inspections import report_views, round_views, views
+from inspections import photo_views, report_views, round_views, views
 
 app_name = "inspections"
 
@@ -27,6 +27,28 @@ urlpatterns = [
         name="round_result",
     ),
     path("runde/<int:pk>/teil/<int:part_pk>/entfernen/", round_views.round_drop, name="round_drop"),
+    path(
+        "runde/<int:pk>/teil/<int:part_pk>/foto/",
+        round_views.round_photo_add,
+        name="round_photo_add",
+    ),
+    path(
+        "runde/<int:pk>/foto/<int:photo_pk>/entfernen/",
+        round_views.round_photo_remove,
+        name="round_photo_remove",
+    ),
+    path("runde/foto/<int:pk>/klein.jpg", photo_views.round_photo_small, name="round_photo_small"),
+    path("runde/foto/<int:pk>/gross.jpg", photo_views.round_photo_large, name="round_photo_large"),
+    path("befundfoto/<int:pk>/", photo_views.result_photo, name="result_photo"),
+    path(
+        "befundfoto/<int:pk>/klein.jpg", photo_views.result_photo_small, name="result_photo_small"
+    ),
+    path(
+        "befundfoto/<int:pk>/gross.jpg", photo_views.result_photo_large, name="result_photo_large"
+    ),
+    path(
+        "befundfoto/<int:pk>/loeschen/", photo_views.result_photo_erase, name="result_photo_erase"
+    ),
     path("runde/<int:pk>/abschliessen/", round_views.round_close, name="round_close"),
     path("runde/<int:pk>/abbrechen/", round_views.round_cancel, name="round_cancel"),
     path("runde/<int:pk>/protokoll/", round_views.round_protocol, name="round_protocol"),

@@ -4,14 +4,16 @@ Ablauf (Parität 7):
 
 1. `start_round` – nur mit gültiger Sachkunde und der Rolle PSA-Sachkundig.
 2. `record_result` je Teil; `correct_result` legt bei Korrekturen ein neues Ergebnis mit Verweis
-   auf das alte an.
-3. `close_round` friert den Inhalt ein, hält seine SHA-256-Prüfsumme fest und erzeugt das
-   Prüfprotokoll als PDF (`protocol`, #38).
+   auf das alte an. `add_photo` und `remove_photo` pflegen die Fotos zum Kommentar (#219).
+3. `close_round` friert den Inhalt samt Fotos ein, hält seine SHA-256-Prüfsumme fest und erzeugt
+   das Prüfprotokoll als PDF (`protocol`, #38).
 4. `sign_round` nimmt das mit dem YubiKey signierte Protokoll an (`signature`: Prüfung gegen
    Zertifikatsliste und Sachkunde, Zeitstempel) und wirkt auf die Teile, alles in einer
    Transaktion. Altbestand übernimmt `adopt_legacy_round` statt einer Signatur.
 
-`cancel_round` bricht eine noch nicht signierte Runde ab; sie wirkt dann nie.
+`cancel_round` bricht eine noch nicht signierte Runde ab; sie wirkt dann nie, ihre Fotos werden
+gelöscht. `erase_photo` löscht die Bilddatei eines Befundfotos mit Grund, z. B. wenn eine Person
+zu sehen ist; Eintrag und Prüfsumme bleiben.
 `next_inspection_due` liefert „nächste Prüfung“ eines Teils aus der letzten wirksamen Prüfung,
 `next_inspections_due` dasselbe für viele Teile auf einmal (#228); anders lässt sie sich nicht
 setzen (Parität 3).
@@ -30,17 +32,21 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
-from core import chain
-from inspections import protocol, signature
+from core import chain, images
+from inspections import photos, protocol, signature
 from inspections.models import (
     EFFECTIVE_KINDS,
     OUTCOMES_WITH_COMMENT,
+    FileState,
     InspectionResult,
     InspectionRound,
     Outcome,
+    ResultPhoto,
+    ResultPhotoErasure,
     RoundEvent,
     RoundEventKind,
     RoundPart,
+    RoundPhoto,
     RoundProtocol,
     RoundState,
     SignatureRejection,
@@ -50,6 +56,9 @@ from inspections.models import (
 from inspections.signature import SignatureError
 from inventory.models import Component, EventKind, Part, normalize_ei
 from inventory.services import record_event
+
+# So viele Fotos passen zu einem Prüfergebnis (#219).
+MAX_PHOTOS = 5
 
 
 class InspectionError(ValueError):
@@ -236,6 +245,7 @@ def drop(round_: InspectionRound, part: Part, *, actor: User | None) -> None:
     _require_state(round_, RoundState.OPEN)
     if round_.results.filter(part=part).exists():
         raise InspectionError(f"{part} hat schon ein Ergebnis; bitte das Ergebnis ändern.")
+    photos.discard(RoundPhoto.objects.filter(entry__round=round_, entry__part=part))
     RoundPart.objects.filter(round=round_, part=part).delete()
 
 
@@ -245,6 +255,61 @@ def pending_parts(round_: InspectionRound) -> list[Part]:
     return [
         entry.part for entry in round_.collected.exclude(part_id__in=done).select_related("part")
     ]
+
+
+# --- Fotos zum Kommentar (#219) ---
+
+
+@transaction.atomic
+def add_photo(
+    round_: InspectionRound, part: Part, content: bytes, filename: str, *, actor: User | None
+) -> RoundPhoto:
+    """Foto zum Kommentar eines Teils, freiwillig und nur in der offenen Runde.
+
+    Den Kommentar ersetzt es nie (`_validate`). `filename` dient nur der Fehlermeldung.
+    """
+    round_ = _lock(round_)
+    _require_inspector(round_, actor)
+    _require_state(round_, RoundState.OPEN)
+    entry = RoundPart.objects.filter(round=round_, part=part).first()
+    if entry is None:
+        raise InspectionError(f"{part} steht nicht auf der Liste der Runde.")
+    try:
+        prepared = images.prepare(content, filename)
+    except images.ImageError as error:
+        raise InspectionError(str(error)) from error
+    if (photo := photos.known(entry, prepared)) is not None:
+        return photo
+    if entry.photos.count() >= MAX_PHOTOS:
+        raise InspectionError(f"{part}: höchstens {MAX_PHOTOS} Fotos je Teil.")
+    return photos.store(entry, prepared)
+
+
+@transaction.atomic
+def remove_photo(round_: InspectionRound, photo: RoundPhoto, *, actor: User | None) -> None:
+    """Entfernt ein Foto samt Datei, solange die Runde offen ist."""
+    round_ = _lock(round_)
+    _require_inspector(round_, actor)
+    _require_state(round_, RoundState.OPEN)
+    if photo.entry.round_id != round_.pk:
+        raise InspectionError(f"Das Foto gehört nicht zu {round_}.")
+    photos.discard([photo])
+
+
+@transaction.atomic
+def erase_photo(photo: ResultPhoto, reason: str, *, actor: User | None) -> ResultPhotoErasure:
+    """Löscht die Bilddatei eines festgehaltenen Befundfotos (#219, Felix, 27.12.2026).
+
+    Für Admin und PSA-Sachkundige, etwa wenn eine Person zu sehen ist. Eintrag und Prüfsummen
+    bleiben, die Signatur gilt weiter; der Prüfknopf nennt die Löschung mit Grund.
+    """
+    require(actor, Right.ERASE_RESULT_PHOTO)
+    if not reason.strip():
+        raise InspectionError("Das Löschen eines Befundfotos braucht einen Grund.")
+    photo = ResultPhoto.objects.select_for_update().get(pk=photo.pk)
+    if photos.erasure_of(photo) is not None:
+        raise InspectionError("Das Befundfoto ist schon gelöscht.")
+    return photos.erase(photo, reason.strip(), actor=actor)
 
 
 @transaction.atomic
@@ -337,6 +402,7 @@ def correct_result(
     checked = _validate(
         previous.part, outcome, comment, next_due, actor=actor, performed_on=_performed_on(target)
     )
+    RoundPart.objects.get_or_create(round=target, part=previous.part)
     return InspectionResult.objects.create(
         round=target,
         part=previous.part,
@@ -355,8 +421,20 @@ def _utc(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat()
 
 
-# Format der Prüfsumme (#166); steht als `psagent-format` im Prüfprotokoll.
+# Format der Prüfsumme ohne Befundfotos (#166); steht als `psagent-format` im Prüfprotokoll.
 CONTENT_FORMAT = protocol.CONTENT_FORMAT
+
+
+def _photo_content(result: InspectionResult) -> list[dict[str, object]]:
+    return [
+        {
+            "id": photo.pk,
+            "sha256": photo.sha256,
+            "thumbnail_sha256": photo.thumbnail_sha256,
+            "uploaded_at": _utc(photo.uploaded_at),
+        }
+        for photo in result.photos.all()
+    ]
 
 
 def round_content(round_: InspectionRound) -> bytes:
@@ -366,8 +444,12 @@ def round_content(round_: InspectionRound) -> bytes:
     Format 2 (#166): nur Spalten von Runde und Ergebnissen, die nur angehängt und nie geändert
     werden. Teilname, EI und Name des Prüfers stehen im Text des signierten Protokolls; im
     Bestand ändern sie sich (Umbenennen, EI-Korrektur), deshalb gehören sie nicht hierher.
-    Ändert sich das Format, `protocol.CONTENT_FORMAT` hochzählen.
+    Format 3 (#219): dazu je Ergebnis die Prüfsummen der Befundfotos. Es gilt nur für Runden mit
+    Fotos; ohne Fotos bleibt der Inhalt Byte für Byte bei Format 2, damit ältere Berichte weiter
+    nachrechenbar sind. Weitere Änderungen brauchen ein neues Format (`protocol`).
     """
+    content_format = protocol.content_format(round_)
+    with_photos = content_format == protocol.PHOTO_CONTENT_FORMAT
     results = [
         {
             "id": result.pk,
@@ -378,11 +460,12 @@ def round_content(round_: InspectionRound) -> bytes:
             "corrects": result.corrects_id,
             "recorded_at": _utc(result.recorded_at),
             "recorded_by": result.recorded_by_id,
+            **({"photos": _photo_content(result)} if with_photos else {}),
         }
-        for result in round_.current_results()
+        for result in round_.current_results().prefetch_related("photos")
     ]
     content = {
-        "format": CONTENT_FORMAT,
+        "format": content_format,
         "round": round_.pk,
         "inspector": round_.inspector_id,
         # Nur bei Übernahmen aus dem Altsystem gesetzt (ohne Konto); die Spalte ändert sich nie.
@@ -411,6 +494,7 @@ def close_round(round_: InspectionRound, *, actor: User | None, note: str = "") 
         raise InspectionError(
             f"{len(pending)} Teil(e) ohne Ergebnis: bitte erfassen oder von der Liste nehmen."
         )
+    photos.freeze(round_)
     digest = content_sha256(round_)
     event = RoundEvent.objects.create(
         round=round_, kind=RoundEventKind.CLOSED, actor=actor, content_sha256=digest
@@ -442,13 +526,24 @@ def _create_protocol(
     )
 
 
+def _verify_photos(round_: InspectionRound) -> None:
+    """Signiert wird nur, wenn die Bilddateien noch die vom Abschluss sind (#219)."""
+    for photo in photos.of_round(round_):
+        state = photos.file_state(photo)
+        if state != FileState.INTACT and photos.erasure_of(photo) is None:
+            raise InspectionError(
+                f"{photo} von {round_}: Bilddatei {state.label}. Bitte abbrechen und neu erfassen."
+            )
+
+
 def _verify_unchanged(round_: InspectionRound) -> None:
     closed = round_.events.get(kind=RoundEventKind.CLOSED)
     if content_sha256(round_) == closed.content_sha256:
+        _verify_photos(round_)
         return
     entry = RoundProtocol.objects.filter(round=round_).first()
     anchor = protocol.read_anchor(bytes(entry.pdf)) if entry is not None else None
-    if anchor is not None and anchor.content_format != CONTENT_FORMAT:
+    if anchor is not None and anchor.content_format not in protocol.KNOWN_FORMATS:
         raise InspectionError(
             f"{round_} wurde vor dem Update abgeschlossen; ihre Prüfsumme hat ein altes Format "
             "(#166). Bitte abbrechen und neu erfassen."
@@ -640,12 +735,20 @@ def adopt_legacy_round(round_: InspectionRound, *, comment: str = "") -> RoundEv
 
 @transaction.atomic
 def cancel_round(round_: InspectionRound, *, actor: User | None, comment: str) -> RoundEvent:
-    """Bricht eine noch nicht signierte Runde ab. Ihre Ergebnisse wirken nie."""
+    """Bricht eine noch nicht signierte Runde ab. Ihre Ergebnisse wirken nie.
+
+    Ihre Fotos sieht danach niemand mehr; die Dateien werden deshalb gelöscht (#219). War die
+    Runde schon abgeschlossen, bleiben Eintrag und Prüfsummen.
+    """
     round_ = _lock(round_)
     _require_inspector(round_, actor)
     _require_state(round_, RoundState.OPEN, RoundState.CLOSED)
     if not comment.strip():
         raise InspectionError("Ein Abbruch braucht einen Kommentar.")
+    photos.discard(RoundPhoto.objects.filter(entry__round=round_))
+    for photo in photos.of_round(round_):
+        if photos.erasure_of(photo) is None:
+            photos.erase(photo, "Prüfungsrunde abgebrochen", actor=actor)
     return RoundEvent.objects.create(
         round=round_, kind=RoundEventKind.CANCELLED, actor=actor, comment=comment.strip()
     )

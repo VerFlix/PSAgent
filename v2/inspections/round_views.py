@@ -8,6 +8,10 @@ Handscanner). Abgeschlossene Runden wirken erst mit der Signatur (#38).
 
 Alle Aktionen in der Runde antworten auf htmx-Anfragen mit dem Abschnitt der Runde, damit die
 Kamera beim Scannen weiterläuft; ohne JavaScript leiten sie zur Seite zurück.
+
+Fotos zum Kommentar (#219) lädt htmx gleich beim Aufnehmen hoch und tauscht nur ihren Kasten aus;
+Ergebnis und Kommentar, die noch nicht gespeichert sind, bleiben stehen. „Speichern“ nimmt
+Fotos auch selbst an (ohne JavaScript oder wenn das Hochladen noch läuft).
 """
 
 from typing import Any
@@ -15,6 +19,7 @@ from urllib.parse import unquote
 
 from django import forms
 from django.contrib import messages
+from django.core.files.uploadedfile import UploadedFile
 from django.db.models import Exists, OuterRef
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -30,12 +35,14 @@ from inspections.models import (
     Outcome,
     RoundEvent,
     RoundEventKind,
+    RoundPhoto,
     RoundProtocol,
     SkippedEffect,
 )
 from inspections.services import InspectionError
 from inspections.signature import MAX_BYTES, SignatureError
 from inventory.models import Part
+from inventory.photos import MAX_BYTES as MAX_PHOTO_BYTES
 from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, InventoryError
 
@@ -63,14 +70,34 @@ def scanned_ei(value: str) -> str:
     return unquote(text[marker + 3 :]) if marker >= 0 else text
 
 
+def _comment_photos(round_: InspectionRound) -> dict[int, list[RoundPhoto]]:
+    """Die Fotos zum Kommentar je Teil (Schlüssel: Teil-ID); eine Abfrage für die ganze Runde."""
+    found: dict[int, list[RoundPhoto]] = {}
+    for photo in RoundPhoto.objects.filter(entry__round=round_).select_related("entry"):
+        found.setdefault(photo.entry.part_id, []).append(photo)
+    return found
+
+
 def _context(round_: InspectionRound, actor: User) -> dict[str, Any]:
     suggestion = services.suggest_next_due(12)
     pending = services.pending_parts(round_)
     photos = photos_for(pending) if actor.show_photos else {}  # abschaltbar (#221)
+    comment_photos = _comment_photos(round_)
     return {
         "round": round_,
-        "pending": [{"part": part, "photo": photos.get(part.pk)} for part in pending],
-        "results": list(round_.current_results()),
+        "pending": [
+            {
+                "part": part,
+                "photo": photos.get(part.pk),
+                "comment_photos": comment_photos.get(part.pk, []),
+            }
+            for part in pending
+        ],
+        "results": [
+            {"result": result, "comment_photos": comment_photos.get(result.part_id, [])}
+            for result in round_.current_results()
+        ],
+        "max_photos": services.MAX_PHOTOS,
         "outcomes": Outcome.choices,
         "suggestion": suggestion,
         "suggestion_short": services.suggest_next_due(6),
@@ -190,11 +217,81 @@ def round_drop(request: HttpRequest, pk: int, part_pk: int) -> HttpResponse:
     return _answer(request, round_)
 
 
+# --- Fotos zum Kommentar (#219) ---
+
+
+def _uploads(request: HttpRequest) -> "list[UploadedFile[Any]]":
+    """Zwei Felder gleichen Namens (Kamera, Datei wählen); leere fallen weg."""
+    return [file for file in request.FILES.getlist("foto") if file.size]
+
+
+def _store_photos(request: HttpRequest, round_: InspectionRound, part: Part) -> list[str]:
+    """Nimmt die hochgeladenen Fotos an; gibt die Fehlermeldungen zurück, jede einmal."""
+    errors = []
+    for upload in _uploads(request):
+        name = upload.name or "Die Datei"
+        if (upload.size or 0) > MAX_PHOTO_BYTES:
+            errors.append(f"{name} ist größer als {MAX_PHOTO_BYTES // 2**20} MB.")
+            continue
+        try:
+            services.add_photo(round_, part, upload.read(), name, actor=_actor(request))
+        except InspectionError as error:
+            errors.append(str(error))
+    return list(dict.fromkeys(errors))
+
+
+def _photos_answer(
+    request: HttpRequest, round_: InspectionRound, part: Part, errors: list[str]
+) -> HttpResponse:
+    """Nur der Kasten mit den Fotos; ohne JavaScript zurück zur Seite."""
+    if request.headers.get("HX-Request") != "true":
+        for error in errors:
+            messages.error(request, error)
+        return redirect("inspections:round_mode")
+    context = {
+        "round": round_,
+        "part": part,
+        "comment_photos": _comment_photos(round_).get(part.pk, []),
+        "max_photos": services.MAX_PHOTOS,
+        "errors": errors,
+        "recorded": round_.results.filter(part=part).exists(),
+    }
+    return render(request, "inspections/_comment_photos_answer.html", context)
+
+
+@requires(Right.INSPECT)
+@require_POST
+def round_photo_add(request: HttpRequest, pk: int, part_pk: int) -> HttpResponse:
+    round_ = _own_round(request, pk)
+    part = get_object_or_404(Part, pk=part_pk)
+    if _uploads(request):
+        errors = _store_photos(request, round_, part)
+    else:
+        errors = ["Bitte ein Foto auswählen oder aufnehmen."]
+    return _photos_answer(request, round_, part, errors)
+
+
+@requires(Right.INSPECT)
+@require_POST
+def round_photo_remove(request: HttpRequest, pk: int, photo_pk: int) -> HttpResponse:
+    round_ = _own_round(request, pk)
+    photo = get_object_or_404(RoundPhoto, pk=photo_pk, entry__round=round_)
+    part, errors = photo.entry.part, []
+    try:
+        services.remove_photo(round_, photo, actor=_actor(request))
+    except InspectionError as error:
+        errors.append(str(error))
+    return _photos_answer(request, round_, part, errors)
+
+
 @requires(Right.INSPECT)
 @require_POST
 def round_result(request: HttpRequest, pk: int, part_pk: int) -> HttpResponse:
     round_ = _own_round(request, pk)
     part = get_object_or_404(Part, pk=part_pk)
+    # Fotos zuerst: Fehlt noch der Kommentar, sind sie beim nächsten Versuch schon da.
+    for error in _store_photos(request, round_, part):
+        messages.error(request, error)
     form = ResultForm(request.POST)
     if not form.is_valid():
         messages.error(request, f"{part}: Bitte Ergebnis und gültiges Datum angeben.")

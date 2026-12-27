@@ -51,6 +51,7 @@ class Right(StrEnum):
     EXPORT_PERSONAL = "export_personal"
     INSPECT = "inspect"
     REPORTS = "reports"
+    ERASE_RESULT_PHOTO = "erase_result_photo"
     IMPORT_SEAL = "import_seal"
     CLARIFY = "clarify"
     ERASURE_HOLD = "erasure_hold"
@@ -169,6 +170,10 @@ RIGHTS: dict[Right, Rule] = {
     ),
     Right.REPORTS: Rule(
         "Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen", Role.VIEWER
+    ),
+    Right.ERASE_RESULT_PHOTO: Rule(
+        "Bilddatei eines Befundfotos löschen (mit Pflichtgrund; Eintrag und Prüfsumme bleiben)",
+        Role.PPE_EXPERT,
     ),
     Right.IMPORT_SEAL: Rule(
         "Import-Siegel des Altbestands signieren", Role.PPE_EXPERT, qualification=True

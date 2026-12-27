@@ -76,6 +76,13 @@
       [*Ergebnis:*], [#teil.outcome],
       [*Kommentar:*], [#teil.comment],
       [*Nächste Prüfung:*], [#teil.next_due],
+      ..(if teil.photos.len() > 0 {
+        (
+          [*Fotos zum Kommentar:*],
+          [#teil.photos.len(), gespeichert in PSAgent. SHA-256 der Bilddateien: \
+            #text(size: 7pt, teil.photos.map(raw).join(linebreak()))],
+        )
+      } else { () }),
     )
   ]
 }

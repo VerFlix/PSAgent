@@ -1,4 +1,4 @@
-<form method="post" action="{% url 'inspections:round_result' round.pk part.pk %}" hx-post="{% url 'inspections:round_result' round.pk part.pk %}" hx-target="#runde" hx-swap="outerHTML" class="result-form">
+<form method="post" action="{% url 'inspections:round_result' round.pk part.pk %}" hx-post="{% url 'inspections:round_result' round.pk part.pk %}" hx-target="#runde" hx-swap="outerHTML" enctype="multipart/form-data" hx-encoding="multipart/form-data" class="result-form">
   {% csrf_token %}
   <fieldset>
     <legend>Ergebnis für {{ part.name }}</legend>
@@ -16,5 +16,6 @@
   <input id="comment-{{ part.pk }}{% if result %}-c{% endif %}" name="comment" maxlength="2000" value="{{ result.comment|default:'' }}"{% if lock %} required{% endif %}>
   {% endwith %}
   <p class="hint">{{ no_names }}</p>
+  {% include "inspections/_comment_photos.html" %}
   <button type="submit" class="primary">Speichern</button>
 </form>

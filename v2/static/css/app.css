@@ -187,6 +187,25 @@ ol.timeline li.timeline-verleih { border-left: 3px solid #b7791f; margin-left: -
   .with-photo > .round-photo { display: flex; gap: 0.75rem; align-items: center; margin: 0 0 0.75rem; }
   .round-photo .thumb { width: 6rem; height: 6rem; }
 }
+/* Fotos zum Kommentar (#219): Kasten im Prüfmodus, kleine Fotos in Prüfbericht und Zeitleiste. */
+.comment-photos { max-width: 34rem; margin: 0.75rem 0; padding: 0.75rem 1rem; border: 2px dashed #9fb0bf; border-radius: 0.5rem; }
+.comment-photos > p { margin: 0 0 0.25rem; }
+.photo-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.75rem 0; }
+.photo-row li { display: flex; flex-direction: column; gap: 0.35rem; align-items: center; }
+.photo-row button.link { min-height: 2rem; }
+.photo-only { grid-template-columns: minmax(0, 1fr); }
+.file-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.file-button { position: relative; margin: 0.25rem 0 0; padding: 0.6rem 1rem; border: 1px solid var(--accent); border-radius: 0.35rem; background: #fff; color: var(--accent); font-weight: 400; cursor: pointer; }
+.file-button input { position: absolute; inset: 0; width: 100%; min-height: 0; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.file-button:focus-within { outline: 2px solid var(--fg); outline-offset: 2px; }
+/* Am PC öffnet „Foto aufnehmen“ nur dieselbe Dateiauswahl; dort reicht ein Knopf. */
+@media (hover: hover) and (pointer: fine) { .only-touch { display: none; } }
+.comment-photos .uploading { display: none; margin-top: 0.5rem; }
+.comment-photos.htmx-request .uploading { display: block; }
+.comment-photos.htmx-request .file-buttons { opacity: 0.5; pointer-events: none; }
+.photo-count { white-space: nowrap; }
+.finding-photos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.finding-photo { display: block; max-width: 100%; max-height: 75vh; border-radius: 0.5rem; background: #eef2f6; }
 .result-form fieldset { border: 0; padding: 0; margin: 0 0 0.5rem; }
 .status-passed { background: #e3f4e6; }
 .status-defect { background: #fde2e1; }
@@ -197,5 +216,6 @@ ol.timeline li.timeline-verleih { border-left: 3px solid #b7791f; margin-left: -
 .touch button, .touch .button, .touch input, .touch select, .touch textarea { min-height: 3rem; font-size: 1.1rem; }
 .touch input[type="checkbox"], .touch input[type="radio"] { min-height: 0; width: 1.6rem; height: 1.6rem; }
 .touch main a { display: inline-block; min-height: 3rem; line-height: 3rem; }
-.touch main a.photo { display: flex; line-height: normal; }
+.touch main a.photo, .touch main a.thumb { display: flex; line-height: normal; }
+.touch .file-button { min-height: 3rem; font-size: 1.1rem; }
 .touch .list td, .touch .list th { padding: 0.6rem; }

@@ -25,6 +25,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | Export mit Personendaten | ✓ | ✓ | – | – | – |
 | Prüfungsrunde, entsperren, aussondern, nächste Prüfung setzen | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Bilddatei eines Befundfotos löschen (mit Pflichtgrund; Eintrag und Prüfsumme bleiben) | ✓ | ✓ | – | – | – |
 | Import-Siegel des Altbestands signieren | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Klärungsliste nach dem Notbetrieb bearbeiten | ✓ | ✓ | – | – | – |
 | Löschsperre für Entleiherdaten setzen und aufheben (mit Pflichtgrund) | ✓ | ✓ | – | – | – |
@@ -181,8 +182,15 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   anlegen, Beschreibung, Fotos und GAL pflegen …“ (ab Trainer/Materialwart), ansehen darf jede
   angemeldete Rolle. Modellfotos und eigene Fotos sind keine protokollierten Daten. Bei
   ausgesonderten Teilen lassen sie sich nur noch löschen.
+- Befundfotos (#219, Felix, 23.12. und 27.12.2026): Fotos zum Kommentar eines Prüfergebnisses
+  nimmt nur die prüfende Person in ihrer offenen Runde auf (Recht „Prüfungsrunde …“, mit gültiger
+  Sachkunde). Nach dem Abschluss lassen sie sich nicht mehr hinzufügen oder entfernen. Sobald die
+  Runde signiert ist, sieht sie jede angemeldete Rolle, wie den Kommentar. Ist versehentlich eine
+  Person zu sehen, löschen Admin oder PSA-Sachkundige die Bilddatei, auch ohne gültige Sachkunde
+  (wie bei der Löschsperre), mit Pflichtgrund. Eintrag und Prüfsumme bleiben.
 - Schalter „Fotos anzeigen“ (#221, Felix, 27.12.2026): gilt je Konto für Prüfmodus, Teileliste und
-  Teileseite und gehört zu „Eigenes Konto und Startseite“, jede Rolle schaltet nur für sich. Aus
+  Teileseite, bei Befundfotos (#219) auch für den Prüfbericht; dort steht dann der Link „Foto
+  ansehen“. Er gehört zu „Eigenes Konto und Startseite“, jede Rolle schaltet nur für sich. Aus
   heißt, der Server liefert auf diesen Seiten keine Fotos aus; an Rechten ändert er nichts. Die
   Theke und „Reservieren oder ausgeben“ (#222) zeigen Fotos immer.
 - QR-Etiketten (#14): drucken gehört zu „Teile anlegen, Beschreibung, Fotos und GAL pflegen …“ (ab

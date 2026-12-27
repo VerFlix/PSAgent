@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Befundfoto {{ result.part.name }}{% endblock %}
+{% block content %}
+<h1>Befundfoto: {{ result.part.name }}</h1>
+<section class="card">
+  {% if erasure %}
+  <p><strong>Bilddatei gelöscht</strong> am {{ erasure.at|date:"d.m.Y H:i" }}{% if erased_by %} durch {{ erased_by }}{% endif %}. Grund: {{ erasure.reason }}</p>
+  <p class="hint">Eintrag und Prüfsumme bleiben. Die Signatur des Prüfberichts gilt weiter.</p>
+  {% else %}
+  <img class="finding-photo" src="{% url 'inspections:result_photo_large' photo.pk %}" alt="Befundfoto zu {{ result.part.name }}">
+  {% endif %}
+  <p><strong>PSA-Prüfung: {{ result.get_outcome_display }}</strong>{% if result.comment %} – {{ result.comment }}{% endif %}</p>
+  <p class="hint">{{ result.round }} · {{ result.round.inspector_display }} · Foto vom {{ photo.uploaded_at|date:"d.m.Y H:i" }}</p>
+  <p class="hint break">SHA-256 <code>{{ photo.sha256 }}</code></p>
+  <p class="actions">
+    <a href="{% url 'inventory:part_detail' result.part_id %}#zeitleiste">Zur Teileseite</a>
+    {% if has_report %}· <a href="{% url 'inspections:report_detail' result.round_id %}">Zum Prüfbericht</a>{% endif %}
+  </p>
+</section>
+{% if may_erase %}
+<section class="card">
+  <details>
+    <summary>Bilddatei löschen</summary>
+    <form method="post" action="{% url 'inspections:result_photo_erase' photo.pk %}">
+      {% csrf_token %}
+      <p class="hint">Zum Beispiel, wenn eine Person zu sehen ist. Das lässt sich nicht rückgängig machen. Eintrag und Prüfsumme bleiben; der Prüfknopf „Unverändert?“ nennt die Löschung mit Grund. In älteren Sicherungen bleibt die Datei, bis diese ablaufen.</p>
+      <label for="erase-reason">Grund</label>
+      <input id="erase-reason" name="reason" maxlength="500" required>
+      <p class="hint">{{ no_names }}</p>
+      <button type="submit" class="danger">Bilddatei löschen</button>
+    </form>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

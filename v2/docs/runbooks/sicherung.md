@@ -24,6 +24,7 @@ prüft Daten, Dateien und Hash-Kette.
   Versionsstände auf Unraid (Abschnitt 2), die der Server nicht löschen kann.
 - **Datenverlust im Ernstfall:** Datenbank höchstens die letzte Minute; Dateien, die seit der
   letzten Nacht hochgeladen wurden (GAL, Fotos, Scans), fehlen und müssen neu hochgeladen werden.
+  Befundfotos lassen sich nicht neu hochladen (Abschnitt 5, „Befundfotos“).
 - **Löschfristen (#63):** Was `loeschfristen` löscht, verschwindet mit dem Ende der Aufbewahrung
   auch aus den Sicherungen. Nach einer Wiederherstellung `loeschfristen` einmal von Hand laufen
   lassen (Abschnitt 5).
@@ -397,8 +398,22 @@ Einmal vor der Inbetriebnahme, ab Stufe 2 viermal im Jahr.
 5. `tailscale serve` und Timer einschalten (`server-einrichten.md`, Schritte 6.4 und 7), dann
    `sudo ./manage.sh loeschfristen --probelauf` und ohne `--probelauf`, falls es etwas löschen
    will.
-6. Dateien, die am Tag des Ausfalls hochgeladen wurden, neu hochladen. USB-Stick zurück in den
-   Tresor.
+6. Dateien, die am Tag des Ausfalls hochgeladen wurden, neu hochladen; fehlende Befundfotos wie
+   unten beschrieben. USB-Stick zurück in den Tresor.
+
+### Nach der Wiederherstellung: Befundfotos
+
+Befundfotos (#219), die nach der letzten nächtlichen Sicherung dazukamen, fehlen danach, ihre
+Prüfsummen stehen aber in der Datenbank. `kette_pruefen` meldet sie deshalb als Befund
+„Befundfoto #…: Bilddatei fehlt“ (Rückgabewert 1), auch am Ende von `wiederherstellen.sh`.
+
+1. Prüfen, ob das die einzigen Befunde sind und die Fotos wirklich aus der Zeit nach der letzten
+   Sicherung stammen („Foto vom …“ auf der Seite des Fotos). Sonst gilt `vorfall-kette.md`.
+2. Bei jedem fehlenden Foto auf „Bilddatei löschen“ gehen, Grund z. B. „Bei der Wiederherstellung
+   am … verloren“. Danach ist es nur noch ein Hinweis. Neu hochladen geht nicht; braucht es das
+   Bild als Nachweis, das Teil neu prüfen.
+3. Eine abgeschlossene, noch nicht signierte Runde mit fehlendem Foto abbrechen und neu erfassen,
+   oder das Foto wie in Schritt 2 behandeln und dann signieren.
 
 ## Ergebnisse der Proben
 
