@@ -516,7 +516,9 @@ def test_show_keeps_selection_and_entries(lender_client: Client, make_part: Make
     )
 
     data = form_data(page, "teil")
-    assert sorted(data["teil"]) == sorted([str(helmet.pk), str(harness.pk)])  # auch ausgeblendet
+    # Der Gurt passt nicht zum Filter und bleibt trotzdem sichtbar und gewählt.
+    assert data["teil"] == [str(harness.pk), str(helmet.pk)]
+    assert page.count("passt nicht zum Filter") == 1
     assert data["end"] == [(TODAY + 4 * DAY).isoformat()]
     assert {name: data[name] for name in NEW_PERSON} == {k: [v] for k, v in NEW_PERSON.items()}
     assert "Bitte einen Entleiher wählen" not in page
@@ -544,8 +546,8 @@ def test_show_names_parts_that_are_no_longer_free(
     page = show(lender_client, **booking_data(helmet, harness, end=TODAY + 5 * DAY))
 
     assert form_data(page, "teil")["teil"] == [str(harness.pk)]
-    assert "Nicht mehr gewählt" in page
-    note = page[page.index("Nicht mehr gewählt") :].split("</")[0]
+    assert "Nicht gewählt, weil im Zeitraum nicht verfügbar" in page
+    note = page[page.index("Nicht gewählt, weil") :].split("</")[0]
     assert "Helm" in note and "vergeben" in note
 
 
@@ -561,6 +563,20 @@ def test_invalid_period_keeps_the_entries(lender_client: Client, make_part: Make
     assert response.status_code == 400 and "liegt vor" in page
     data = form_data(page, "teil")
     assert (data["teil"], data["name"]) == ([str(part.pk)], ["Noa Probe"])
+
+
+def test_retired_and_unknown_parts_in_the_selection(
+    lender_client: Client, make_part: MakePart
+) -> None:
+    part = make_part(designation="Helm")
+    record_event(part, EventKind.RETIRED, actor=None, comment="Riss")
+    data = booking_data(part)
+    data["teil"] = [str(part.pk), "9" * 30]
+
+    page = show(lender_client, **data)
+
+    assert "teil" not in form_data(page, "q")
+    assert "(ist ausgesondert" in page
 
 
 def test_viewer_cannot_use_show(client: Client, make_part: MakePart) -> None:
