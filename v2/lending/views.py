@@ -570,8 +570,8 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method == "GET":
         return render(request, "lending/booking_return.html", context)
     chosen = _selected(request, loans, LoanStatus.LENT)
-    lock = {int(value) for value in request.POST.getlist("sperren") if value.isdigit()}
-    lock &= {loan.pk for loan in chosen}
+    marked = {value for value in request.POST.getlist("sperren") if value.isdigit()}
+    lock = {loan.pk for loan in lent if str(loan.pk) in marked}
     context.update(chosen={loan.pk for loan in chosen}, locked=lock)
     if not form.is_valid():
         return render(request, "lending/booking_return.html", context, status=400)
@@ -579,8 +579,20 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
     try:
         if not chosen:
             raise LendingError("Bitte mindestens ein Teil wählen.")
+        # Nichts still verwerfen (#268): Sonst bliebe ein beschädigtes Teil verleihbar.
+        if staying := [str(loan.part) for loan in lent if loan.pk in lock and loan not in chosen]:
+            verb = "ist" if len(staying) == 1 else "sind"
+            raise LendingError(
+                f"{', '.join(staying)} {verb} zum Sperren angekreuzt, aber nicht als zurück. "
+                "Bitte beides ankreuzen oder das Häkchen unter „sperren“ entfernen."
+            )
         if lock and not reason:
             raise LendingError("Bitte den Grund der Sperre angeben.")
+        if reason and not lock:
+            raise LendingError(
+                "Grund der Sperre angegeben, aber kein Teil zum Sperren angekreuzt. Bitte das "
+                "Teil unter „sperren“ ankreuzen oder den Grund entfernen."
+            )
         services.return_loans(
             chosen,
             actor=_actor(request),

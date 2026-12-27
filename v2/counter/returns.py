@@ -208,10 +208,14 @@ def _take_back(
     if not chosen:
         raise LendingError("Bitte mindestens ein zurückgegebenes Teil ankreuzen oder scannen.")
     lock = damaged & back
-    comment = None
+    data, comment = damage.cleaned_data, None
     if lock:
-        data = damage.cleaned_data
         comment = lock_comment(data["reason"], data["comment"], comment_required=False)
+    elif data["reason"] or data["comment"].strip():
+        raise DamageError(
+            "Grund oder Beschreibung eines Schadens angegeben, aber bei keinem Teil „Schaden“ "
+            "angekreuzt. Bitte das beschädigte Teil ankreuzen oder die Angaben entfernen."
+        )
     services.return_loans(
         chosen,
         actor=_actor(request),
