@@ -61,7 +61,7 @@ def test_parity_7_round_on_devices(device_page: Page, site: str) -> None:
     second = page.locator("article.round-part").first
     second.get_by_role("button", name="Speichern").click()  # ohne Wahl: Browser hält an
     expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
-    second.get_by_label("in Ordnung").check()
+    second.get_by_role("radio", name="in Ordnung").check()
     second.get_by_role("button", name="+6 Monate").click()
     second.get_by_role("button", name="Speichern").click()
     expect(page.get_by_role("heading", name="Erfasst (2)")).to_be_visible()
@@ -241,14 +241,14 @@ def test_unsaved_entries_survive_other_parts(device_page: Page, site: str) -> No
     first = card(page, "TST-U1")
     due = first.get_by_label("Nächste Prüfung")
     proposal = due.input_value()
-    first.get_by_label("in Ordnung").check()
+    first.get_by_role("radio", name="in Ordnung").check()
     first.get_by_label(COMMENT).fill("Etikett kaum lesbar")
     first.get_by_role("button", name="+6 Monate").click()
     chosen = due.input_value()
     assert chosen != proposal
 
     other = card(page, "TST-U2")
-    other.get_by_label("in Ordnung").check()
+    other.get_by_role("radio", name="in Ordnung").check()
     other.get_by_role("button", name="Speichern").click()
     expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
     lock = record_event(
@@ -257,7 +257,7 @@ def test_unsaved_entries_survive_other_parts(device_page: Page, site: str) -> No
     add(page, "TST-U3", 2)
 
     expect(due).to_have_value(chosen)
-    expect(first.get_by_label("in Ordnung")).to_be_checked()
+    expect(first.get_by_role("radio", name="in Ordnung")).to_be_checked()
     expect(first.get_by_label(COMMENT)).to_have_value("Etikett kaum lesbar")
     expect(
         first.get_by_text(f"ist gesperrt seit {timezone.localtime(lock.at):%d.%m.%Y}")
@@ -298,12 +298,14 @@ def test_change_of_a_result_keeps_or_shows_the_stored_values(page: Page, site: s
     change = page.locator("details", has=page.locator("form.result-form"))
     change.get_by_text("Ändern", exact=True).click()
     expect(change.get_by_label("Nächste Prüfung")).to_have_value("")
-    change.get_by_label("in Ordnung").check()
+    change.get_by_role("radio", name="in Ordnung").check()
     change.get_by_label(COMMENT).fill("Naht ist nur verschmutzt")
     change.get_by_role("button", name="Speichern").click()
 
     expect(page.get_by_text("braucht das Datum der nächsten Prüfung")).to_be_visible()
-    expect(change.get_by_label("in Ordnung")).to_be_checked()  # aufgeklappt, mit den Eingaben
+    expect(
+        change.get_by_role("radio", name="in Ordnung")
+    ).to_be_checked()  # aufgeklappt, mit den Eingaben
     expect(change.get_by_label(COMMENT)).to_have_value("Naht ist nur verschmutzt")
     change.get_by_role("button", name="+6 Monate").click()
     change.get_by_role("button", name="Speichern").click()
@@ -311,5 +313,5 @@ def test_change_of_a_result_keeps_or_shows_the_stored_values(page: Page, site: s
     expect(page.get_by_text("(geändert)")).to_be_visible()
     expect(change.get_by_label(COMMENT)).to_be_hidden()
     change.get_by_text("Ändern", exact=True).click()
-    expect(change.get_by_label("in Ordnung")).to_be_checked()
+    expect(change.get_by_role("radio", name="in Ordnung")).to_be_checked()
     expect(change.get_by_label(COMMENT)).to_have_value("Naht ist nur verschmutzt")
