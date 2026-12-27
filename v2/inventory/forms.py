@@ -1,5 +1,6 @@
 """Formulare der Stammdaten: Produkt und System anlegen, GAL, Sperren (Parität 1, 2)."""
 
+import re
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django import forms
@@ -77,6 +78,15 @@ ComponentFormSet = forms.formset_factory(
 )
 
 
+def _as_shown(value: Any) -> Any:
+    """Text, wie ihn ein einzeiliges Feld zeigt: ohne Umbrüche und Leerzeichen am Rand.
+
+    Übernommene Altwerte können beides enthalten. Der Browser entfernt es von selbst; das ist
+    weder eine eigene noch eine fremde Änderung.
+    """
+    return re.sub(r"[\r\n]", "", value).strip() if isinstance(value, str) else value
+
+
 class OpenedValuesMixin(_Form):
     """Trennt eigene Änderungen von denen, die inzwischen jemand anderes gespeichert hat (#271).
 
@@ -93,14 +103,19 @@ class OpenedValuesMixin(_Form):
     def _opened(self, name: str) -> str:
         return self.add_initial_prefix(name)
 
-    def _is_stored(self, name: str, value: Any) -> bool:
-        return not self.fields[name].has_changed(self.initial.get(name), value)
+    def _same(self, name: str, value: Any, other: Any) -> bool:
+        return not self.fields[name].has_changed(_as_shown(value), _as_shown(other))
 
     def own_changes(self) -> list[str]:
         """Felder, die die Person geändert hat und die noch nicht so gespeichert sind."""
-        return [
-            name for name in self.changed_data if not self._is_stored(name, self.cleaned_data[name])
-        ]
+        own = []
+        for name in self.changed_data:
+            new = self.cleaned_data[name]
+            opened = self.data.get(self._opened(name), new)
+            touched = not self.fields[name].show_hidden_initial or not self._same(name, new, opened)
+            if touched and not self._same(name, self.initial.get(name), new):
+                own.append(name)
+        return own
 
     def conflicts(self) -> list[str]:
         """Selbst geänderte Felder, die seit dem Öffnen auch jemand anderes geändert hat."""
@@ -108,7 +123,7 @@ class OpenedValuesMixin(_Form):
             name
             for name in self.own_changes()
             if self.fields[name].show_hidden_initial
-            and not self._is_stored(name, self.data[self._opened(name)])
+            and not self._same(name, self.initial.get(name), self.data[self._opened(name)])
         ]
 
     def on_current_state(self) -> dict[str, str]:

@@ -440,6 +440,52 @@ def test_opened_values_do_not_open_ppe_fields(client: Client, make_product: Make
     assert part.name == "Gurt rot" and not part.has_no_ppe()
 
 
+def as_browser(data: dict[str, Any]) -> dict[str, Any]:
+    """Umbrüche wie im Browser: aus Textfeldern verschwinden sie, versteckte schicken CRLF."""
+    return {
+        name: [
+            value.replace("\n", "\r\n" if name.startswith("initial-") else "") for value in values
+        ]
+        if isinstance(values, list)
+        else values
+        for name, values in data.items()
+    }
+
+
+@pytest.mark.parametrize("stored", ["EN 1\nEN 2", "EN 1 ", " EN 1", "EN 1\r\nEN 2"])
+def test_line_breaks_and_spaces_are_no_change(
+    stored: str, client: Client, make_product: MakeProduct
+) -> None:
+    """Ein übernommener Altwert mit Umbruch gilt weder als eigene noch als fremde Änderung."""
+    login(client, Role.TRAINER)
+    part = make_product("TST-G7", standard=stored)
+    url = reverse("inventory:part_edit", args=[part.pk])
+    data = as_browser(form_data(client.get(url).content.decode(), "name"))
+
+    page = client.post(url, {**data, "name": "Gurt rot"}).content.decode()
+    assert "Gem. EN" not in page and "inzwischen geändert" not in page
+    response = confirm(client, part, as_browser(form_data(page, "name")))
+
+    assert "inzwischen geändert" not in response.content.decode()
+    part.refresh_from_db()
+    assert (part.name, part.components.get().standard) == ("Gurt rot", stored)
+
+
+@pytest.mark.parametrize("stored", ["EN 1\nEN 2", "EN 1 "])
+def test_field_with_a_line_break_can_be_changed(
+    stored: str, client: Client, make_product: MakeProduct
+) -> None:
+    login(client, Role.TRAINER)
+    part = make_product("TST-G8", standard=stored)
+    url = reverse("inventory:part_edit", args=[part.pk])
+    data = as_browser(form_data(client.get(url).content.decode(), "name"))
+
+    page = client.post(url, {**data, "bauteile-0-standard": "EN 1, EN 2"}).content.decode()
+    confirm(client, part, as_browser(form_data(page, "name")))
+
+    assert part.components.get().standard == "EN 1, EN 2"
+
+
 # --- Parität 4: GAL an mehrere Teile ---
 
 
