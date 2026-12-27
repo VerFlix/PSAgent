@@ -13,10 +13,12 @@
     <label for="capture-number">Formularnummer (z. B. A-00007)</label>
     <input id="capture-number" name="number" maxlength="20" required autocomplete="off"
            value="{{ form.number.value|default:'' }}">
+    {% for error in form.number.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
     <label for="capture-file">Scan als PDF oder Fotos (JPEG, PNG)</label>
     <input id="capture-file" type="file" name="scan" multiple accept="application/pdf,image/jpeg,image/png">
     <label for="capture-camera">oder mit der Kamera aufnehmen</label>
     <input id="capture-camera" type="file" name="scan" multiple accept="image/jpeg,image/png" capture="environment">
+    {% for error in form.scan.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
   </section>
   <section class="card">
     <h2>Teile</h2>

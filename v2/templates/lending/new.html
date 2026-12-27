@@ -3,20 +3,20 @@
 {% block title %}Reservieren oder ausgeben{% endblock %}
 {% block content %}
 <h1>Reservieren oder ausgeben</h1>
-<form method="get" class="card search">
-  {% for error in period.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
-  {% for field in period %}{% include "inventory/_field.html" %}{% endfor %}
-  <button type="submit">Verfügbarkeit anzeigen</button>
-</form>
-
-{% if period.is_valid %}
 <form method="post" action="{% url 'lending:new_booking' %}">
   {% csrf_token %}
-  <input type="hidden" name="start" value="{{ period.cleaned_data.start|date:'Y-m-d' }}">
-  <input type="hidden" name="end" value="{{ period.cleaned_data.end|date:'Y-m-d' }}">
-  <input type="hidden" name="q" value="{{ period.cleaned_data.q }}">
+  <section class="card search">
+    {% for error in period.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+    {% for field in period %}{% include "inventory/_field.html" %}{% endfor %}
+    {# Erster Knopf im Formular: Auch die Eingabetaste zeigt nur an und reserviert nichts. #}
+    <button type="submit" name="action" value="show" formnovalidate>Verfügbarkeit anzeigen</button>
+    <p class="hint">Dieser Zeitraum gilt. Nach einer Änderung zeigt „Verfügbarkeit anzeigen“, welche Teile frei sind; Auswahl und Angaben bleiben stehen.</p>
+  </section>
+
+  {% if period.is_valid %}
   <section class="card">
     <h2>Teile {{ period.cleaned_data.start|date:"d.m.Y" }} bis {{ period.cleaned_data.end|date:"d.m.Y" }}</h2>
+    {% if dropped %}<p class="message warning" role="alert">Nicht gewählt, weil im Zeitraum nicht verfügbar: {% for row in dropped %}{{ row.part }} ({{ row.reasons|join:", " }}){% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
     {% if rows %}
     <div class="table-scroll"><table class="list">
       <thead><tr><th><span class="visually-hidden">wählen</span></th><th><span class="visually-hidden">Foto</span></th><th>Teil</th><th>EI</th><th>verfügbar</th></tr></thead>
@@ -25,7 +25,7 @@
         <tr{% if row.reasons %} class="unavailable"{% endif %}>
           <td>{% if not row.reasons %}<input type="checkbox" name="teil" value="{{ row.part.pk }}" class="check" aria-label="{{ row.part.name }} wählen"{% if row.chosen %} checked{% endif %}>{% endif %}</td>
           <td>{% include "inventory/_photo_thumb.html" with part=row.part photo=row.photo lazy=True %}</td>
-          <td>{{ row.part.name }}{% if row.sizes %}<span class="hint row-size">Größe {{ row.sizes }}</span>{% endif %}</td>
+          <td>{{ row.part.name }}{% if row.sizes %}<span class="hint row-size">Größe {{ row.sizes }}</span>{% endif %}{% if row.outside %}<span class="hint row-size">passt nicht zum Filter</span>{% endif %}</td>
           <td>{% for component in row.part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
           <td>{% if row.reasons %}<span class="status status-locked">nein</span> <span class="hint">{{ row.reasons|join:", " }}</span>{% else %}<span class="status status-released">ja</span>{% endif %}</td>
         </tr>
@@ -36,6 +36,13 @@
       <p>Keine Teile gefunden.</p>
     {% endif %}
   </section>
+  {% elif kept %}
+  <section class="card">
+    <h2>Teile</h2>
+    <p>Gewählt: {{ kept|join:", " }}. Die Verfügbarkeit steht hier, sobald der Zeitraum stimmt.</p>
+    {% for part in kept %}<input type="hidden" name="teil" value="{{ part.pk }}">{% endfor %}
+  </section>
+  {% endif %}
 
   <section class="card">
     <h2>Entleiher</h2>
@@ -60,5 +67,4 @@
 </form>
 <script src="{% static 'js/ausweis.js' %}" defer></script>
 <script src="{% static 'js/foto.js' %}" defer></script>
-{% endif %}
 {% endblock %}

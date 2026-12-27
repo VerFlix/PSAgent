@@ -6,8 +6,16 @@
       <label class="check">{{ field }} {{ field.label }}</label>
       <p class="hint">{{ field.help_text }}</p>
       {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
-    {% else %}
+    {% elif field.name != "gal_lost" and field.name != "without_gal" %}
       {% include "inventory/_field.html" %}
+      {% if field.name == "gal_file" and options.lost_file %}
+      <div class="message warning" role="alert">
+        <p>„{{ options.lost_file }}“ bitte erneut wählen: Der Browser behält eine Datei nach einem Fehler nicht. Oder unten einen Link angeben.</p>
+        {# Kam gerade eine Datei mit, gilt ein älteres Häkchen nicht mehr. #}
+        <label class="check"><input type="checkbox" name="without_gal"{% if options.without_gal.value and not options.files.gal_file %} checked{% endif %}> {{ options.without_gal.label }}</label>
+        <input type="hidden" name="gal_lost" value="{{ options.lost_file }}">
+      </div>
+      {% endif %}
     {% endif %}
   {% endfor %}
 </fieldset>

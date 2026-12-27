@@ -25,7 +25,7 @@ from accounts.rights import Right, has_right, requires
 from core.photo_files import MAX_PHOTOS
 from counter import kinds, stock
 from counter.damage import DamageError, lock_comment
-from counter.forms import DamageForm
+from counter.forms import DamageForm, ReturnDamageForm
 from counter.views import _actor, _int, finish
 from inventory import damage_photos
 from inventory.damage_photo_views import take_uploads
@@ -154,13 +154,13 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
         # Ein beschädigtes Teil liegt auf dem Tresen: „Schaden“ heißt auch „zurück“.
         back = _ids(post, "zurueck", allowed) | damaged
         form = ReturnForm(post) if "zuruecknehmen" in post else None
-        damage = DamageForm(post)
+        damage = ReturnDamageForm(post)
     else:
         start = _int(request.GET, "teil")
         back = {start} if start in allowed else set()
         damaged = set()
         form = None
-        damage = DamageForm()
+        damage = ReturnDamageForm()
     # Ohne JavaScript oder bei laufendem Hochladen kommen die Fotos mit dem Formular.
     photo_errors = {
         loan.part_id: take_uploads(request, loan.part) for loan in lent if loan.pk in damaged
@@ -223,10 +223,15 @@ def _take_back(
     if not chosen:
         raise LendingError("Bitte mindestens ein zurückgegebenes Teil ankreuzen oder scannen.")
     lock = damaged & back
-    comment = None
+    data, comment = damage.cleaned_data, None
     if lock:
-        data = damage.cleaned_data
         comment = lock_comment(data["reason"], data["comment"], comment_required=False)
+    elif data["reason"] or data["comment"].strip():
+        raise DamageError(
+            "Grund oder Beschreibung eines Schadens angegeben, aber bei keinem Teil „Schaden“ "
+            "angekreuzt. Bitte das beschädigte Teil ankreuzen oder „kein Schaden“ wählen und die "
+            "Beschreibung leeren."
+        )
     services.return_loans(
         chosen,
         actor=_actor(request),

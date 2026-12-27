@@ -12,7 +12,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, QuerySet
-from django.http import FileResponse, Http404, HttpRequest, HttpResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse, QueryDict
 from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.utils import timezone
@@ -370,12 +370,19 @@ def system_create(request: HttpRequest) -> HttpResponse:
 @requires(Right.MANAGE_PARTS)
 @require_GET
 def system_component_row(request: HttpRequest) -> HttpResponse:
-    """htmx: eine weitere leere Bauteilzeile; der Zähler des Formsets steigt mit (out of band)."""
+    """htmx: eine weitere leere Bauteilzeile; der Zähler des Formsets steigt mit (out of band).
+
+    Bei voller Zahl kommt nur ein Hinweis: Eine weitere Zeile hätte dieselben Feldnamen wie die
+    letzte und würde sie beim Absenden ersetzen (#274).
+    """
+    limit = ComponentFormSet.max_num
     try:
         index = int(request.GET.get(f"{COMPONENTS}-TOTAL_FORMS", ""))
     except ValueError:
         index = ComponentFormSet.min_num + ComponentFormSet.extra
-    index = max(0, min(index, ComponentFormSet.max_num - 1))
+    if index >= limit:
+        return render(request, "inventory/_component_limit.html", {"limit": limit})
+    index = max(0, index)
     row = ComponentForm(prefix=f"{COMPONENTS}-{index}")
     context = {"row": row, "number": index + 1, "total": index + 1, "prefix": COMPONENTS}
     return render(request, "inventory/_component_row.html", context)
@@ -432,9 +439,7 @@ def part_unlock(request: HttpRequest, pk: int) -> HttpResponse:
 # --- Bearbeiten (Parität 3) ---
 
 
-def _edit_forms(request: HttpRequest, part: Part) -> tuple[PartEditForm, Any, bool]:
-    may_ppe = has_right(request.user, Right.PPE_FIELDS)
-    data = request.POST or None
+def _edit_forms(part: Part, data: QueryDict | None, *, may_ppe: bool) -> tuple[PartEditForm, Any]:
     initial = {"name": part.name, "no_ppe": part.has_no_ppe()}
     form = PartEditForm(data, initial=initial)
     if not may_ppe:
@@ -444,7 +449,7 @@ def _edit_forms(request: HttpRequest, part: Part) -> tuple[PartEditForm, Any, bo
     )
     if not may_ppe:
         lock_ppe_fields(components)
-    return form, components, may_ppe
+    return form, components
 
 
 def _shown(value: Any) -> str:
@@ -462,7 +467,7 @@ def _shown(value: Any) -> str:
 def _changes(form: PartEditForm, components: Any) -> list[dict[str, str]]:
     """Was sich ändern würde, für die Bestätigung: Bereich, Feld, alt, neu."""
     rows = []
-    for name in form.changed_data:
+    for name in form.own_changes():
         rows.append(
             {
                 "where": "Teil",
@@ -472,7 +477,7 @@ def _changes(form: PartEditForm, components: Any) -> list[dict[str, str]]:
             }
         )
     for row in components:
-        for name in row.changed_data:
+        for name in row.own_changes():
             rows.append(
                 {
                     "where": f"Bauteil {row.initial.get('ei') or row.instance.pk}",
@@ -484,33 +489,59 @@ def _changes(form: PartEditForm, components: Any) -> list[dict[str, str]]:
     return rows
 
 
+def _conflicts(form: PartEditForm, components: Any) -> list[str]:
+    """Selbst geänderte Felder, die inzwischen auch jemand anderes geändert hat (#271)."""
+    return [
+        str(edited.fields[name].label)
+        for edited in (form, *components)
+        for name in edited.conflicts()
+    ]
+
+
+def _on_current_state(posted: QueryDict, form: PartEditForm, components: Any) -> QueryDict:
+    """Dieselben Eingaben, bezogen auf den gespeicherten Stand statt auf den beim Öffnen."""
+    data = posted.copy()
+    for edited in (form, *components):
+        for name, value in edited.on_current_state().items():
+            data[name] = value
+    return data
+
+
 def _apply(part: Part, form: PartEditForm, components: Any, actor: User) -> None:
-    """Speichert alle Änderungen in einer Transaktion; die Dienste prüfen die Rechte."""
+    """Speichert die eigenen Änderungen in einer Transaktion; die Dienste prüfen die Rechte."""
     with transaction.atomic():
-        if "name" in form.changed_data:
+        if "name" in form.own_changes():
             rename_part(part, form.cleaned_data["name"], actor=actor)
         for row in components:
-            if row.changed_data:
+            if own := row.own_changes():
                 original = Component.objects.get(pk=row.instance.pk, part=part)
-                changes = {name: row.cleaned_data[name] for name in row.changed_data}
+                changes = {name: row.cleaned_data[name] for name in own}
                 update_component(original, actor=actor, **changes)
-        if "no_ppe" in form.changed_data:
+        if "no_ppe" in form.own_changes():
             kind = EventKind.NO_PPE_SET if form.cleaned_data["no_ppe"] else EventKind.NO_PPE_CLEARED
             record_event(part, kind, actor=actor)
 
 
 @requires(Right.MANAGE_PARTS)
 @require_http_methods(["GET", "POST"])
+@transaction.atomic
 def part_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """Parität 3: bearbeiten mit Bestätigung; PSA-relevante Felder nur mit Sachkunde.
 
     „Nächste Prüfung“ ist hier nicht änderbar; sie setzt nur eine Prüfung.
+
+    Gespeichert wird nur, was die Person selbst geändert hat (#271). Hat jemand anderes
+    inzwischen dasselbe Feld geändert, fragt die Bestätigungsseite mit dem neuen Stand noch einmal.
     """
+    if request.method == "POST":  # Zwischen Vergleich und Speichern ändert sich nichts mehr.
+        list(Part.objects.select_for_update().filter(pk=pk))
+        list(Component.objects.select_for_update().filter(part_id=pk).order_by("pk"))
     part = get_object_or_404(Part, pk=pk)
     if part.is_retired():
         messages.error(request, f"{part} ist ausgesondert; Änderungen sind nicht möglich.")
         return redirect("inventory:part_detail", pk=part.pk)
-    form, components, may_ppe = _edit_forms(request, part)
+    may_ppe = has_right(request.user, Right.PPE_FIELDS)
+    form, components = _edit_forms(part, request.POST or None, may_ppe=may_ppe)
     context: dict[str, Any] = {
         "part": part,
         "form": form,
@@ -522,10 +553,14 @@ def part_edit(request: HttpRequest, pk: int) -> HttpResponse:
         if not changes:
             messages.info(request, "Keine Änderungen.")
             return redirect("inventory:part_detail", pk=part.pk)
-        if "back" in request.POST:
-            return render(request, "inventory/part_edit.html", context)
-        if "confirm" not in request.POST:
-            context["changes"] = changes
+        conflicts = _conflicts(form, components)
+        if "confirm" not in request.POST or conflicts:
+            current = _on_current_state(request.POST, form, components)
+            shown = _edit_forms(part, current, may_ppe=may_ppe)
+            context |= {"form": shown[0], "components": shown[1]}
+            if "back" in request.POST:
+                return render(request, "inventory/part_edit.html", context)
+            context |= {"changes": changes, "conflicts": conflicts}
             return render(request, "inventory/part_edit_confirm.html", context)
         try:
             _apply(part, form, components, _actor(request))

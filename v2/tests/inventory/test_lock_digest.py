@@ -26,7 +26,7 @@ from lending import digest
 from lending.models import Borrower
 from lending.services import create_borrower
 from mailer.digests import DigestError
-from tests.counter.test_returns import DAMAGE, lent_out, return_url, take_back
+from tests.counter.test_returns import DAMAGE, REASON, lent_out, return_url, take_back
 from tests.helpers import adopt_inspection, make_inspector
 from tests.inventory.conftest import component
 from tests.yubikey_client import login_with_yubikey
@@ -114,7 +114,7 @@ def test_lock_at_the_counter_sends_exactly_one_mail_per_recipient_without_borrow
     loan = booking.loans.get()
     client.post(
         return_url(booking),
-        take_back(zurueck=[loan.pk], schaden=[loan.pk], reason="Sturz belastet"),
+        take_back(zurueck=[loan.pk], schaden=[loan.pk], **{REASON: "Sturz belastet"}),
     )
     assert helmet.is_locked()
 

@@ -28,6 +28,7 @@ from lending.services import (
     search_borrowers,
 )
 from tests.helpers import make_inspector
+from tests.html_forms import form_data
 from tests.lending.conftest import DAY, NEXT_DUE, STROKES, TODAY, MakePart, checkout_kwargs
 from tests.yubikey_client import login_with_yubikey
 
@@ -470,3 +471,120 @@ def test_booking_detail_lists_loans(
 
 def test_next_due_constant_is_far_enough() -> None:
     assert NEXT_DUE > TODAY + 10 * DAY
+
+
+# --- Zeitraum, Auswahl und Angaben bleiben zusammen (#270, #275) ---
+
+
+def show(client: Client, **data: Any) -> str:
+    """„Verfügbarkeit anzeigen“ mit allem, was schon im Formular steht."""
+    response = client.post(reverse("lending:new_booking"), {**data, "action": "show"})
+    assert response.status_code == 200
+    return str(response.content.decode())
+
+
+def test_visible_period_is_the_one_that_counts(lender_client: Client, make_part: MakePart) -> None:
+    """#270: Es gibt nur einen Zeitraum im Formular, den sichtbaren."""
+    part = make_part()
+    page = lender_client.get(reverse("lending:new_booking"), {"teil": part.pk}).content.decode()
+    assert page.count('name="start"') == page.count('name="end"') == 1
+    data = form_data(page, "teil")
+    assert (data["start"], data["end"]) == ([TODAY.isoformat()], [(TODAY + DAY).isoformat()])
+    start, end = TODAY + 7 * DAY, TODAY + 9 * DAY
+
+    lender_client.post(
+        reverse("lending:new_booking"),
+        {
+            **data,
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "name": "Noa Probe",
+            "action": "reserve",
+        },
+    )
+
+    loan = Loan.objects.get(part=part)
+    assert (loan.start, loan.end) == (start, end)
+
+
+def test_show_keeps_selection_and_entries(lender_client: Client, make_part: MakePart) -> None:
+    helmet, harness = make_part(designation="Helm"), make_part()
+
+    page = show(
+        lender_client,
+        **booking_data(helmet, harness, end=TODAY + 4 * DAY, q="helm", **NEW_PERSON),
+    )
+
+    data = form_data(page, "teil")
+    # Der Gurt passt nicht zum Filter und bleibt trotzdem sichtbar und gewählt.
+    assert data["teil"] == [str(harness.pk), str(helmet.pk)]
+    assert page.count("passt nicht zum Filter") == 1
+    assert data["end"] == [(TODAY + 4 * DAY).isoformat()]
+    assert {name: data[name] for name in NEW_PERSON} == {k: [v] for k, v in NEW_PERSON.items()}
+    assert "Bitte einen Entleiher wählen" not in page
+    assert not Loan.objects.exists() and not Borrower.objects.exists()
+
+
+def test_show_keeps_the_known_borrower(
+    lender_client: Client, make_part: MakePart, borrower: Borrower
+) -> None:
+    data = booking_data(make_part(), borrower=str(borrower.pk), contact_confirmed="on")
+
+    page = show(lender_client, **data)
+
+    kept = form_data(page, "teil")
+    assert (kept["borrower"], kept["contact_confirmed"]) == ([str(borrower.pk)], ["on"])
+    assert "Teststraße" not in page  # Verleiher sehen die gespeicherten Werte nicht
+
+
+def test_show_names_parts_that_are_no_longer_free(
+    lender_client: Client, make_part: MakePart, borrower: Borrower, lender: User
+) -> None:
+    helmet, harness = make_part(designation="Helm"), make_part()
+    reserve(borrower, [helmet], TODAY + 5 * DAY, TODAY + 6 * DAY, actor=lender)
+
+    page = show(lender_client, **booking_data(helmet, harness, end=TODAY + 5 * DAY))
+
+    assert form_data(page, "teil")["teil"] == [str(harness.pk)]
+    assert "Nicht gewählt, weil im Zeitraum nicht verfügbar" in page
+    note = page[page.index("Nicht gewählt, weil") :].split("</")[0]
+    assert "Helm" in note and "vergeben" in note
+
+
+def test_invalid_period_keeps_the_entries(lender_client: Client, make_part: MakePart) -> None:
+    part = make_part()
+
+    response = lender_client.post(
+        reverse("lending:new_booking"),
+        {**booking_data(part, end=TODAY - DAY, name="Noa Probe"), "action": "show"},
+    )
+
+    page = response.content.decode()
+    assert response.status_code == 400 and "liegt vor" in page
+    data = form_data(page, "teil")
+    assert (data["teil"], data["name"]) == ([str(part.pk)], ["Noa Probe"])
+
+
+def test_retired_and_unknown_parts_in_the_selection(
+    lender_client: Client, make_part: MakePart
+) -> None:
+    part = make_part(designation="Helm")
+    record_event(part, EventKind.RETIRED, actor=None, comment="Riss")
+    data = booking_data(part)
+    data["teil"] = [str(part.pk), "9" * 30]
+
+    page = show(lender_client, **data)
+
+    assert "teil" not in form_data(page, "q")
+    assert "(ist ausgesondert" in page
+    assert "passt nicht zum Filter" not in page  # es ist keiner gesetzt
+
+
+def test_viewer_cannot_use_show(client: Client, make_part: MakePart) -> None:
+    client.force_login(make_inspector(role=Role.VIEWER, qualified=False))
+
+    response = client.post(
+        reverse("lending:new_booking"), {**booking_data(make_part()), "action": "show"}
+    )
+
+    assert response.status_code == 403

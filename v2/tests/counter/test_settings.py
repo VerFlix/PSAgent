@@ -210,3 +210,13 @@ def test_new_kind_gets_an_art_key(client_lender: Client) -> None:
     page = client_lender.get(PARTS).content.decode()
 
     assert 'data-ei-art="KL"' in page and 'data-ei-art="LVS"' not in page
+
+
+def test_error_at_the_name_is_shown(client: Client) -> None:
+    """#277: Ein zu langer Name wird nicht ohne Meldung abgewiesen."""
+    login_with_yubikey(client, make_inspector(role=Role.ADMIN))
+
+    page = client.post(URL, rows(("G", "x" * 41, True, False))).content.decode()
+
+    assert "höchstens 40 Zeichen" in page
+    assert not CounterSetting.objects.exists()

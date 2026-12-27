@@ -367,3 +367,23 @@ def test_emergency_page_links_for_experts_only(client: Client, expert: User) -> 
         reverse("emergency:backfill_inspections")
         not in client.get(reverse("emergency:index")).content.decode()
     )
+
+
+def test_page_marks_number_and_scan_errors(client: Client, expert: User) -> None:
+    """#277: „markierte Felder“ sind auch markiert."""
+    client.force_login(expert)
+
+    page = client.post(
+        reverse("emergency:backfill_inspections"),
+        {
+            "number": "P" * 21,
+            "scan": SimpleUploadedFile("leer.pdf", b""),
+            "performed_on": timezone.localdate().isoformat(),
+            "inspector": str(expert.pk),
+            "rows-TOTAL_FORMS": "1",
+            "rows-INITIAL_FORMS": "0",
+        },
+    ).content.decode()
+
+    assert "Bitte die markierten Felder prüfen." in page
+    assert "höchstens 20 Zeichen" in page and "Datei ist leer" in page

@@ -31,6 +31,7 @@ from tests.helpers import make_inspector, make_photo
 pytestmark = pytest.mark.django_db
 
 REPORT = {"sperren": "1", "reason": "Sichtbarer Schaden", "comment": "Naht offen"}
+REASON = "schaden-reason"  # auf der Rückgabeseite; „reason“ gibt es nur bei „Schaden melden“ (#267)
 QUESTION = "Ist es dieses Teil? Bitte die EI auf dem Etikett vergleichen."
 
 
@@ -162,8 +163,11 @@ def test_return_keeps_photos_per_part(
         take_back(
             zurueck=list(loans.values()),
             schaden=[loans[first.pk], loans[second.pk]],
-            reason="Sturz belastet",
-            **{f"foto-{first.pk}": upload("red"), f"foto-{second.pk}": upload("blue")},
+            **{
+                REASON: "Sturz belastet",
+                f"foto-{first.pk}": upload("red"),
+                f"foto-{second.pk}": upload("blue"),
+            },
         ),
     )
 
@@ -188,6 +192,24 @@ def test_photo_without_damage_is_discarded(
     assert file_count(media) == 0
 
 
+@pytest.mark.parametrize("marked", [True, False], ids=["ohne Grund", "ohne Häkchen"])
+def test_refused_return_keeps_the_photo(
+    client_lender: Client, make_part: MakePart, borrower: Borrower, lender: User, marked: bool
+) -> None:
+    """#268: Fehlt der Grund oder das Häkchen, wird nur nachgefragt; das Foto bleibt liegen."""
+    part = make_part("DAV-HL-G-1")
+    booking = lent_out(borrower, [part], 3)
+    loan = booking.loans.get()
+    draft = damage_photos.add_draft(part, make_photo(), "f.jpg", actor=lender)
+    damage = {"schaden": loan.pk} if marked else {REASON: "Sturz belastet"}
+
+    response = client_lender.post(return_url(booking), take_back(zurueck=loan.pk, **damage))
+
+    assert response.status_code == 400 and not part.is_locked()
+    assert Loan.objects.get().status == LoanStatus.LENT
+    assert DamagePhotoDraft.objects.get() == draft and not DamagePhoto.objects.exists()
+
+
 def test_return_with_broken_picture_still_locks(
     client_lender: Client, make_part: MakePart, borrower: Borrower
 ) -> None:
@@ -198,9 +220,8 @@ def test_return_with_broken_picture_still_locks(
         return_url(booking),
         take_back(
             schaden=booking.loans.get().pk,
-            reason="Sturz belastet",
             receipt="on",
-            **{f"foto-{part.pk}": broken()},
+            **{REASON: "Sturz belastet", f"foto-{part.pk}": broken()},
         ),
         follow=True,
     )
@@ -222,8 +243,7 @@ def test_return_of_a_locked_part_adds_to_its_lock(
         return_url(booking),
         take_back(
             schaden=booking.loans.get().pk,
-            reason="Sturz belastet",
-            **{f"foto-{part.pk}": upload()},
+            **{REASON: "Sturz belastet", f"foto-{part.pk}": upload()},
         ),
     )
 

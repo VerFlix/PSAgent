@@ -7,10 +7,10 @@
     {% endfor %}
   </fieldset>
   <label for="due-{{ part.pk }}{% if result %}-c{% endif %}">Nächste Prüfung (nicht bei „aussondern“)</label>
-  <input id="due-{{ part.pk }}{% if result %}-c{% endif %}" type="date" name="next_due" value="{% if result and result.next_due %}{{ result.next_due|date:'Y-m-d' }}{% else %}{{ suggestion|date:'Y-m-d' }}{% endif %}">
+  <input id="due-{{ part.pk }}{% if result %}-c{% endif %}" type="date" name="next_due" value="{% if result %}{{ result.next_due|date:'Y-m-d' }}{% else %}{{ suggestion|date:'Y-m-d' }}{% endif %}">
   <button type="button" data-set-date="{{ suggestion_short|date:'Y-m-d' }}">+6 Monate</button>
   <button type="button" data-set-date="{{ suggestion|date:'Y-m-d' }}">+1 Jahr</button>
-  {% if lock %}<p class="message warning">{{ part.name }} ist gesperrt seit {{ lock.at|date:"d.m.Y H:i" }}: {{ lock.comment }}<br>Bei „in Ordnung“ bitte im Kommentar angeben, warum das Teil wieder benutzt werden darf.</p>
+  {% if lock %}<p class="message warning" data-lock>{{ part.name }} ist gesperrt seit {{ lock.at|date:"d.m.Y H:i" }}: {{ lock.comment }}<br>Bei „in Ordnung“ bitte im Kommentar angeben, warum das Teil wieder benutzt werden darf.</p>
   {% include "photos/_proof_photos.html" with photos=damage_photos %}{% endif %}
   <label for="comment-{{ part.pk }}{% if result %}-c{% endif %}">Kommentar (Pflicht bei Mangel und Aussondern{% if lock %}, bei diesem gesperrten Teil auch bei „in Ordnung“{% endif %})</label>
   <input id="comment-{{ part.pk }}{% if result %}-c{% endif %}" name="comment" maxlength="2000" value="{{ result.comment|default:'' }}"{% if lock %} required{% endif %}>

@@ -489,3 +489,21 @@ def test_photos_together_are_limited(
         backfill.capture_locks(
             "S-00001", [(bytes(content), f"foto{n}.png") for n in range(3)], [row], actor=lender
         )
+
+
+def test_page_marks_number_and_scan_errors(client: Client, lender: User) -> None:
+    """#277: „markierte Felder“ sind auch markiert."""
+    client.force_login(lender)
+
+    page = client.post(
+        reverse("emergency:backfill_locks"),
+        {
+            "number": " ",
+            "scan": SimpleUploadedFile("leer.pdf", b""),
+            "rows-TOTAL_FORMS": "3",
+            "rows-INITIAL_FORMS": "0",
+        },
+    ).content.decode()
+
+    assert "Bitte die markierten Felder prüfen." in page
+    assert "Dieses Feld ist zwingend erforderlich" in page and "Datei ist leer" in page

@@ -12,6 +12,97 @@
     if (input) input.value = button.dataset.setDate;
   });
 
+  // Scannen und Speichern tauschen die ganze Runde aus. Was in den Ergebnissen anderer Teile schon
+  // eingetragen, aber nicht gespeichert ist, zieht mit um (#269): Sonst stünde bei „+6 Monate“
+  // unbemerkt wieder der Vorschlag in einem Jahr. Alles andere kommt frisch vom Server. Dabei gilt:
+  // - Ist das Teil inzwischen gesperrt, muss das Ergebnis neu gewählt werden; „in Ordnung“ höbe
+  //   die Sperre sonst mit einem Kommentar auf, der nichts mit ihr zu tun hat.
+  // - Hat ein anderes Gerät dasselbe Ergebnis geändert, gilt dessen Stand, nicht eine Mischung.
+  var kept = [];
+
+  function commentField(form) {
+    return form.querySelector('input[name="comment"]');
+  }
+
+  function unsaved(form) {
+    return Array.from(form.elements).filter(function (field) {
+      if (field.type === "radio") return field.checked && !field.defaultChecked;
+      return /^(date|text)$/.test(field.type) && field.value !== field.defaultValue;
+    }).map(function (field) {
+      return { name: field.name, value: field.value, radio: field.type === "radio" };
+    });
+  }
+
+  function lockText(form) {
+    var lock = form.querySelector("[data-lock]");
+    return lock ? lock.textContent : "";
+  }
+
+  // Der gespeicherte Stand eines Ergebnisses unter „Ändern“; ohne Ergebnis gibt es keinen.
+  function stored(form) {
+    if (!form.closest("details")) return "";
+    return JSON.stringify(Array.from(form.elements).filter(function (field) {
+      return /^(radio|date|text)$/.test(field.type);
+    }).map(function (field) {
+      return field.type === "radio" ? field.defaultChecked : field.defaultValue;
+    }));
+  }
+
+  function restore(entry) {
+    // Die id nennt Teil und Formular („Ändern“ endet auf „-c“); fehlt sie, ist das Teil erledigt.
+    var field = document.getElementById(entry.id);
+    if (!field) return;
+    var form = field.form;
+    var details = form.closest("details");
+    if (details) details.open = true;
+    if (stored(form) !== entry.stored) {
+      var note = document.createElement("p");
+      note.className = "message warning";
+      note.setAttribute("role", "alert");
+      note.textContent = "Dieses Ergebnis wurde inzwischen an anderer Stelle geändert. Hier steht der "
+        + "neue Stand; nicht gespeicherte Eingaben bitte neu eintragen.";
+      form.prepend(note);
+      return;
+    }
+    var newLock = lockText(form) && lockText(form) !== entry.lock;
+    entry.fields.forEach(function (old) {
+      if (old.radio && newLock) return;
+      var radio = '[value="' + old.value + '"]';
+      var target = form.querySelector('[name="' + old.name + '"]' + (old.radio ? radio : ""));
+      if (!target) return;
+      if (old.radio) target.checked = true;
+      else target.value = old.value;
+    });
+  }
+
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    kept = [];
+    var round = event.detail.target;
+    if (round.id !== "runde" || !event.detail.shouldSwap) return;
+    var sent = event.detail.requestConfig.elt;
+    round.querySelectorAll("form.result-form").forEach(function (form) {
+      var fields = unsaved(form);
+      if (!fields.length) return;
+      kept.push({
+        id: commentField(form).id,
+        fields: fields,
+        sent: form === sent,
+        lock: lockText(form),
+        stored: stored(form),
+      });
+    });
+  });
+
+  document.addEventListener("htmx:afterSwap", function () {
+    var entries = kept;
+    kept = [];
+    if (!entries.length) return;
+    var saved = document.querySelector("#runde .messages .success") !== null;
+    entries.forEach(function (entry) {
+      if (!(entry.sent && saved)) restore(entry);
+    });
+  });
+
   var form = document.getElementById("scan-form");
   if (!form) return;
   var input = form.querySelector('input[name="ei"]');

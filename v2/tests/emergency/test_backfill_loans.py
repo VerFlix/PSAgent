@@ -460,3 +460,68 @@ def test_parity_22_expert_applies_on_clarification_page(
 
     assert "Reservierung stornieren und Ausleihe übernehmen" in page
     assert Loan.objects.get(part=part, status=LoanStatus.LENT)
+
+
+@pytest.mark.parametrize(
+    "entered",
+    [
+        {"lock_reason": "Riss in der Schale"},
+        {"return_comment": "kam nass zurück"},
+        {"received_by_name": "Testperson Rücknahme"},
+        {"return_quick_check": True},
+    ],
+    ids=lambda entered: next(iter(entered)),
+)
+def test_return_entries_need_the_return_date(
+    entered: dict[str, Any], make_part: MakePart, lender: User
+) -> None:
+    """#268: Angaben zur Rückgabe ohne Datum werden nicht still verworfen, z. B. eine Sperre."""
+    printed()
+    part = make_part()
+
+    with pytest.raises(backfill.BackfillError, match="„Datum Rückgabe“ fehlt"):
+        backfill.capture_loan_form(
+            "A-00001", [(SCAN, "scan.pdf")], checkout(ei(part), **entered), actor=lender
+        )
+
+    assert not PaperForm.objects.exists() and not Loan.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "entered",
+    [
+        {"planned_return": days(5)},
+        {"borrower_name": "Noa Papier"},
+        {"address": "Teststraße 2"},
+        {"phone": "0000 000000"},
+        {"email": "noa@example.org"},
+        {"issued_by_name": "Testperson Ausgabe"},
+        {"quick_check": True},
+        {"gal_provided": True},
+    ],
+    ids=lambda entered: next(iter(entered)),
+)
+def test_checkout_entries_need_the_checkout_date(
+    entered: dict[str, Any], make_part: MakePart, lender: User
+) -> None:
+    printed()
+    part = make_part()
+    data = with_return({"eis": [ei(part)], "issued_on": None}, **entered)
+
+    with pytest.raises(backfill.BackfillError, match="„Datum Ausgabe“ fehlt"):
+        backfill.capture_loan_form("A-00001", [(SCAN, "scan.pdf")], data, actor=lender)
+
+    assert not PaperForm.objects.exists()
+
+
+def test_page_marks_number_and_scan_errors(client: Client, lender: User) -> None:
+    """#277: „markierte Felder“ sind auch markiert."""
+    client.force_login(lender)
+
+    page = client.post(
+        reverse("emergency:backfill_loans"),
+        {"number": "A" * 21, "eis": "TST-1", "scan": SimpleUploadedFile("leer.pdf", b"")},
+    ).content.decode()
+
+    assert "Bitte die markierten Felder prüfen." in page
+    assert "höchstens 20 Zeichen" in page and "Datei ist leer" in page

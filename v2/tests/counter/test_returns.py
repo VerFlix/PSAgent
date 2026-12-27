@@ -25,11 +25,14 @@ from lending.models import Booking, Borrower, Loan, LoanEvent, LoanStatus
 from lending.services import create_borrower, lend
 from tests.counter.conftest import DAY, STROKES, TODAY, MakePart
 from tests.helpers import make_inspector
+from tests.html_forms import form_data
 
 pytestmark = pytest.mark.django_db
 
 RETURNS = reverse("counter:returns")
 DAMAGE = reverse("counter:damage_report")
+# Schadensangaben auf der Rückgabeseite; „comment“ ist dort der Rückgabe-Kommentar (#267).
+REASON, DESCRIPTION = "schaden-reason", "schaden-comment"
 
 
 def lent_out(borrower: Borrower, parts: list[Part], days: int, *, start_days: int = 0) -> Booking:
@@ -237,7 +240,7 @@ def test_damage_on_return_locks_with_the_reason(
 
     response = client_lender.post(
         return_url(booking),
-        take_back(zurueck=[first.pk, second.pk], schaden=[first.pk], reason="Sturz belastet"),
+        take_back(zurueck=[first.pk, second.pk], schaden=[first.pk], **{REASON: "Sturz belastet"}),
         follow=True,
     )
 
@@ -257,7 +260,9 @@ def test_damage_alone_counts_as_back(
     booking = lent_out(borrower, [helmet], 7)
     loan = Loan.objects.get(part=helmet)
 
-    client_lender.post(return_url(booking), take_back(schaden=[loan.pk], reason="Unvollständig"))
+    client_lender.post(
+        return_url(booking), take_back(schaden=[loan.pk], **{REASON: "Unvollständig"})
+    )
 
     assert Loan.objects.get(part=helmet).status == LoanStatus.RETURNED
     assert helmet.is_locked()
@@ -281,10 +286,76 @@ def test_damage_on_return_needs_a_reason(
 
     response = client_lender.post(
         return_url(booking),
-        take_back(zurueck=[loan.pk], schaden=[loan.pk], reason=reason, comment=comment),
+        take_back(zurueck=[loan.pk], schaden=[loan.pk], **{REASON: reason, DESCRIPTION: comment}),
     )
 
     assert response.status_code == 400 and message in response.content.decode()
+    assert Loan.objects.get(part=helmet).status == LoanStatus.LENT and not helmet.is_locked()
+
+
+@pytest.mark.parametrize(
+    ("reason", "locked"),
+    [("Sturz belastet", "Sturz belastet: Riss"), ("Sonstiges", "Sonstiges: Riss")],
+)
+@pytest.mark.parametrize("comment", ["", "Tasche fehlt"])
+def test_damage_description_and_return_comment_stay_apart(
+    client_lender: Client,
+    make_part: MakePart,
+    borrower: Borrower,
+    reason: str,
+    locked: str,
+    comment: str,
+) -> None:
+    """#267: „Was ist beschädigt?“ gehört zur Sperre, „Kommentar“ zur Rückgabe."""
+    helmet = make_part("DAV-HL-H-1", designation="Helm")
+    booking = lent_out(borrower, [helmet], 7)
+    loan = Loan.objects.get(part=helmet)
+    page = client_lender.get(return_url(booking)).content.decode()
+    fields = form_data(page, "signer_name")
+    assert {DESCRIPTION, "comment"} <= set(fields)
+
+    client_lender.post(
+        return_url(booking),
+        take_back(schaden=[loan.pk], comment=comment, **{REASON: reason, DESCRIPTION: "Riss"}),
+    )
+
+    assert PartEvent.objects.get(part=helmet, kind=EventKind.LOCKED).comment == locked
+    assert LoanEvent.objects.filter(loan=loan).latest("pk").comment == comment
+
+
+def test_no_damage_can_only_be_chosen_on_return(
+    client_lender: Client, make_part: MakePart, borrower: Borrower
+) -> None:
+    """„kein Schaden“ ersetzt den Grund nicht, wenn ein Teil als beschädigt angekreuzt ist."""
+    helmet = make_part("DAV-HL-H-1", designation="Helm")
+    booking = lent_out(borrower, [helmet], 7)
+    loan = Loan.objects.get(part=helmet)
+
+    page = client_lender.post(
+        return_url(booking), take_back(schaden=[loan.pk], **{REASON: ""})
+    ).content.decode()
+
+    assert "Bitte einen Grund antippen" in page and not helmet.is_locked()
+    report = client_lender.post(DAMAGE, {"ei": "DAV-HL-H-1"}, follow=True).content.decode()
+    assert "Sturz belastet" in report and "kein Schaden" not in report
+
+
+@pytest.mark.parametrize(
+    "damage", [{REASON: "Sturz belastet"}, {DESCRIPTION: "Riss"}], ids=["Grund", "Beschreibung"]
+)
+def test_damage_without_a_marked_part_is_refused(
+    client_lender: Client, make_part: MakePart, borrower: Borrower, damage: dict[str, str]
+) -> None:
+    """#268: Schadensangaben ohne angekreuztes Teil werden nicht still verworfen."""
+    helmet = make_part("DAV-HL-H-1", designation="Helm")
+    booking = lent_out(borrower, [helmet], 7)
+    loan = Loan.objects.get(part=helmet)
+
+    response = client_lender.post(return_url(booking), take_back(zurueck=[loan.pk], **damage))
+
+    page = response.content.decode()
+    assert response.status_code == 400 and "bei keinem Teil „Schaden“ angekreuzt" in page
+    assert form_data(page, "signer_name").items() >= {k: [v] for k, v in damage.items()}.items()
     assert Loan.objects.get(part=helmet).status == LoanStatus.LENT and not helmet.is_locked()
 
 
