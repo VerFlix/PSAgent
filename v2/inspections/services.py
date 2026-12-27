@@ -12,13 +12,15 @@ Ablauf (Parität 7):
    Transaktion. Altbestand übernimmt `adopt_legacy_round` statt einer Signatur.
 
 `cancel_round` bricht eine noch nicht signierte Runde ab; sie wirkt dann nie.
-`next_inspection_due` liefert „nächste Prüfung“ eines Teils aus der letzten wirksamen Prüfung;
-anders lässt sie sich nicht setzen (Parität 3).
+`next_inspection_due` liefert „nächste Prüfung“ eines Teils aus der letzten wirksamen Prüfung,
+`next_inspections_due` dasselbe für viele Teile auf einmal (#228); anders lässt sie sich nicht
+setzen (Parität 3).
 """
 
 import calendar
 import hashlib
 import json
+from collections.abc import Iterable
 from datetime import UTC, date, datetime
 
 from django.db import transaction
@@ -652,19 +654,36 @@ def cancel_round(round_: InspectionRound, *, actor: User | None, comment: str) -
 # --- Abfragen ---
 
 
-def effective_result(part: Part) -> InspectionResult | None:
-    """Das zuletzt wirksam gewordene, nicht korrigierte Prüfergebnis eines Teils."""
+def effective_results(parts: Iterable[Part]) -> dict[int, InspectionResult]:
+    """Je Teil (Schlüssel: Teil-ID) das zuletzt wirksam gewordene, nicht korrigierte Prüfergebnis.
+
+    Eine Abfrage für beliebig viele Teile (#228); Teile ohne wirksame Prüfung fehlen.
+    """
     rounds = RoundEvent.objects.filter(kind__in=EFFECTIVE_KINDS).values("round_id")
-    return (
-        InspectionResult.objects.filter(part=part, round_id__in=rounds, skipped__isnull=True)
+    found = (
+        InspectionResult.objects.filter(
+            part__in=[part.pk for part in parts], round_id__in=rounds, skipped__isnull=True
+        )
         .exclude(correction__round_id__in=rounds)
         .annotate(effective_at=_effective_at())
-        .order_by("-effective_at", "-id")
-        .first()
+        .order_by("part_id", "-effective_at", "-id")
+        .distinct("part_id")
     )
+    return {result.part_id: result for result in found}
+
+
+def effective_result(part: Part) -> InspectionResult | None:
+    """Das zuletzt wirksam gewordene, nicht korrigierte Prüfergebnis eines Teils."""
+    return effective_results([part]).get(part.pk)
+
+
+def next_inspections_due(parts: Iterable[Part]) -> dict[int, date | None]:
+    """„Nächste Prüfung“ je Teil (Schlüssel: Teil-ID); None ohne wirksame Prüfung (#228)."""
+    parts = list(parts)
+    results = effective_results(parts)
+    return {part.pk: results[part.pk].next_due if part.pk in results else None for part in parts}
 
 
 def next_inspection_due(part: Part) -> date | None:
     """„Nächste Prüfung“ aus der letzten wirksamen Prüfung; None, wenn es keine gibt."""
-    result = effective_result(part)
-    return result.next_due if result is not None else None
+    return next_inspections_due([part])[part.pk]

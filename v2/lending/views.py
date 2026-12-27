@@ -77,13 +77,10 @@ def _candidates(query: str) -> list[Part]:
 
 def _rows(start: date, end: date, query: str, chosen: set[int]) -> list[dict[str, Any]]:
     """Alle Teile im Bestand mit Verfügbarkeit im Zeitraum (Parität 13)."""
+    parts = _candidates(query)
+    reasons = services.unavailability_by_part(parts, start, end)
     return [
-        {
-            "part": part,
-            "reasons": services.unavailability_reasons(part, start, end),
-            "chosen": part.pk in chosen,
-        }
-        for part in _candidates(query)
+        {"part": part, "reasons": reasons[part.pk], "chosen": part.pk in chosen} for part in parts
     ]
 
 

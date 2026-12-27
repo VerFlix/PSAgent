@@ -1,16 +1,17 @@
 """Reservieren, ausgeben, zurücknehmen, stornieren; Entleiher anlegen und pflegen.
 
-`unavailability_reasons()` ist die eine Stelle für die Verfügbarkeitsregel (Parität 13): nicht
+`unavailability_by_part()` ist die eine Stelle für die Verfügbarkeitsregel (Parität 13): nicht
 ausgesondert, nicht gesperrt, freigegeben, PSA-Prüfung aktuell (oder „keine PSA“), Rückgabe
 spätestens am Tag der nächsten Prüfung, keine Überschneidung, nicht noch überfällig draußen.
-Die Überschneidung prüft zusätzlich die Datenbank.
+Listen fragen damit alle Teile gemeinsam ab (#228); `unavailability_reasons()` ist dieselbe Regel
+für ein Teil. Die Überschneidung prüft zusätzlich die Datenbank.
 
 Rechte (Rechtetabelle, `accounts.rights`): Verleihvorgänge ab Verleiher; Reservierungen anderer
 stornieren erst ab Trainer/Materialwart. Kontaktdaten ändern darf, wer verleihen darf und die
 Kontaktdaten dieses Entleihers sehen darf; löschen nur ein Admin oder ein Verwaltungsbefehl.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from datetime import date
 from typing import Any
 
@@ -20,7 +21,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
-from inspections.services import next_inspection_due
+from inspections.services import next_inspections_due
 from inventory.models import EventKind, Part
 from inventory.services import record_event
 from lending.models import (
@@ -158,10 +159,42 @@ def _period(start: date, end: date) -> DateRange:
     return DateRange(start, end, bounds="[]")
 
 
+def unavailability_by_part(
+    parts: Iterable[Part], start: date, end: date, *, ignore: Loan | None = None
+) -> dict[int, list[str]]:
+    """Je Teil (Schlüssel: Teil-ID) die Gründe, warum es im Zeitraum [start, end] nicht verliehen
+    werden kann; leere Liste = frei.
+
+    Gleich viele Abfragen für ein Teil und für hunderte (#228). Der Zustand der Teile wird immer
+    neu gelesen: Vorgeladene Vorgänge der übergebenen Teile könnten veraltet sein, und beim Buchen
+    zählt der Stand unter der Sperre. Die übergebenen Teile bleiben deshalb auch unverändert.
+    """
+    fresh = Part.objects.prefetch_related("events").in_bulk([part.pk for part in parts])
+    if not fresh:
+        return {}
+    due = next_inspections_due(fresh.values())
+    loans = Loan.objects.filter(part__in=list(fresh))
+    if ignore is not None:
+        loans = loans.exclude(pk=ignore.pk)
+    taken = loans.filter(status__in=ACTIVE_STATUSES, period__overlap=_period(start, end))
+    overdue = loans.filter(status=LoanStatus.LENT, period__endswith__lte=today())
+    taken_ids = set(taken.values_list("part_id", flat=True))
+    overdue_ids = set(overdue.values_list("part_id", flat=True))
+    return {
+        pk: _reasons(part, end, due[pk], taken=pk in taken_ids, overdue=pk in overdue_ids)
+        for pk, part in fresh.items()
+    }
+
+
 def unavailability_reasons(
     part: Part, start: date, end: date, *, ignore: Loan | None = None
 ) -> list[str]:
     """Gründe, warum `part` im Zeitraum [start, end] nicht verliehen werden kann; leer = frei."""
+    return unavailability_by_part([part], start, end, ignore=ignore)[part.pk]
+
+
+def _reasons(part: Part, end: date, due: date | None, *, taken: bool, overdue: bool) -> list[str]:
+    """Die Regel selbst, aus fertig geladenen Angaben zu einem Teil."""
     reasons: list[str] = []
     if part.is_retired():
         reasons.append("ist ausgesondert")
@@ -171,20 +204,15 @@ def unavailability_reasons(
         reasons.append("ist neu und noch nicht freigegeben")
     elif not part.has_no_ppe():
         # Wie im Altsystem: Prüfung gilt noch heute, Rückgabe bis einschließlich Prüfungstag.
-        due = next_inspection_due(part)
         if due is None:
             reasons.append("hat keine gültige PSA-Prüfung")
         elif due < today():
             reasons.append(f"ist seit {due:%d.%m.%Y} zur PSA-Prüfung fällig")
         elif end > due:
             reasons.append(f"muss vor der nächsten PSA-Prüfung am {due:%d.%m.%Y} zurück sein")
-
-    loans = Loan.objects.filter(part=part)
-    if ignore is not None:
-        loans = loans.exclude(pk=ignore.pk)
-    if loans.filter(status__in=ACTIVE_STATUSES, period__overlap=_period(start, end)).exists():
+    if taken:
         reasons.append("ist im Zeitraum bereits vergeben")
-    if loans.filter(status=LoanStatus.LENT, period__endswith__lte=today()).exists():
+    if overdue:
         reasons.append("ist noch nicht zurückgegeben (überfällig)")
     return reasons
 

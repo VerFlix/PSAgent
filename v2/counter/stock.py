@@ -1,6 +1,6 @@
 """Freie Teile für die Ausgabe an der Theke (#127).
 
-Keine neue Fachlogik: Frei ist, was `lending.services.unavailability_reasons` für den Zeitraum
+Keine neue Fachlogik: Frei ist, was `lending.services.unavailability_by_part` für den Zeitraum
 von heute bis zur Rückgabe nicht beanstandet (gesperrt, PSA-Prüfung, Überschneidung).
 """
 
@@ -40,12 +40,19 @@ def reasons(part: Part, end: date) -> list[str]:
     return services.unavailability_reasons(part, services.today(), end)
 
 
+def reasons_by_part(parts: Iterable[Part], end: date) -> dict[int, list[str]]:
+    """Wie `reasons`, für viele Teile auf einmal (Schlüssel: Teil-ID, #228)."""
+    return services.unavailability_by_part(parts, services.today(), end)
+
+
 def offers(kind: Kind, end: date) -> list[Offer]:
     """Freie Teile der Art, nach EI-Nummer sortiert."""
+    parts = list(kinds.parts_of(kind).prefetch_related("components"))
+    against = reasons_by_part(parts, end)
     found = []
-    for part in kinds.parts_of(kind).prefetch_related("components"):
+    for part in parts:
         component = _component(part, kind)
-        if component is None or reasons(part, end):
+        if component is None or against[part.pk]:
             continue
         found.append(Offer(part, component.ei, component.size))
     return sorted(found, key=lambda offer: kinds.sort_key(offer.ei))

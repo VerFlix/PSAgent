@@ -26,7 +26,7 @@ from django.utils import timezone
 from accounts.models import User
 from accounts.rights import Right, require
 from emergency.models import Binder, FormKind, FormSheet
-from inspections.services import next_inspection_due
+from inspections.services import next_inspections_due
 from inventory.export import as_text
 from inventory.models import Component, Part, PartStatus
 from lending import services as lending
@@ -51,13 +51,14 @@ def _parts() -> list[list[str]]:
         "events",
         "documents",
     ).order_by("name", "pk")
+    due_by_part = next_inspections_due(parts)
     rows = []
     for part in parts:
         status = part.status()
         if status == PartStatus.RETIRED:
             continue
         no_ppe = part.has_no_ppe()
-        due = "keine PSA" if no_ppe else as_text(next_inspection_due(part)) or "–"
+        due = "keine PSA" if no_ppe else as_text(due_by_part[part.pk]) or "–"
         gal = "; ".join(
             f"{document.title} ({document.url})" if document.url else document.title
             for document in part.documents.all()

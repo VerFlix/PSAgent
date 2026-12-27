@@ -199,7 +199,7 @@ def test_options_need_a_line_of_the_current_checkout(
 
 
 def test_photo_queries_do_not_grow(client_lender: Client, make_part: MakePart) -> None:
-    """Die Verfügbarkeit prüft die Theke je Teil (#228), die Fotos kommen in zwei Abfragen."""
+    """Die Fotos kommen in zwei Abfragen, egal wie viele Teile zur Wahl stehen."""
     first = make_part("DAV-HL-H-1", designation="Helm", **MODEL)
     model_photo(first)
     start(client_lender)

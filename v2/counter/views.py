@@ -321,6 +321,7 @@ def _add_by_ei(cart: Cart, end: date, raw: str, taken: set[int]) -> Notice | Non
 def _line_rows(cart: Cart, end: date) -> list[dict[str, Any]]:
     parts = Part.objects.prefetch_related("components").in_bulk(cart.part_ids())
     photos = photos_for(parts.values())
+    against = stock.reasons_by_part(parts.values(), end)
     rows = []
     for line in cart.lines:
         part = parts.get(line.part)
@@ -343,7 +344,7 @@ def _line_rows(cart: Cart, end: date) -> list[dict[str, Any]]:
                 "ei": component.ei if component else "",
                 "name": part.name,
                 "note": note,
-                "problems": stock.reasons(part, end),
+                "problems": against[part.pk],
                 "swappable": kind is not None,
             }
         )
@@ -493,9 +494,11 @@ def part_suggestions(request: HttpRequest) -> HttpResponse:
         cart = load(request)
         taken = set(cart.part_ids())
         if cart.end is not None:
+            others = [component.part for component in found if component.part_id not in taken]
+            against = stock.reasons_by_part(others, cart.end)
             for component in found:
                 part = component.part
-                reasons = ["ist schon dabei"] if part.pk in taken else stock.reasons(part, cart.end)
+                reasons = ["ist schon dabei"] if part.pk in taken else against[part.pk]
                 items.append(
                     {
                         "photo": photos.get(part.pk),

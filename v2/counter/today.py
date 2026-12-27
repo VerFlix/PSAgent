@@ -35,13 +35,14 @@ class StockRow:
 def _states(kind: Kind) -> list[tuple[str, str | None]]:
     """(Größe, Zustand) je nicht ausgesondertem Teil der Art; Zustand None = aus anderem Grund
     heute nicht ausleihbar (z. B. PSA-Prüfung fällig, neu, heute reserviert)."""
-    parts = [p for p in kinds.parts_of(kind).prefetch_related("components") if not p.is_retired()]
+    found = kinds.parts_of(kind).prefetch_related("components", "events")
+    parts = [part for part in found if not part.is_retired()]
     lent = set(
         Loan.objects.filter(status=LoanStatus.LENT, part__in=parts).values_list(
             "part_id", flat=True
         )
     )
-    today = services.today()
+    against = stock.reasons_by_part(parts, services.today())
     result: list[tuple[str, str | None]] = []
     for part in parts:
         component = stock._component(part, kind)
@@ -51,7 +52,7 @@ def _states(kind: Kind) -> list[tuple[str, str | None]]:
         elif part.pk in lent:
             state = LENT
         else:
-            state = None if stock.reasons(part, today) else FREE
+            state = None if against[part.pk] else FREE
         result.append((size, state))
     return result
 
