@@ -121,6 +121,38 @@ def test_parity_3_back_keeps_input(client: Client, make_product: MakeProduct) ->
     assert part.components.get().manufacturer == "Beispiel Bergsport"
 
 
+def date_values(html: str) -> dict[str, str | None]:
+    """Die Werte der beiden Datumsfelder des ersten Bauteils, wie sie auf der Seite stehen."""
+    values = {}
+    for field in ("purchase_date", "first_use_date"):
+        tag = re.search(rf'<input[^>]*name="bauteile-0-{field}"[^>]*>', html)
+        assert tag is not None
+        value = re.search(r'value="([^"]*)"', tag.group(0))
+        values[field] = value.group(1) if value else None
+    return values
+
+
+@pytest.mark.parametrize("qualified", [True, False], ids=["mit Sachkunde", "ohne Sachkunde"])
+def test_parity_3_stored_dates_survive_every_step(
+    qualified: bool, client: Client, make_product: MakeProduct
+) -> None:
+    """Formular, Bestätigung und „Zurück zum Formular“ schreiben Daten als JJJJ-MM-TT.
+
+    Nur so zeigt der Browser sie an und schickt sie wieder mit.
+    """
+    login(client, Role.PPE_EXPERT, qualified=qualified)
+    part = make_product("TST-B14")
+    stored = {"purchase_date": "2023-03-01", "first_use_date": "2023-04-01"}
+
+    form = client.get(reverse("inventory:part_edit", args=[part.pk])).content.decode()
+    confirmation = edit(client, part, confirm=False, name="Gurt blau").content.decode()
+    back = edit(client, part, confirm=False, name="Gurt blau", back="1").content.decode()
+
+    assert date_values(form) == stored
+    assert date_values(confirmation) == stored
+    assert date_values(back) == stored
+
+
 def test_parity_3_no_change_saves_nothing(client: Client, make_product: MakeProduct) -> None:
     login(client, Role.TRAINER)
     part = make_product("TST-B4")

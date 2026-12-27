@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from django import forms
 
+from core.widgets import IsoDateInput
 from inventory.models import Component, normalize_ei
 from inventory.services import COMPONENT_FIELDS, PPE_COMPONENT_FIELDS
 from privacy.notice import NO_NAMES
@@ -37,8 +38,8 @@ class ComponentForm(_ModelForm):
         model = Component
         fields = COMPONENT_FIELDS
         widgets: ClassVar[dict[str, forms.Widget]] = {
-            "purchase_date": forms.DateInput(attrs={"type": "date"}),
-            "first_use_date": forms.DateInput(attrs={"type": "date"}),
+            "purchase_date": IsoDateInput(),
+            "first_use_date": IsoDateInput(),
         }
 
     def clean_ei(self) -> str:

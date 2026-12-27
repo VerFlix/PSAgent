@@ -5,11 +5,10 @@ from typing import Any
 from django import forms
 
 from accounts.models import Role, User
+from core.widgets import IsoDateInput
 from emergency import backfill
 from inspections.models import Outcome
 from privacy.notice import NO_NAMES
-
-DATE = forms.DateInput(attrs={"type": "date"})
 
 
 class MultipleFileInput(forms.ClearableFileInput):
@@ -38,7 +37,7 @@ class CaptureForm(forms.Form):
 class LockRowForm(forms.Form):
     ei = forms.CharField(label="Teil (EI)", max_length=100)
     reason = forms.CharField(label="Grund", max_length=1000)
-    locked_on = forms.DateField(label="Datum", widget=DATE)
+    locked_on = forms.DateField(label="Datum", widget=IsoDateInput)
     locked_by_name = forms.CharField(label="Name sperrende Person", max_length=200)
 
 
@@ -57,7 +56,7 @@ class ExpertChoiceField(forms.ModelChoiceField):  # type: ignore[type-arg]  # zu
 class InspectionHeaderForm(forms.Form):
     """Kopf des Formulars „Prüfprotokoll“: Datum und PSA-Prüfer laut Papier (#80)."""
 
-    performed_on = forms.DateField(label="Datum der Prüfung", widget=DATE)
+    performed_on = forms.DateField(label="Datum der Prüfung", widget=IsoDateInput)
     inspector = ExpertChoiceField(
         label="PSA-Prüfer laut Formular", queryset=User.objects.none(), empty_label=None
     )
@@ -81,7 +80,7 @@ class InspectionRowForm(forms.Form):
     # Leere Vorauswahl, damit unberührte Zeilen leer bleiben und übersprungen werden.
     outcome = forms.ChoiceField(label="Ergebnis", choices=[("", "–"), *Outcome.choices])
     comment = forms.CharField(label="Kommentar", max_length=1000, required=False)
-    next_due = forms.DateField(label="nächste Prüfung", required=False, widget=DATE)
+    next_due = forms.DateField(label="nächste Prüfung", required=False, widget=IsoDateInput)
 
 
 InspectionRowFormSet = forms.formset_factory(
@@ -107,8 +106,10 @@ class LoanFormForm(forms.Form):
     )
     quick_check = forms.BooleanField(label="Kurzkontrolle angekreuzt", required=False)
     gal_provided = forms.BooleanField(label="GAL bereitgestellt angekreuzt", required=False)
-    issued_on = forms.DateField(label="Datum Ausgabe", required=False, widget=DATE)
-    planned_return = forms.DateField(label="Rückgabe geplant am", required=False, widget=DATE)
+    issued_on = forms.DateField(label="Datum Ausgabe", required=False, widget=IsoDateInput)
+    planned_return = forms.DateField(
+        label="Rückgabe geplant am", required=False, widget=IsoDateInput
+    )
     borrower_name = forms.CharField(label="Entleiher: Name", required=False, max_length=200)
     address = forms.CharField(
         label="Entleiher: Adresse",
@@ -119,7 +120,7 @@ class LoanFormForm(forms.Form):
     phone = forms.CharField(label="Entleiher: Telefon", required=False, max_length=50)
     email = forms.EmailField(label="Entleiher: E-Mail", required=False)
     issued_by_name = forms.CharField(label="Name ausgebende Person", required=False, max_length=200)
-    returned_on = forms.DateField(label="Datum Rückgabe", required=False, widget=DATE)
+    returned_on = forms.DateField(label="Datum Rückgabe", required=False, widget=IsoDateInput)
     return_quick_check = forms.BooleanField(label="Kurzkontrolle bei Rückgabe", required=False)
     return_comment = forms.CharField(
         label="Rückgabe-Kommentar",

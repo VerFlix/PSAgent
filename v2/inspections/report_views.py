@@ -14,17 +14,16 @@ from django.utils.cache import add_never_cache_headers
 from django.views.decorators.http import require_GET
 
 from accounts.rights import Right, requires
+from core.widgets import IsoDateInput
 from inspections import reports
 from inspections.models import SignedProtocol
 from legacy.models import ImportSeal, LegacyReport
 from lending.signatures import svg
 
-DATE = forms.DateInput(attrs={"type": "date"})
-
 
 class ReportFilter(forms.Form):
-    start = forms.DateField(label="von", required=False, widget=DATE)
-    end = forms.DateField(label="bis", required=False, widget=DATE)
+    start = forms.DateField(label="von", required=False, widget=IsoDateInput)
+    end = forms.DateField(label="bis", required=False, widget=IsoDateInput)
     inspector = forms.CharField(label="Sachkundige*r", required=False, max_length=100)
     part = forms.CharField(label="Teil oder EI", required=False, max_length=100)
 

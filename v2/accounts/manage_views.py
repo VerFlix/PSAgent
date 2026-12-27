@@ -21,6 +21,7 @@ from accounts.models import Passkey, Qualification, Role, SigningCertificate, Us
 from accounts.rights import Right, requires
 from accounts.services import AccountError
 from accounts.views import save_stamp
+from core.widgets import IsoDateInput
 
 
 class AccountForm(forms.Form):
@@ -39,10 +40,8 @@ class RoleForm(ReasonForm):
 
 
 class QualificationForm(forms.Form):
-    valid_from = forms.DateField(label="gültig ab", widget=forms.DateInput(attrs={"type": "date"}))
-    valid_until = forms.DateField(
-        label="gültig bis einschließlich", widget=forms.DateInput(attrs={"type": "date"})
-    )
+    valid_from = forms.DateField(label="gültig ab", widget=IsoDateInput)
+    valid_until = forms.DateField(label="gültig bis einschließlich", widget=IsoDateInput)
     evidence = forms.CharField(
         label="Nachweis", max_length=500, help_text="z. B. Lehrgang, Anbieter und Datum"
     )
