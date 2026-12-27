@@ -14,12 +14,12 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from accounts.rights import Right, requires
+from core.widgets import IsoDateInput
 from inspections.services import next_inspections_due
 from inventory.models import Component, Part, PartStatus
 from inventory.services import search_parts
 from lending import services as lending
 
-DATE = forms.DateInput(attrs={"type": "date"})
 STATUSES = [(value, label) for value, label in PartStatus.choices if value != PartStatus.RETIRED]
 
 
@@ -33,7 +33,7 @@ class DueForm(forms.Form):
             *STATUSES,
         ],
     )
-    bis = forms.DateField(label="fällig bis", required=False, widget=DATE)
+    bis = forms.DateField(label="fällig bis", required=False, widget=IsoDateInput)
     schnell = forms.ChoiceField(
         label="Schnellwahl",
         required=False,

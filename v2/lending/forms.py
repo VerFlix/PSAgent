@@ -6,6 +6,7 @@ from typing import Any
 
 from django import forms
 
+from core.widgets import IsoDateInput
 from lending import services
 from lending.models import ExtensionReason
 from privacy.notice import NO_NAMES
@@ -14,10 +15,8 @@ from privacy.notice import NO_NAMES
 class PeriodForm(forms.Form):
     """Zeitraum und Filter nach Bezeichnung (Parität 12: Datumsauswahl statt Texteingabe)."""
 
-    start = forms.DateField(label="von", widget=forms.DateInput(attrs={"type": "date"}))
-    end = forms.DateField(
-        label="bis einschließlich", widget=forms.DateInput(attrs={"type": "date"})
-    )
+    start = forms.DateField(label="von", widget=IsoDateInput)
+    end = forms.DateField(label="bis einschließlich", widget=IsoDateInput)
     q = forms.CharField(label="Filter (Bezeichnung, EI, Seriennummer)", required=False)
 
     @classmethod
@@ -167,8 +166,7 @@ class ExtensionForm(forms.Form):
 
     new_end = forms.DateField(
         label="Neu zurück bis",
-        # Das Datumsfeld des Browsers erwartet JJJJ-MM-TT, sonst bleibt der Vorschlag leer.
-        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        widget=IsoDateInput,
     )
     reason = forms.ChoiceField(
         label="Grund", choices=ExtensionReason.choices, widget=forms.RadioSelect

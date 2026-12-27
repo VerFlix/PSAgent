@@ -1,13 +1,15 @@
 """Ende-zu-Ende: Teile bearbeiten, GAL an mehrere Teile, GAL im Browser (Parität 3, 4, 21)."""
 
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from django.test import override_settings
+from django.utils import timezone
 from playwright.sync_api import Page, expect
 
-from accounts.models import Role
+from accounts.models import Qualification, Role
 from inventory.models import Document
 from inventory.services import create_product, store_document_file
 from tests.e2e.conftest import assert_fits_width, sign_in
@@ -40,6 +42,55 @@ def test_edit_with_confirmation(page: Page, site: str) -> None:
     page.get_by_role("button", name="Speichern").click()
     expect(page.get_by_text("Änderungen an Helm gespeichert.")).to_be_visible()
     assert part.components.get().manufacturer == "Beispiel Alpin"
+
+
+@pytest.mark.parametrize("qualified", [True, False], ids=["mit Sachkunde", "ohne Sachkunde"])
+def test_edit_keeps_stored_dates(qualified: bool, page: Page, site: str) -> None:
+    """Parität 3: Wer nur die Bezeichnung ändert, behält Kaufdatum und Datum 1. Einsatz."""
+    user = sign_in(page, site, Role.PPE_EXPERT)
+    if qualified:
+        today = timezone.localdate()
+        Qualification.objects.create(
+            user=user,
+            valid_from=today - timedelta(days=1),
+            valid_until=today + timedelta(days=365),
+            evidence="Lehrgang PSA-Sachkunde (Testdaten)",
+        )
+    part = create_product(
+        {
+            "designation": "Helm",
+            "ei": "TST-E2",
+            "purchase_date": date(2024, 2, 1),
+            "first_use_date": date(2024, 3, 5),
+        }
+    )
+    purchase = page.get_by_label("Kaufdatum")
+    first_use = page.get_by_label("Datum 1. Einsatz")
+
+    page.goto(f"{site}/teile/{part.pk}/bearbeiten/")
+    expect(purchase).to_have_value("2024-02-01")
+    expect(first_use).to_have_value("2024-03-05")
+    expect(first_use).to_be_enabled(enabled=qualified)
+    page.get_by_label("Bezeichnung des Teils").fill("Helm rot")
+    page.get_by_role("button", name="Weiter zur Bestätigung").click()
+
+    changes = page.locator("table.list tbody tr")
+    expect(changes).to_have_text(["TeilBezeichnung des TeilsHelmHelm rot"])
+
+    page.get_by_role("button", name="Zurück zum Formular").click()
+    expect(page.get_by_label("Bezeichnung des Teils")).to_have_value("Helm rot")
+    expect(purchase).to_have_value("2024-02-01")
+    expect(first_use).to_have_value("2024-03-05")
+    page.get_by_role("button", name="Weiter zur Bestätigung").click()
+    expect(changes).to_have_count(1)
+    page.get_by_role("button", name="Speichern").click()
+
+    expect(page.get_by_role("heading", name="Helm rot")).to_be_visible()
+    component = part.components.get()
+    assert (component.purchase_date, component.first_use_date) == (
+        date(2024, 2, 1),
+        date(2024, 3, 5),
+    )
 
 
 def test_gal_for_marked_parts(page: Page, site: str, tmp_path: Path) -> None:

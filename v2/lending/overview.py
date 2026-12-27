@@ -16,6 +16,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from accounts.rights import Right, has_right, requires
+from core.widgets import IsoDateInput
 from inventory.models import Part
 from inventory.services import search_parts
 from lending import reminders, services
@@ -55,24 +56,15 @@ def overview(request: HttpRequest) -> HttpResponse:
     return render(request, "lending/overview.html", context)
 
 
-DATE = forms.DateInput(attrs={"type": "date"})
-
-
 class CalendarForm(forms.Form):
     ansicht = forms.ChoiceField(
         label="Ansicht", choices=[("monat", "Monat"), ("woche", "Woche")], required=False
     )
-    datum = forms.DateField(
-        label="Datum", required=False, widget=forms.DateInput(attrs={"type": "date"})
-    )
+    datum = forms.DateField(label="Datum", required=False, widget=IsoDateInput)
     q = forms.CharField(label="Teil (Bezeichnung, EI, Seriennummer)", required=False)
     name = forms.CharField(label="Entleiher (Name)", required=False)
-    von = forms.DateField(
-        label="frei von", required=False, widget=forms.DateInput(attrs={"type": "date"})
-    )
-    bis = forms.DateField(
-        label="bis", required=False, widget=forms.DateInput(attrs={"type": "date"})
-    )
+    von = forms.DateField(label="frei von", required=False, widget=IsoDateInput)
+    bis = forms.DateField(label="bis", required=False, widget=IsoDateInput)
 
 
 def _range(view: str, anchor: date) -> tuple[date, date]:

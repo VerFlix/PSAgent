@@ -23,6 +23,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import User
 from accounts.rights import Right, requires
+from core.widgets import IsoDateInput
 from inspections import protocol, services
 from inspections.models import (
     InspectionRound,
@@ -38,13 +39,11 @@ from inventory.models import Part
 from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, InventoryError
 
-DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
-
 
 class ResultForm(forms.Form):
     outcome = forms.ChoiceField(label="Ergebnis", choices=Outcome.choices, widget=forms.RadioSelect)
     comment = forms.CharField(label="Kommentar", required=False, max_length=2000)
-    next_due = forms.DateField(label="Nächste Prüfung", required=False, widget=DATE)
+    next_due = forms.DateField(label="Nächste Prüfung", required=False, widget=IsoDateInput)
 
 
 def _actor(request: HttpRequest) -> User:
