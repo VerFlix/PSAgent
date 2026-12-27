@@ -30,7 +30,7 @@
   {% for row in rows %}
     <tr>
       <td><input type="checkbox" name="teil" value="{{ row.part.pk }}" id="teil-{{ row.part.pk }}" aria-label="{{ row.part.name }} markieren" class="check"></td>
-      {% if request.user.show_photos %}<td><span class="thumb thumb-small"{% if not row.photo %} aria-hidden="true"{% endif %}>{% if row.photo %}<img src="{% url 'inventory:photo_small' row.photo.pk %}" loading="lazy" alt="Foto von {{ row.part.name }}">{% else %}{% include "inventory/_photo_placeholder.html" %}{% endif %}</span></td>{% endif %}
+      {% if request.user.show_photos %}<td><span class="thumb"{% if not row.photo %} aria-hidden="true"{% endif %}>{% if row.photo %}<img src="{% url 'inventory:photo_small' row.photo.pk %}" loading="lazy" alt="Foto von {{ row.part.name }}">{% else %}{% include "inventory/_photo_placeholder.html" %}{% endif %}</span></td>{% endif %}
       <td><a href="{% url 'inventory:part_detail' row.part.pk %}">{{ row.part.name }}</a> <span class="hint">{{ row.part.get_kind_display }}</span></td>
       <td>{% for component in row.part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
       <td><span class="status status-{{ row.status }}">{{ row.status.label }}</span></td>
