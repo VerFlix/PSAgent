@@ -22,7 +22,7 @@ from django.views.decorators.http import require_http_methods
 from accounts.rights import Right, has_right, requires
 from counter import kinds, stock
 from counter.damage import DamageError, lock_comment
-from counter.forms import DamageForm
+from counter.forms import DamageForm, ReturnDamageForm
 from counter.views import _actor, _int, finish
 from inventory.models import EventKind, Part
 from inventory.photos import photos_for
@@ -126,11 +126,6 @@ def _mark(post: QueryDict, lent: list[Loan], back: set[int]) -> str:
     return ""
 
 
-def _damage_form(post: QueryDict | None = None) -> DamageForm:
-    """Schadensangaben mit eigenen Feldnamen: „comment“ ist hier der Rückgabe-Kommentar (#267)."""
-    return DamageForm(post, prefix="schaden")
-
-
 @requires(Right.LEND)
 @require_http_methods(["GET", "POST"])
 def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
@@ -154,13 +149,13 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
         # Ein beschädigtes Teil liegt auf dem Tresen: „Schaden“ heißt auch „zurück“.
         back = _ids(post, "zurueck", allowed) | damaged
         form = ReturnForm(post) if "zuruecknehmen" in post else None
-        damage = _damage_form(post)
+        damage = ReturnDamageForm(post)
     else:
         start = _int(request.GET, "teil")
         back = {start} if start in allowed else set()
         damaged = set()
         form = None
-        damage = _damage_form()
+        damage = ReturnDamageForm()
     if request.method == "POST" and form is None:
         problem = _mark(post, lent, back)
     signer = booking.borrower.display_name
@@ -214,7 +209,8 @@ def _take_back(
     elif data["reason"] or data["comment"].strip():
         raise DamageError(
             "Grund oder Beschreibung eines Schadens angegeben, aber bei keinem Teil „Schaden“ "
-            "angekreuzt. Bitte das beschädigte Teil ankreuzen oder die Angaben entfernen."
+            "angekreuzt. Bitte das beschädigte Teil ankreuzen oder „kein Schaden“ wählen und die "
+            "Beschreibung leeren."
         )
     services.return_loans(
         chosen,

@@ -322,6 +322,23 @@ def test_damage_description_and_return_comment_stay_apart(
     assert LoanEvent.objects.filter(loan=loan).latest("pk").comment == comment
 
 
+def test_no_damage_can_only_be_chosen_on_return(
+    client_lender: Client, make_part: MakePart, borrower: Borrower
+) -> None:
+    """„kein Schaden“ ersetzt den Grund nicht, wenn ein Teil als beschädigt angekreuzt ist."""
+    helmet = make_part("DAV-HL-H-1", designation="Helm")
+    booking = lent_out(borrower, [helmet], 7)
+    loan = Loan.objects.get(part=helmet)
+
+    page = client_lender.post(
+        return_url(booking), take_back(schaden=[loan.pk], **{REASON: ""})
+    ).content.decode()
+
+    assert "Bitte einen Grund antippen" in page and not helmet.is_locked()
+    report = client_lender.post(DAMAGE, {"ei": "DAV-HL-H-1"}, follow=True).content.decode()
+    assert "Sturz belastet" in report and "kein Schaden" not in report
+
+
 @pytest.mark.parametrize(
     "damage", [{REASON: "Sturz belastet"}, {DESCRIPTION: "Riss"}], ids=["Grund", "Beschreibung"]
 )

@@ -37,3 +37,19 @@ class DamageForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
         help_text=NO_NAMES,
     )
+
+
+class ReturnDamageForm(DamageForm):
+    """Schaden bei der Rückgabe: „kein Schaden“ ist vorgewählt und nimmt einen Grund zurück (#268).
+
+    Eigene Feldnamen (`schaden-…`): „comment“ ist auf der Seite der Rückgabe-Kommentar (#267).
+    """
+
+    prefix = "schaden"
+
+    reason = forms.ChoiceField(
+        label="Grund",
+        choices=[("", "kein Schaden"), *((reason, reason) for reason in REASONS)],
+        widget=forms.RadioSelect,
+        required=False,
+    )

@@ -129,6 +129,27 @@ def test_forgotten_damage_mark_keeps_reason_and_signature(page: Page, site: str)
     expect(page.get_by_text("Zurückgenommen: 1 Teil, davon 1 gesperrt.")).to_be_visible()
 
 
+def test_reason_tapped_by_mistake_can_be_taken_back(page: Page, site: str) -> None:
+    """#268: Ein heiles Teil geht zurück, ohne die Seite neu zu laden oder „Schaden“ anzukreuzen."""
+    page.set_viewport_size(TABLET)
+    sign_in(page, site, Role.LENDER)
+    (loan,) = lent_since(2, 0, ("DAV-HL-H-31", "Kletterhelm"))
+
+    page.goto(f"{site}/theke/rueckgabe/{loan.booking_id}/")
+    expect(page.get_by_label("kein Schaden")).to_be_checked()
+    page.get_by_label("DAV-HL-H-31 Kletterhelm", exact=False).check()
+    page.get_by_label("Sturz belastet").check()
+    finish_return(page)
+    expect(page.get_by_text("bei keinem Teil „Schaden“ angekreuzt")).to_be_visible()
+
+    page.get_by_label("kein Schaden").check()
+    assert_fits_width(page)
+    page.get_by_role("button", name="Zurücknehmen").click()
+
+    expect(page.get_by_text("Zurückgenommen: 1 Teil.")).to_be_visible()
+    assert not loan.part.is_locked()
+
+
 def test_report_damage(page: Page, site: str) -> None:
     page.set_viewport_size(TABLET)
     sign_in(page, site, Role.LENDER)
