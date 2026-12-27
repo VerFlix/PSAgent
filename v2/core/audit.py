@@ -10,7 +10,8 @@
 3. Zeugen-Dateien (`--zeugen`): gespeicherte Zeugen-Mails (`.eml`) oder die Kopf-Dateien von
    Unraid (`.txt`). Jeder Kopf darin muss in der Kette stehen, sein Zeitstempel muss zum Hash
    passen und die angegebene Zeit tragen,
-4. jeder signierte Prüfbericht wie mit dem Prüfknopf (`inspections.reports.check`),
+4. jeder signierte Prüfbericht wie mit dem Prüfknopf (`inspections.reports.check`), auch die
+   Bilddateien der Befundfotos (#219),
 5. das Import-Siegel und der Altbestand dagegen (`legacy.seal_check`, #223),
 6. mit `--fingerabdruecke` die Zertifikatsliste gegen eine Liste außerhalb des Servers
    (Konzept: „Das Prüfwerkzeug … vergleicht mit dieser Liste, nicht mit der auf dem Pi“).
@@ -192,7 +193,7 @@ def _check_master_data(result: CheckResult) -> None:
 
 
 def _check_reports(result: CheckResult) -> None:
-    from inspections.models import SignedProtocol
+    from inspections.models import ResultPhotoErasure, SignedProtocol
     from legacy.models import LegacyReport
 
     signed = SignedProtocol.objects.select_related(
@@ -207,6 +208,11 @@ def _check_reports(result: CheckResult) -> None:
                 result.unchecked.append(f"Prüfberichte: {reason}")
         unchanged += report.verdict == reports.Verdict.UNCHANGED
     result.confirmed.append(f"Prüfberichte: {unchanged} von {len(signed)} vollständig unverändert")
+    if erased := ResultPhotoErasure.objects.count():
+        # Ohne Grund: Diese Ausgabe nennt keine Inhalte; er steht beim Prüfknopf (#219).
+        result.notes.append(
+            f"{reports.photo_count(erased)}: Bilddatei mit Grund gelöscht, Prüfsumme bleibt."
+        )
     legacy = LegacyReport.objects.count()
     if legacy:
         result.notes.append(

@@ -11,7 +11,7 @@ findet, steht in `docs/manipulationen.md`.
   - die Zeitstempel der festgehaltenen Köpfe,
   - jedes Bauteil gegen seinen festgehaltenen Stand (EI, Herstellungsjahr, Datum 1. Einsatz und
     die übrigen Felder, #20) und jedes Teil gegen Bezeichnung und GAL (#223),
-  - jeden signierten Prüfbericht wie der Prüfknopf,
+  - jeden signierten Prüfbericht wie der Prüfknopf, auch die Bilddateien der Befundfotos (#219),
   - das Import-Siegel und jede aus dem Altsystem übernommene Zeile dagegen (#223,
     `docs/altsystem-import.md`),
   - auf Wunsch die Zeugen-Mails bzw. Kopf-Dateien (`--zeugen`) und die Papierliste der
@@ -35,6 +35,17 @@ korrigierte EI oder ein geänderter Name lösen deshalb keinen Befund aus. Das F
 Prüfsumme steht im PDF (Schlüsselwort `psagent-format`). Berichte von vor #166 (Format 1, ohne
 dieses Schlüsselwort) meldet die Prüfung als „nicht prüfbar“ mit Grund, nicht als „verändert“;
 Zeilen, Kette, Signatur und Zeitstempel prüft sie weiter.
+
+**Befundfotos (#219):** Hat eine Runde Fotos zum Kommentar, gehören deren Prüfsummen dazu
+(Format 3); das signierte PDF nennt sie, bildet die Fotos aber nicht ab. Runden ohne Foto behalten
+Format 2. PSAgent rechnet beide Formate nach. Der Prüfknopf und `kette_pruefen` vergleichen auch
+die Bilddateien mit ihren Prüfsummen:
+
+| Meldung | Bedeutung |
+| --- | --- |
+| „Befundfoto #…: Bilddatei verändert“ | Befund: Die Datei wurde ausgetauscht oder ist beschädigt. |
+| „Befundfoto #…: Bilddatei fehlt“ | Befund. Nach einer Wiederherstellung erwartbar bei Fotos, die nach der letzten nächtlichen Sicherung dazukamen (`docs/runbooks/sicherung.md`, „Nach der Wiederherstellung: Befundfotos“). |
+| „… Bilddatei am … gelöscht, Grund: …“ | Hinweis, kein Befund: Admin oder PSA-Sachkundige*r hat die Datei gelöscht, z. B. weil eine Person zu sehen war. `kette_pruefen` nennt nur die Anzahl, den Grund zeigt der Prüfknopf. |
 
 **Import-Siegel (#223):** Nach dem Import der Altdaten lautet das Ergebnis „nicht prüfbar“, bis das
 Siegel signiert ist („Import-Siegel: Noch nicht signiert …“). Das ist kein Befund. Geänderte

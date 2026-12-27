@@ -435,3 +435,117 @@ class RoundPart(models.Model):
 
     def __str__(self) -> str:
         return f"{self.part} in {self.round}"
+
+
+# --- Befundfotos (#219) ---
+
+
+class PhotoFiles(models.Model):
+    """Ein Foto in zwei Fassungen, aufbereitet von `core.images`, mit Prüfsummen der Dateien."""
+
+    image = models.FileField("Foto", upload_to="befundfotos/")
+    thumbnail = models.FileField("Vorschau", upload_to="befundfotos/")
+    sha256 = models.CharField("SHA-256 des Fotos", max_length=64)
+    thumbnail_sha256 = models.CharField("SHA-256 der Vorschau", max_length=64)
+    uploaded_at = models.DateTimeField("hochgeladen am", default=timezone.now)
+
+    class Meta:
+        abstract = True
+
+
+class RoundPhoto(PhotoFiles):
+    """Foto zum Kommentar, solange die Runde offen ist; lässt sich noch entfernen.
+
+    Hängt am Teil in der Runde, nicht am Ergebnis: Das Foto entsteht oft vor dem Speichern, und
+    ein geändertes Ergebnis behält es. Beim Abschluss wird daraus ein `ResultPhoto`.
+    """
+
+    entry = models.ForeignKey(
+        RoundPart, on_delete=models.PROTECT, related_name="photos", verbose_name="Teil in der Runde"
+    )
+
+    class Meta:
+        verbose_name = "Foto der offenen Runde"
+        verbose_name_plural = "Fotos der offenen Runden"
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(fields=["entry", "sha256"], name="inspections_roundphoto_once"),
+        )
+
+    def __str__(self) -> str:
+        return f"Foto #{self.pk} zu {self.entry}"
+
+
+class ResultPhoto(PhotoFiles, AppendOnlyModel):
+    """Befundfoto eines Prüfergebnisses, festgehalten beim Abschluss der Runde.
+
+    Die Prüfsummen stehen in der Hash-Kette, in der Prüfsumme der Runde (Format 3) und im
+    signierten Protokoll. Die Bilddatei selbst liegt daneben, damit sie sich löschen lässt, wenn
+    versehentlich eine Person zu sehen ist (`ResultPhotoErasure`).
+    """
+
+    result = models.ForeignKey(
+        InspectionResult,
+        on_delete=models.PROTECT,
+        related_name="photos",
+        verbose_name="Prüfergebnis",
+    )
+
+    class Meta:
+        verbose_name = "Befundfoto"
+        verbose_name_plural = "Befundfotos"
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=["result", "sha256"], name="inspections_resultphoto_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(sha256__regex=r"^[0-9a-f]{64}$")
+                & Q(thumbnail_sha256__regex=r"^[0-9a-f]{64}$"),
+                name="inspections_resultphoto_checksums",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Befundfoto #{self.pk}"
+
+
+class FileState(models.TextChoices):
+    """Zustand der Bilddateien, gemessen an den Prüfsummen."""
+
+    INTACT = "intact", "unverändert"
+    CHANGED = "changed", "verändert"
+    MISSING = "missing", "fehlt"
+
+
+class ResultPhotoErasure(AppendOnlyModel):
+    """Die Bilddatei eines Befundfotos wurde gelöscht; Eintrag und Prüfsumme bleiben (#219)."""
+
+    photo = models.OneToOneField(
+        ResultPhoto, on_delete=models.PROTECT, related_name="erasure", verbose_name="Befundfoto"
+    )
+    reason = models.TextField("Grund")
+    # Traf die Löschung eine ausgetauschte Datei? Dann bleibt das ein Befund (`reports`).
+    found = models.CharField("Datei vor der Löschung", max_length=10, choices=FileState.choices)
+    at = models.DateTimeField("gelöscht am", default=timezone.now)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="durch",
+    )
+
+    class Meta:
+        verbose_name = "Löschung eines Befundfotos"
+        verbose_name_plural = "Löschungen von Befundfotos"
+        ordering = ("at", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(reason__regex=r"\S"), name="inspections_photo_erasure_reason"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.photo} gelöscht am {timezone.localtime(self.at):%d.%m.%Y}"

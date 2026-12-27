@@ -7,8 +7,14 @@ zeigen die Prüfberichte trotzdem jeder Rolle (bewusste Ausnahme, docs/rechte.md
 
 from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import TYPE_CHECKING
+
+from django.db.models import Prefetch
 
 from inventory.models import Part
+
+if TYPE_CHECKING:
+    from inspections.models import ResultPhoto
 
 
 @dataclass(frozen=True)
@@ -19,6 +25,7 @@ class Entry:
     detail: str
     actor: str
     booking_id: int | None = None
+    photos: tuple["ResultPhoto", ...] = ()  # Befundfotos der Prüfung (#219)
 
 
 def actor_name(user: object, fallback: str = "") -> str:
@@ -31,7 +38,7 @@ def actor_name(user: object, fallback: str = "") -> str:
 
 def timeline(part: Part, *, with_names: bool) -> list[Entry]:
     """Alle Einträge zum Teil, neueste zuerst."""
-    from inspections.models import EFFECTIVE_KINDS, InspectionResult, RoundEvent
+    from inspections.models import EFFECTIVE_KINDS, InspectionResult, ResultPhoto, RoundEvent
     from lending.models import LoanEvent
 
     entries = [
@@ -50,6 +57,9 @@ def timeline(part: Part, *, with_names: bool) -> list[Entry]:
         InspectionResult.objects.filter(part=part, round_id__in=effective)
         .exclude(correction__round_id__in=effective)
         .select_related("round__inspector", "skipped")
+        .prefetch_related(
+            Prefetch("photos", queryset=ResultPhoto.objects.select_related("erasure"))
+        )
     )
     for result in results:
         details = [f"nächste Prüfung {result.next_due:%d.%m.%Y}"] if result.next_due else []
@@ -68,6 +78,7 @@ def timeline(part: Part, *, with_names: bool) -> list[Entry]:
                 title,
                 " · ".join(details),
                 result.round.inspector_display,
+                photos=tuple(result.photos.all()),
             )
         )
 

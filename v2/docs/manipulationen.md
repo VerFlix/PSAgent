@@ -50,6 +50,9 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
 | M25 | GAL eines Teils getauscht oder auf eine andere Adresse gelenkt | Stammdaten: „GAL weicht vom festgehaltenen Stand ab“ | `test_m25_swapped_document_is_found`, `test_document_attached_in_database_is_found`, `test_document_redirected_in_database_is_found` |
 | M26 | Zeile des übernommenen Altbestands geändert oder gelöscht (z. B. Zeitraum einer alten Ausleihe) | Import-Siegel: „geändert, ohne passenden Vorgang“ | `test_m26_imported_row_changed_in_database_is_found`, `tests/legacy/test_seal_check.py::test_every_sealed_table_notices_a_change`, `test_deleted_row_is_found` |
 | M27 | Altbestand geändert, dazu das Siegel in der Datenbank und die ganze Kette neu berechnet | Import-Siegel: „Der Inhalt passt nicht zum signierten Siegel“ | `test_m27_imported_row_seal_and_chain_recomputed`, `test_changed_snapshot_is_found`, `test_changed_content_is_found` |
+| M28 | Bilddatei eines Befundfotos ausgetauscht oder gelöscht | Bericht: „Befundfoto #…: Bilddatei verändert“ bzw. „fehlt“; vor der Signatur lehnt das Hochladen ab | `test_m28_swapped_photo_file_is_found`, `tests/inspections/test_result_photos.py::test_replaced_or_missing_file_is_found`, `test_file_replaced_before_signing_stops_the_signature` |
+| M29 | Befundfoto ausgetauscht, dazu seine Prüfsumme in der Datenbank und die ganze Kette neu berechnet | Bericht: mitsignierte Prüfsumme (Format 3) widerspricht der Datenbank | `test_m29_photo_checksum_and_chain_recomputed`, `test_deleted_photo_entry_is_found`, `test_photo_slipped_into_a_report_without_photos_is_found` |
+| M30 | Befundfoto gelöscht und die Löschung an der App vorbei eingetragen, damit sie erlaubt aussieht | Kette: „Vorgang ohne Kettenglied“ | `test_m30_faked_erasure_is_found` |
 
 ## Grenzen
 
@@ -71,6 +74,10 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
   angelegt“; echte Daten gibt es vor dem Import (#29) nicht.
 - **GAL-Dateien:** Das Prüfwerkzeug vergleicht die hinterlegte Prüfsumme und den Dateinamen, liest
   die Datei auf der Platte aber nicht. Eine Datei, die jemand dort austauscht, fällt nicht auf.
+- **Befundfotos (#219):** Admin und PSA-Sachkundige dürfen die Bilddatei mit Pflichtgrund löschen,
+  etwa wenn eine Person zu sehen ist. Das ist kein Befund, sondern ein Hinweis am Prüfbericht mit
+  Tag und Grund; Eintrag und Prüfsumme bleiben. War die Datei vorher schon ausgetauscht, bleibt es
+  ein Befund. Eine vorgetäuschte Löschung mit neu berechneter Kette deckt nur der Zeuge auf (wie M5).
 - **Import-Siegel (#223):** Es belegt den Stand direkt nach dem Import, nicht, ob die Altdaten
   vorher verändert wurden. Vor der Signatur meldet das Prüfwerkzeug „nicht prüfbar“.
 - **Kontaktdaten** stehen nicht in der Kette, weil sie gelöscht werden müssen (#63). Weichen sie

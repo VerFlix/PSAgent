@@ -8,6 +8,7 @@ import json
 from typing import Any
 
 from django import forms
+from django.db.models import Prefetch
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils.cache import add_never_cache_headers
@@ -16,7 +17,7 @@ from django.views.decorators.http import require_GET
 from accounts.rights import Right, requires
 from core.widgets import IsoDateInput
 from inspections import reports
-from inspections.models import SignedProtocol
+from inspections.models import ResultPhoto, SignedProtocol
 from legacy.models import ImportSeal, LegacyReport
 from lending.signatures import svg
 
@@ -62,6 +63,10 @@ def report_detail(request: HttpRequest, pk: int) -> HttpResponse:
     results = (
         signed.round.current_results()
         .select_related("part", "skipped")
+        .prefetch_related(
+            "part__components",
+            Prefetch("photos", queryset=ResultPhoto.objects.select_related("erasure")),
+        )
         .order_by("part__name", "pk")
     )
     return render(request, "inspections/report_detail.html", {"signed": signed, "results": results})

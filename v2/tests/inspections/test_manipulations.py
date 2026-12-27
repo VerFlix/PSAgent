@@ -9,12 +9,14 @@ zwei Fälle, die nur der Zeuge aufdeckt, prüft je ein Test auch die Grenze ohne
 import hashlib
 import json
 import re
+from collections.abc import Iterator
 from io import BytesIO, StringIO
 from pathlib import Path
 
 import pytest
 from django.core.management import CommandError, call_command
 from django.db import connection, models
+from django.test import override_settings
 from pyhanko.pdf_utils import generic
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
 
@@ -26,6 +28,7 @@ from inspections.models import (
     InspectionResult,
     InspectionRound,
     Outcome,
+    ResultPhoto,
     RoundEvent,
     RoundEventKind,
     RoundProtocol,
@@ -45,7 +48,7 @@ from legacy import seal
 from legacy.models import ImportSeal
 from lending.models import Borrower
 from lending.services import create_borrower
-from tests.helpers import make_inspector, tamper
+from tests.helpers import make_inspector, make_photo, tamper
 from tests.inspections.conftest import MakePart, in_days
 from tests.signing import sign, sign_pdf, signed_protocol, signing_environment, yubikey_of
 
@@ -604,6 +607,77 @@ def test_m27_imported_row_seal_and_chain_recomputed(inspector: User) -> None:
     code, text = check()
     assert code == 1
     assert "Import-Siegel: Der Inhalt passt nicht zum signierten Siegel." in text
+
+
+# --- M28–M30: Befundfotos (#219) ---
+
+
+def round_with_photo(inspector: User, make_part: MakePart) -> tuple[InspectionRound, ResultPhoto]:
+    round_, part = services.start_round(actor=inspector), make_part()
+    services.collect(round_, part, actor=inspector)
+    services.add_photo(round_, part, make_photo("red"), "f.jpg", actor=inspector)
+    services.record_result(round_, part, Outcome.DEFECT, actor=inspector, comment="Naht offen")
+    services.close_round(round_, actor=inspector)
+    sign(round_, actor=inspector)
+    return round_, ResultPhoto.objects.get()
+
+
+@pytest.fixture
+def media_root(tmp_path: Path) -> Iterator[None]:
+    with override_settings(MEDIA_ROOT=tmp_path / "media"):
+        yield
+
+
+@pytest.mark.usefixtures("media_root")
+def test_m28_swapped_photo_file_is_found(inspector: User, make_part: MakePart) -> None:
+    round_, photo = round_with_photo(inspector, make_part)
+    Path(photo.image.path).write_bytes(make_photo("green"))
+
+    code, text = check()
+    assert code == 1 and f"Prüfbericht {round_}: {photo}: Bilddatei verändert." in text
+
+    Path(photo.image.path).unlink()
+
+    code, text = check()
+    assert code == 1 and f"Prüfbericht {round_}: {photo}: Bilddatei fehlt." in text
+
+
+@pytest.mark.usefixtures("media_root")
+def test_m29_photo_checksum_and_chain_recomputed(inspector: User, make_part: MakePart) -> None:
+    """Datei und Prüfsumme getauscht, Kette neu berechnet: Das signierte PDF widerspricht."""
+    _, photo = round_with_photo(inspector, make_part)
+    content = make_photo("green")
+    Path(photo.image.path).write_bytes(content)
+    tamper(
+        "inspections_resultphoto",
+        "UPDATE inspections_resultphoto SET sha256 = %s WHERE id = %s",
+        [hashlib.sha256(content).hexdigest(), photo.pk],
+    )
+    recompute_chain()
+
+    code, text = check()
+
+    assert code == 1
+    assert "Die Ergebnisse der Runde passen nicht mehr zum Abschluss." in text
+
+
+@pytest.mark.usefixtures("media_root")
+def test_m30_faked_erasure_is_found(inspector: User, make_part: MakePart) -> None:
+    """Datei gelöscht und die Löschung an der App vorbei eingetragen, damit sie erlaubt aussieht."""
+    _, photo = round_with_photo(inspector, make_part)
+    for file in (photo.image, photo.thumbnail):
+        Path(file.path).unlink()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO inspections_resultphotoerasure (photo_id, reason, found, at)"
+            " VALUES (%s, 'Person im Bild', 'intact', now())",
+            [photo.pk],
+        )
+
+    code, text = check()
+
+    assert code == 1
+    assert "Vorgang ohne Kettenglied" in text
 
 
 def test_every_catalog_entry_has_a_numbered_test() -> None:

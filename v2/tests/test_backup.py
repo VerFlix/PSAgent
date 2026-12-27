@@ -5,6 +5,7 @@ import io
 import json
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 from django.test import Client, override_settings
@@ -12,6 +13,8 @@ from django.urls import reverse
 
 from accounts.enrollment import create_token
 from accounts.models import Passkey, Role
+from inspections import services
+from inspections.models import Outcome, ResultPhoto, RoundPhoto
 from inventory.photos import save_photo
 from inventory.services import create_product, store_document_file
 from lending.services import create_borrower
@@ -100,6 +103,38 @@ def test_missing_photo_file_does_not_stop_the_backup(
     assert f"dateien/{photo.image.name}" not in names
     assert f"dateien/{photo.thumbnail.name}" in names
     assert f"ohne Fotodatei {photo.image.name}" in caplog.text
+
+
+def test_backup_contains_finding_photos(
+    client: Client, caplog: pytest.LogCaptureFixture, django_capture_on_commit_callbacks: Any
+) -> None:
+    """Befundfotos (#219), auch aus offenen Runden; mit Grund gelöschte fehlen mit Absicht."""
+    admin = make_inspector(role=Role.ADMIN)
+    login_with_yubikey(client, admin)
+    colors = ("red", "blue", "green")
+    parts = [create_product({"designation": "Gurt", "ei": f"TST-B{i}"}) for i in (4, 5, 6)]
+    for part, color in zip(parts, colors, strict=True):
+        round_ = services.start_round(actor=admin)
+        services.collect(round_, part, actor=admin)
+        services.add_photo(round_, part, make_photo(color), "f.jpg", actor=admin)
+        if part != parts[-1]:
+            services.record_result(round_, part, Outcome.DEFECT, actor=admin, comment="Naht offen")
+            services.close_round(round_, actor=admin)
+    kept, erased = ResultPhoto.objects.order_by("pk")
+    pending = RoundPhoto.objects.get()
+    with django_capture_on_commit_callbacks(execute=True):
+        services.erase_photo(erased, "Person im Bild", actor=admin)
+
+    archive = download(client)
+
+    checksums = archive.read("pruefsummen.sha256").decode()
+    for photo in (kept, pending):
+        assert f"{photo.sha256}  dateien/{photo.image.name}" in checksums
+        assert f"{photo.thumbnail_sha256}  dateien/{photo.thumbnail.name}" in checksums
+    assert not [name for name in archive.namelist() if str(erased.image.name) in name]
+    assert "fehlt" not in caplog.text
+    models = {record["model"] for record in json.loads(archive.read("daten.json"))}
+    assert {"inspections.resultphoto", "inspections.resultphotoerasure"} <= models
 
 
 def test_backup_leaves_out_credentials(client: Client) -> None:

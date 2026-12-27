@@ -19,9 +19,13 @@ Schlüsselwörtern des PDFs (`keywords`, `read_anchor`, #19). Die Signatur deckt
 vergleicht der Prüfknopf die Datenbank mit dem, was signiert wurde, nicht mit Spalten, die man
 zusammen mit der Kette neu berechnen könnte.
 
-Das Format der Prüfsumme steht als eigenes Schlüsselwort dabei (`psagent-format`, #166). Fehlt
-es, stammt das Protokoll von vor #166 (Format 1). Ein eigenes Schlüsselwort statt eines Präfixes
-in `psagent-inhalt`, damit ältere Signier-Tools (`signieren pruefen`) die Werte weiter lesen.
+Das Format der Prüfsumme steht als eigenes Schlüsselwort dabei (`psagent-format`, #166, #219).
+Fehlt es, stammt das Protokoll von vor #166 (Format 1). Ein eigenes Schlüsselwort statt eines
+Präfixes in `psagent-inhalt`, damit ältere Signier-Tools (`signieren pruefen`) die Werte weiter
+lesen.
+
+Befundfotos (#219, Felix, 27.12.2026): Das Protokoll nennt nur ihre Prüfsummen und bildet sie
+nicht ab. Ein Bild im signierten PDF ließe sich nie mehr löschen, auch wenn eine Person darauf ist.
 """
 
 import hashlib
@@ -43,12 +47,17 @@ from pyhanko.sign.fields import SigFieldSpec, append_signature_field
 
 from accounts.models import Qualification
 from core.chain import Head
-from inspections.models import InspectionRound, Outcome
+from inspections.models import InspectionRound, Outcome, ResultPhoto
 
 TEMPLATE = Path(settings.BASE_DIR) / "templates" / "typst" / "pruefprotokoll.typ"
 # Format der Prüfsumme des Inhalts (`services.round_content`). 1: vor #166, mit Teilname, EI und
-# Name des Prüfers; 2: nur Spalten, die nie geändert werden. Bei jeder Änderung hochzählen.
+# Name des Prüfers; 2: nur Spalten, die nie geändert werden; 3: wie 2, dazu die Befundfotos (#219).
+# Runden ohne Foto bleiben bei 2, damit Berichte und Runden von vor #219 weiter gelten. Bei jeder
+# Änderung hochzählen.
 CONTENT_FORMAT = 2
+PHOTO_CONTENT_FORMAT = 3
+# Diese Formate rechnet PSAgent nach.
+KNOWN_FORMATS = (CONTENT_FORMAT, PHOTO_CONTENT_FORMAT)
 SIGNATURE_FIELD = "Sachkundiger"
 # Signaturfeld auf der letzten Seite (A4), in cm vom oberen linken Seitenrand.
 FIELD_CM = {"left": 1.5, "top": 24.6, "width": 9.0, "height": 3.2}
@@ -75,13 +84,21 @@ class Anchor:
     content_format: int = 1
 
 
-def keywords(round_id: int, *, content_sha256: str, head: Head) -> list[str]:
+def content_format(round_: InspectionRound) -> int:
+    """Format der Prüfsumme dieser Runde; es hängt nur daran, ob sie Befundfotos hat."""
+    with_photos = ResultPhoto.objects.filter(result__in=round_.current_results()).exists()
+    return PHOTO_CONTENT_FORMAT if with_photos else CONTENT_FORMAT
+
+
+def keywords(
+    round_id: int, *, content_sha256: str, head: Head, content_format: int = CONTENT_FORMAT
+) -> list[str]:
     """Schlüsselwörter des PDFs, z. B. `psagent-kettenkopf:12:<SHA-256>`."""
     return [
         f"psagent-runde:{round_id}",
         f"psagent-inhalt:{content_sha256}",
         f"psagent-kettenkopf:{head}",
-        f"psagent-format:{CONTENT_FORMAT}",
+        f"psagent-format:{content_format}",
     ]
 
 
@@ -138,7 +155,8 @@ def payload(
         Qualification.valid_at(closed_at).filter(user=expert).order_by("-valid_until").first()
     )
     parts = []
-    for result in round_.current_results().select_related("part").order_by("part__name", "pk"):
+    results = round_.current_results().select_related("part").prefetch_related("photos")
+    for result in results.order_by("part__name", "pk"):
         part = result.part
         parts.append(
             {
@@ -147,6 +165,7 @@ def payload(
                 "outcome": Outcome(result.outcome).label,
                 "comment": result.comment or "–",
                 "next_due": _date(result.next_due),
+                "photos": [photo.sha256 for photo in result.photos.all()],
                 "components": [
                     [
                         str(component.position),
@@ -178,7 +197,12 @@ def payload(
         "content_sha256": content_sha256,
         "chain_seq": str(head.seq),
         "chain_hash": head.hash,
-        "keywords": keywords(round_.pk, content_sha256=content_sha256, head=head),
+        "keywords": keywords(
+            round_.pk,
+            content_sha256=content_sha256,
+            head=head,
+            content_format=content_format(round_),
+        ),
         "statement": STATEMENT,
         "field": FIELD_CM,
     }

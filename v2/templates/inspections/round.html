@@ -36,6 +36,7 @@
     <summary>Runde abbrechen</summary>
     <form method="post" action="{% url 'inspections:round_cancel' round.pk %}">
       {% csrf_token %}
+      <p class="hint">Die Ergebnisse wirken dann nie. Fotos zum Kommentar werden dabei gelöscht.</p>
       <label for="cancel-comment">Grund</label>
       <input id="cancel-comment" name="comment" maxlength="1000" required>
       <button type="submit" class="danger">Abbrechen</button>

@@ -11,7 +11,9 @@ Hochladen:
 1. PDF und Prüfprotokoll haben noch ihre gespeicherte Prüfsumme; das signierte PDF beginnt mit
    dem Protokoll.
 2. Die Ergebnisse der Runde ergeben noch die Prüfsumme vom Abschluss, und zwar die im signierten
-   Protokoll (Schlüsselwörter, `protocol.read_anchor`), nicht nur die in der Datenbank.
+   Protokoll (Schlüsselwörter, `protocol.read_anchor`), nicht nur die in der Datenbank. Die
+   Bilddateien der Befundfotos passen zu ihren Prüfsummen (#219). Eine mit Grund gelöschte Datei
+   ist ein Hinweis, kein Befund.
 3. Die Zeilen des Berichts passen zu ihren Kettengliedern, die Kette ist lückenlos und enthält
    noch den mitsignierten Kettenkopf (und die festgehaltenen Köpfe).
 4. Die Signatur ist intakt; nach ihr kam nur der Zeitstempel. Signiert hat das hinterlegte
@@ -32,6 +34,7 @@ from typing import Protocol
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db.models import Q
+from django.utils import timezone
 from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign.diff_analysis import ModificationLevel
 from pyhanko.sign.validation import validate_pdf_signature, validate_pdf_timestamp
@@ -40,14 +43,18 @@ from pyhanko_certvalidator import ValidationContext
 from accounts import certificates
 from accounts.models import SigningCertificate
 from core import chain, timestamp, witness
+from inspections import photos
 from inspections.models import (
+    FileState,
     InspectionResult,
+    ResultPhoto,
+    ResultPhotoErasure,
     RoundEvent,
     RoundEventKind,
     RoundProtocol,
     SignedProtocol,
 )
-from inspections.protocol import CONTENT_FORMAT, Anchor, read_anchor
+from inspections.protocol import KNOWN_FORMATS, Anchor, read_anchor
 from inventory.models import normalize_ei
 from legacy.models import LegacyReport
 
@@ -65,7 +72,8 @@ class Verdict(StrEnum):
 class CheckResult:
     """Ergebnis des Prüfknopfs; `findings` nennt Veränderungen, `unchecked` Gründe.
 
-    `notes` sind Hinweise ohne Einfluss auf das Ergebnis (Prüfwerkzeug, #19).
+    `notes` sind Hinweise ohne Einfluss auf das Ergebnis (Prüfwerkzeug, #19; gelöschte
+    Befundfotos, #219).
     """
 
     findings: list[str] = field(default_factory=list)
@@ -123,14 +131,17 @@ def _check_anchor(signed: SignedProtocol, result: CheckResult) -> Anchor | None:
 def _check_content(signed: SignedProtocol, result: CheckResult, anchor: Anchor | None) -> None:
     from inspections.services import content_sha256
 
-    if anchor is not None and anchor.content_format != CONTENT_FORMAT:
+    if anchor is not None and anchor.content_format not in KNOWN_FORMATS:
         # Ältere Formate (Format 1: vor #166) rechnet PSAgent nicht mehr nach. Kein Befund:
         # Zeilen, Kette und Signatur des Berichts prüfen die übrigen Schritte weiter.
+        known = " und ".join(str(number) for number in KNOWN_FORMATS)
         result.unchecked.append(
             f"Die Prüfsumme der Ergebnisse hat Format {anchor.content_format}; PSAgent rechnet "
-            f"nur Format {CONTENT_FORMAT} nach (#166)."
+            f"nur die Formate {known} nach (#166)."
         )
         return
+    # Das Format folgt aus den Zeilen (mit oder ohne Befundfotos) und steht in der Prüfsumme:
+    # Fehlen Fotos oder kommen welche dazu, passt sie nicht mehr.
     round_ = signed.round
     closed = RoundEvent.objects.filter(round=round_, kind=RoundEventKind.CLOSED).first()
     digest = content_sha256(round_)
@@ -145,15 +156,48 @@ def _check_content(signed: SignedProtocol, result: CheckResult, anchor: Anchor |
         result.confirmed.append("Ergebnisse der Runde wie beim Abschluss")
 
 
+def photo_count(count: int) -> str:
+    return f"{count} Befundfoto{'s' if count != 1 else ''}"
+
+
+def _check_photos(signed: SignedProtocol, result: CheckResult) -> None:
+    """Bilddateien gegen die Prüfsummen; eine Löschung mit Grund ist nur ein Hinweis (#219)."""
+    intact = 0
+    for photo in photos.of_round(signed.round):
+        erasure = photos.erasure_of(photo)
+        if erasure is None:
+            state = photos.file_state(photo)
+            if state == FileState.INTACT:
+                intact += 1
+            else:
+                result.findings.append(f"{photo}: Bilddatei {state.label}.")
+            continue
+        if erasure.found == FileState.CHANGED:
+            result.findings.append(f"{photo}: Bilddatei war schon vor der Löschung verändert.")
+        note = f"{photo}: Bilddatei am {timezone.localtime(erasure.at):%d.%m.%Y} gelöscht"
+        if erasure.found == FileState.MISSING:
+            note += " (sie fehlte schon)"
+        note += f", Grund: {erasure.reason}"
+        if photos.files_left(photo):
+            note += " – Eine Datei ist noch da; der tägliche Löschlauf entfernt sie."
+        result.notes.append(note)
+    if intact:
+        result.confirmed.append(f"{photo_count(intact)} wie beim Abschluss")
+
+
 def _check_chain(
     signed: SignedProtocol, result: CheckResult, anchor: Anchor | None, *, links: bool
 ) -> None:
     round_ = signed.round
+    of_round = ResultPhoto.objects.filter(result__round=round_).values_list("pk", flat=True)
+    erased = ResultPhotoErasure.objects.filter(photo__in=of_round).values_list("pk", flat=True)
     problems = (
         chain.verify_rows(SignedProtocol, [signed.pk])
         + chain.verify_rows(RoundProtocol, [signed.protocol_id])
         + chain.verify_rows(RoundEvent, round_.events.values_list("pk", flat=True))
         + chain.verify_rows(InspectionResult, round_.results.values_list("pk", flat=True))
+        + chain.verify_rows(ResultPhoto, of_round)
+        + chain.verify_rows(ResultPhotoErasure, erased)
     )
     if links:
         head = chain.Head(signed.protocol.chain_seq, signed.protocol.chain_hash)
@@ -281,6 +325,7 @@ def check(signed: SignedProtocol, *, links: bool = True) -> CheckResult:
     pdf = _check_files(signed, result)
     anchor = _check_anchor(signed, result) if pdf is not None else None
     _check_content(signed, result, anchor)
+    _check_photos(signed, result)
     _check_chain(signed, result, anchor, links=links)
     if pdf is not None:
         check_signature(

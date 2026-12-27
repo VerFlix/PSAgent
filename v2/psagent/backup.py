@@ -2,7 +2,8 @@
 
 Inhalt:
 - `daten.json`: alle Tabellen von PSAgent im JSON-Format von Django (wie `dumpdata`).
-- `dateien/`: die GAL-PDFs; unter `dateien/fotos/` die Fotos der Ausrüstung (#216).
+- `dateien/`: die GAL-PDFs; unter `dateien/fotos/` die Fotos der Ausrüstung (#216), unter
+  `dateien/befundfotos/` die Fotos zu Prüfergebnissen (#219), auch aus offenen Runden.
 - `pruefsummen.sha256`: SHA-256 jeder Datei im ZIP, im Format von `sha256sum`.
 
 Ersetzt nicht das verschlüsselte Datenbank-Backup (#23). Zugangsdaten bleiben draußen:
@@ -23,6 +24,7 @@ from django.apps import apps
 from django.core import serializers
 from django.db import models
 
+from inspections.models import PhotoFiles, ResultPhoto, RoundPhoto
 from inventory.models import Document, Photo
 
 logger = logging.getLogger(__name__)
@@ -58,8 +60,16 @@ def data() -> list[dict[str, Any]]:
 
 
 def _photos() -> Iterator[tuple[str, bytes]]:
-    """Fotos unter dem Namen aus `daten.json`. Ein fehlendes Foto hält die Sicherung nicht auf."""
-    for photo in Photo.objects.order_by("pk"):
+    """Fotos unter dem Namen aus `daten.json`. Ein fehlendes Foto hält die Sicherung nicht auf.
+
+    Befundfotos, deren Bilddatei mit Grund gelöscht wurde, fehlen mit Absicht.
+    """
+    photos: list[Photo | PhotoFiles] = [
+        *Photo.objects.order_by("pk"),
+        *ResultPhoto.objects.filter(erasure__isnull=True).order_by("pk"),
+        *RoundPhoto.objects.order_by("pk"),
+    ]
+    for photo in photos:
         for file in (photo.image, photo.thumbnail):
             try:
                 with file.open("rb") as handle:

@@ -1,0 +1,2 @@
+{# Zahl der Fotos in der Liste „Erfasst“; `swap` tauscht sie nach dem Hochladen mit aus (htmx). #}
+<span id="foto-zahl-{{ part.pk }}" class="hint photo-count"{% if swap %} hx-swap-oob="true"{% endif %}>{% if comment_photos %}· {{ comment_photos|length }} Foto{{ comment_photos|length|pluralize:"s" }}{% endif %}</span>

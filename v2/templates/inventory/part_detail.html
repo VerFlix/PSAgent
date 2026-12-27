@@ -110,6 +110,7 @@
         <span class="hint">{{ entry.at|date:"d.m.Y H:i" }}{% if entry.actor %} · {{ entry.actor }}{% endif %}</span><br>
         <strong>{{ entry.title }}</strong>{% if entry.detail %} – {{ entry.detail }}{% endif %}
         {% if entry.booking_id %} · <a href="{% url 'lending:booking_detail' entry.booking_id %}">Vorgang</a>{% endif %}
+        {% include "inspections/_result_photos.html" with photos=entry.photos %}
       </li>
     {% endfor %}
     </ol>
