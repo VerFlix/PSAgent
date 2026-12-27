@@ -19,12 +19,13 @@
     <h2>Teile {{ period.cleaned_data.start|date:"d.m.Y" }} bis {{ period.cleaned_data.end|date:"d.m.Y" }}</h2>
     {% if rows %}
     <div class="table-scroll"><table class="list">
-      <thead><tr><th><span class="visually-hidden">wählen</span></th><th>Teil</th><th>EI</th><th>verfügbar</th></tr></thead>
+      <thead><tr><th><span class="visually-hidden">wählen</span></th><th><span class="visually-hidden">Foto</span></th><th>Teil</th><th>EI</th><th>verfügbar</th></tr></thead>
       <tbody>
       {% for row in rows %}
-        <tr>
+        <tr{% if row.reasons %} class="unavailable"{% endif %}>
           <td>{% if not row.reasons %}<input type="checkbox" name="teil" value="{{ row.part.pk }}" class="check" aria-label="{{ row.part.name }} wählen"{% if row.chosen %} checked{% endif %}>{% endif %}</td>
-          <td>{{ row.part.name }}</td>
+          <td>{% include "inventory/_photo_thumb.html" with part=row.part photo=row.photo lazy=True %}</td>
+          <td>{{ row.part.name }}{% if row.sizes %}<span class="hint row-size">Größe {{ row.sizes }}</span>{% endif %}</td>
           <td>{% for component in row.part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
           <td>{% if row.reasons %}<span class="status status-locked">nein</span> <span class="hint">{{ row.reasons|join:", " }}</span>{% else %}<span class="status status-released">ja</span>{% endif %}</td>
         </tr>
@@ -58,5 +59,6 @@
   <button type="submit" name="action" value="lend" class="primary">Weiter zur Ausgabe (ab heute)</button>
 </form>
 <script src="{% static 'js/ausweis.js' %}" defer></script>
+<script src="{% static 'js/foto.js' %}" defer></script>
 {% endif %}
 {% endblock %}
