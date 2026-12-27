@@ -126,6 +126,11 @@ def _mark(post: QueryDict, lent: list[Loan], back: set[int]) -> str:
     return ""
 
 
+def _damage_form(post: QueryDict | None = None) -> DamageForm:
+    """Schadensangaben mit eigenen Feldnamen: „comment“ ist hier der Rückgabe-Kommentar (#267)."""
+    return DamageForm(post, prefix="schaden")
+
+
 @requires(Right.LEND)
 @require_http_methods(["GET", "POST"])
 def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
@@ -149,13 +154,13 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
         # Ein beschädigtes Teil liegt auf dem Tresen: „Schaden“ heißt auch „zurück“.
         back = _ids(post, "zurueck", allowed) | damaged
         form = ReturnForm(post) if "zuruecknehmen" in post else None
-        damage = DamageForm(post)
+        damage = _damage_form(post)
     else:
         start = _int(request.GET, "teil")
         back = {start} if start in allowed else set()
         damaged = set()
         form = None
-        damage = DamageForm()
+        damage = _damage_form()
     if request.method == "POST" and form is None:
         problem = _mark(post, lent, back)
     signer = booking.borrower.display_name
