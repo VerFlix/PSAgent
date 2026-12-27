@@ -122,6 +122,7 @@ def assert_fits_width(page: Page) -> None:
 
 def drawn(page: Page) -> bool:
     """Ob auf der Unterschriftsfläche etwas zu sehen ist."""
+    page.wait_for_load_state()  # Das Skript zeichnet erst, wenn die Seite fertig geladen ist.
     return bool(
         page.locator("canvas.signature").evaluate(
             "c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v > 0)"
