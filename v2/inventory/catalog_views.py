@@ -127,7 +127,8 @@ def _on_current_state(posted: QueryDict, form: EquipmentModelForm) -> EquipmentM
 def model_edit(request: HttpRequest, pk: int) -> HttpResponse:
     """Ändern mit Bestätigung; gilt für alle Teile dieses Modells im Bestand.
 
-    Ohne eigene Änderung gleicht es Teile an, deren Angaben anders lauten als am Modell.
+    Mit „angleichen“ (Knopf auf der Seite des Modells) bekommen auch Teile, deren Angaben anders
+    lauten, die des Modells; sonst behalten sie ihre eigene Norm.
     """
     model = get_object_or_404(EquipmentModel, pk=pk)
     values = catalog.values_of(model)
@@ -140,7 +141,7 @@ def model_edit(request: HttpRequest, pk: int) -> HttpResponse:
     if "back" in request.POST:
         return render(request, "inventory/model_form.html", context)
     try:
-        planned = catalog.plan(model, values | own)
+        planned = catalog.plan(model, values | own, align="angleichen" in request.POST)
     except catalog.ModelExistsError as error:
         return render(request, "inventory/model_form.html", context | {"existing": error.model})
     if planned.empty:

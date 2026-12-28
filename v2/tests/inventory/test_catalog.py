@@ -234,18 +234,37 @@ def test_change_reaches_all_parts_in_stock(
     assert_sound()
 
 
-def test_change_aligns_deviating_parts(make_product: MakeProduct, trainer: User) -> None:
+def test_parts_align_only_on_request(make_product: MakeProduct, trainer: User) -> None:
     part = make_product()
     loud = make_product(manufacturer=MAKER.upper(), standard="EN 1")
     model = model_of(part)
 
     [(maker, [component]), (standard, _)] = catalog.grouped(catalog.deviations(model))
-    change(model, trainer)
+    catalog.apply(catalog.plan(model, values(model), align=True), actor=trainer)
 
     assert (maker.label, maker.old, maker.new) == ("Hersteller", MAKER.upper(), MAKER)
     assert (standard.label, standard.old) == ("gem. EN", "EN 1") and component == first(loud)
     assert texts(loud) == texts(part) and catalog.deviations(model) == []
     assert first(part).records.count() == 1
+
+
+def test_new_name_keeps_the_standard_of_each_part(make_product: MakeProduct, trainer: User) -> None:
+    """Die Ausgabe der Norm gehört zum Gurt; sie ändert nur, wer sie ausdrücklich ändert."""
+    norms = ("EN 12277:2007", "EN 12277:2015", "")
+    parts = [make_product(model_name="Kestrl", standard=norm) for norm in norms]
+    model = model_of(parts[0])
+
+    planned = catalog.plan(model, values(model, model_name="Kestrel"))
+    model = catalog.apply(planned, actor=trainer)
+
+    assert [texts(part)[1:] for part in parts] == [("Kestrel", norm) for norm in norms]
+    assert {change.field for change in planned.changes} == {"model_name", "name"}
+    kept = [(change.old, components) for change, components in planned.kept_rows]
+    assert kept == [("EN 12277:2015", [first(parts[1])]), ("", [first(parts[2])])]
+
+    change(model, trainer, standard="EN 12277:2015+A1")
+    assert {texts(part)[2] for part in parts} == {"EN 12277:2015+A1"}
+    assert_sound()
 
 
 def test_generated_part_name_follows_the_model(
@@ -348,18 +367,33 @@ def test_merge(make_product: MakeProduct, trainer: User, actor: User) -> None:
 
     assert planned.model_changes == [("gem. EN", "", "EN 12277")] and planned.parts == 3
     assert merged == EquipmentModel.objects.get() == target
-    assert {texts(p) for p in (part, typo, third)} == {(MAKER, "Kestrel", "EN 12277")}
+    assert {texts(p)[:2] for p in (part, typo, third)} == {(MAKER, "Kestrel")}
+    assert [texts(p)[2] for p in (part, typo, third)] == ["", "EN 12277", "EN 12277"]
+    assert merged.standard == "EN 12277"
     assert [p.documents.count() for p in (part, typo, third, gone)] == [2, 2, 2, 0]
     assert texts(gone)[1] == "Kestral" and model_of(gone) == target
     assert first(gone).records.count() == 1
     assert_sound()
 
 
+def test_merge_keeps_the_standards_even_if_the_target_has_one(
+    make_product: MakeProduct, trainer: User
+) -> None:
+    old = make_product(model_name="Kestrel", standard="EN 12277:2007")
+    new = make_product(model_name="Kestrl", standard="EN 12277:2015")
+
+    merged = merge(model_of(old), model_of(new), actor=trainer)
+
+    assert merged.standard == texts(old)[2] == "EN 12277:2007"
+    assert texts(new)[1:] == ("Kestrel", "EN 12277:2015")
+    assert [change.component for change in catalog.deviations(merged)] == [first(new)]
+
+
 @pytest.mark.parametrize("own", ["target", "source"])
 def test_merge_keeps_different_standards_of_the_parts(
     make_product: MakeProduct, trainer: User, own: str
 ) -> None:
-    """Die Ausgabe der Norm gehört zum Gurt: Ohne Norm am Ziel verliert kein Teil seine eigene."""
+    """Sind die Angaben verschieden, bekommt auch das Modell keine Norm."""
     old = make_product(model_name="Kestrel", standard="EN 12277:2007")
     new = make_product(model_name="Kestrel", standard="EN 12277:2015")
     model = change(model_of(old), trainer, standard="")

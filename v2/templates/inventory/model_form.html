@@ -8,7 +8,7 @@
   {% if existing %}<p class="message error" role="alert">Das Modell „<a href="{% url 'inventory:model_detail' existing.pk %}">{{ existing }}</a>“ gibt es schon.{% if model %} <a href="{% url 'inventory:model_merge' %}?modell={{ model.pk }}&amp;modell={{ existing.pk }}">Beide zusammenführen</a>{% endif %}</p>{% endif %}
   {% for field in form %}{% include "inventory/_field.html" %}{% endfor %}
   {% if model %}
-  <p class="hint">Die Änderung gilt für alle Teile dieses Modells im Bestand. Vor dem Speichern siehst du, was sich an welchen Teilen ändert.</p>
+  <p class="hint">Die Änderung gilt für alle Teile dieses Modells im Bestand. Eine andere Norm an einzelnen Teilen bleibt, außer du änderst hier die Norm. Vor dem Speichern siehst du, was sich an welchen Teilen ändert.</p>
   <button type="submit" class="primary">Weiter zur Bestätigung</button>
   {% else %}
   <p class="hint">Neue Teile mit diesem Hersteller und Produktnamen gehören dann von selbst zu diesem Modell.</p>

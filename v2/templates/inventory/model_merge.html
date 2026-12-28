@@ -6,7 +6,7 @@
   {% csrf_token %}
   <fieldset>
     <legend>Welches Modell bleibt?</legend>
-    <p>Alle Teile im Bestand bekommen seine Angaben. Die anderen Modelle entfallen.</p>
+    <p>Alle Teile im Bestand bekommen seinen Hersteller und Produktnamen; ihre Norm behalten sie. Die anderen Modelle entfallen.</p>
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     {% for row in rows %}
       <input type="hidden" name="modell" value="{{ row.model.pk }}">

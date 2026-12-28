@@ -7,7 +7,10 @@
 - Eine GAL am Modell gilt sofort für alle vorhandenen und neuen Teile; GAL am einzelnen Teil
   bleiben.
 - Ähnliche Schreibweisen sind nur ein Vorschlag; jedes Zusammenführen bestätigt ein Mensch.
-- Eine leere Norm am Modell ersetzt nie die Norm am Teil, auch nicht beim Zusammenführen.
+- Die Ausgabe der Norm (z. B. EN 12277:2007) gehört zum einzelnen Teil. Sie ändert sich dort nur,
+  wenn jemand die Norm am Modell ändert oder die Teile ausdrücklich angleicht, nie durch einen
+  neuen Namen oder beim Zusammenführen (Felix, 28.12.2026). Eine leere Norm am Modell ersetzt nie
+  die am Teil.
 
 Wer ein Teil anlegt oder ändert, ordnet es über `inventory.services` dem Modell zu. Alles hier ab
 Trainer/Materialwart (Rechtetabelle, „Teile anlegen, Beschreibung, Fotos und GAL pflegen“).
@@ -143,7 +146,9 @@ class Plan:
     target: EquipmentModel
     sources: tuple[EquipmentModel, ...]
     values: dict[str, str]
+    align: bool
     changes: list[Change]
+    kept: list[Change]  # Teile, die ihre eigene Norm behalten, obwohl am Modell eine andere steht
     documents: list[tuple[Document, list[Part]]]  # GAL, die Teile dabei neu bekommen
     photo: Photo | None
     dropped_photos: list[Photo]
@@ -172,12 +177,17 @@ class Plan:
         return grouped(self.changes)
 
     @property
+    def kept_rows(self) -> list[tuple[Change, list[Component]]]:
+        return grouped(self.kept)
+
+    @property
     def state(self) -> str:
         """Prüfsumme dessen, was gezeigt wurde; weicht sie beim Speichern ab, wird neu gefragt."""
         shown = [
             [self.target.pk, *(source.pk for source in self.sources)],
             self.model_changes,
             [[c.component.pk, c.field, c.old, c.new] for c in self.changes],
+            [[c.component.pk, c.old, c.new] for c in self.kept],
             [[document.pk, [part.pk for part in parts]] for document, parts in self.documents],
             [photo.pk for photo in self.dropped_photos],
         ]
@@ -192,9 +202,16 @@ def find(manufacturer: str, model_name: str) -> EquipmentModel | None:
 
 
 def plan(
-    target: EquipmentModel, values: Mapping[str, str], sources: Sequence[EquipmentModel] = ()
+    target: EquipmentModel,
+    values: Mapping[str, str],
+    sources: Sequence[EquipmentModel] = (),
+    *,
+    align: bool = False,
 ) -> Plan:
-    """Vorschau: `target` bekommt `values`, `sources` gehen in ihm auf."""
+    """Vorschau: `target` bekommt `values`, `sources` gehen in ihm auf.
+
+    Die Norm an den Teilen ändert sich nur mit der Norm am Modell oder mit `align`.
+    """
     values = {name: clean_text(values[name]) for name in MODEL_FIELDS}
     models = [target, *sources]
     same = find(values["manufacturer"], values["model_name"])
@@ -202,33 +219,41 @@ def plan(
         raise ModelExistsError(same)
     components = list(components_in_stock(models))
     parts = _parts(components)
+    found = [change for c in components for change in _differences(c, values)]
+    norm = align or (not sources and values["standard"] != target.standard)
     held: dict[int, set[int]] = {part.pk: set() for part in parts}
     links = Part.documents.through.objects.filter(part__in=held)
     for part_id, document_id in links.values_list("part_id", "document_id"):
         held[part_id].add(document_id)
     documents = Document.objects.filter(equipment_models__in=models).distinct().order_by("pk")
     pictures = photos.model_photos(model.pk for model in models)
-    found = [pictures[model.pk] for model in models if model.pk in pictures]
+    shown = [pictures[model.pk] for model in models if model.pk in pictures]
     return Plan(
         target=target,
         sources=tuple(sources),
         values=values,
-        changes=[change for c in components for change in _differences(c, values)],
+        align=align,
+        changes=[change for change in found if norm or change.field != "standard"],
+        kept=[
+            change
+            for change in found
+            if not norm and change.field == "standard" and not change.only_spaces
+        ],
         documents=[
             (document, missing)
             for document in documents
             if (missing := [part for part in parts if document.pk not in held[part.pk]])
         ],
-        photo=found[0] if found else None,
-        dropped_photos=found[1:],
+        photo=shown[0] if shown else None,
+        dropped_photos=shown[1:],
     )
 
 
 def _merged_standard(target: EquipmentModel, sources: Sequence[EquipmentModel]) -> str:
-    """Die Norm des Ziels; fehlt sie, die der anderen, wenn kein Teil dabei seine eigene verliert.
+    """Die Norm des Ziels; fehlt sie, die der anderen, wenn sie eindeutig ist.
 
-    Die Ausgabe der Norm (z. B. EN 12277:2007) gehört zum einzelnen Teil. Eine leere Norm am Modell
-    kann Absicht sein und bleibt leer, sobald Teile oder Modelle verschiedene Angaben haben.
+    Eine leere Norm am Modell kann Absicht sein und bleibt leer, sobald Teile oder Modelle
+    verschiedene Angaben haben.
     """
     offered = {source.standard for source in sources if source.standard}
     if target.standard or not offered:
@@ -239,8 +264,7 @@ def _merged_standard(target: EquipmentModel, sources: Sequence[EquipmentModel]) 
 
 
 def merge_plan(target: EquipmentModel, sources: Sequence[EquipmentModel]) -> Plan:
-    """Zusammenführen: Es gelten die Angaben des Ziels; eine fehlende Norm kommt nur dazu, wenn
-    sie eindeutig ist."""
+    """Zusammenführen: Es gelten Hersteller und Produktname des Ziels; die Norm bleibt am Teil."""
     values = values_of(target) | {"standard": _merged_standard(target, sources)}
     return plan(target, values, sources)
 
@@ -267,7 +291,7 @@ def apply(planned: Plan, *, actor: User | None) -> EquipmentModel:
     """Führt die Vorschau aus, ganz oder gar nicht; jede Änderung am Bauteil wird festgehalten."""
     require(actor, Right.MANAGE_PARTS)
     target, *sources = _lock([planned.target, *planned.sources])
-    current = plan(target, planned.values, sources)
+    current = plan(target, planned.values, sources, align=planned.align)
     if current.state != planned.state:
         raise OutdatedPlanError("Inzwischen hat sich etwas geändert; bitte noch einmal prüfen.")
     if sources:

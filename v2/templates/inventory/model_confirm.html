@@ -20,6 +20,11 @@
   <h2>An den Teilen</h2>
   {% include "inventory/_model_changes.html" with rows=plan.rows old_label="bisher" new_label="neu" %}
   {% endif %}
+  {% if plan.kept %}
+  <h2>Eigene Norm bleibt</h2>
+  <p>An diesen Teilen steht eine andere Norm als am Modell. Sie behalten sie; angleichen kannst du sie danach auf der Seite des Modells.</p>
+  {% include "inventory/_model_changes.html" with rows=plan.kept_rows old_label="am Teil" new_label="am Modell" %}
+  {% endif %}
   {% if plan.documents %}
   <h2>GAL</h2>
   <ul class="plain">{% for document, parts in plan.documents %}<li>{% include "inventory/_document_link.html" %} – neu an {{ parts|length }} Teil{{ parts|pluralize:"en" }}</li>{% endfor %}</ul>
@@ -38,9 +43,10 @@
     {% if plan.sources %}
       <input type="hidden" name="ziel" value="{{ model.pk }}">
       {% for row in rows %}<input type="hidden" name="modell" value="{{ row.model.pk }}">{% endfor %}
-    {% else %}{{ form.as_hidden_fields }}{% endif %}
+    {% else %}{{ form.as_hidden_fields }}{% if plan.align %}<input type="hidden" name="angleichen" value="1">{% endif %}{% endif %}
     <button type="submit" name="confirm" value="1" class="primary">{% if plan.sources %}Zusammenführen{% else %}Speichern{% endif %}</button>
-    <button type="submit" name="back" value="1">{% if plan.sources %}Zurück zur Auswahl{% else %}Zurück zum Formular{% endif %}</button>
+    {% if not plan.align %}<button type="submit" name="back" value="1">{% if plan.sources %}Zurück zur Auswahl{% else %}Zurück zum Formular{% endif %}</button>{% endif %}
   </form>
 </section>
+{% if plan.align %}<p><a href="{% url 'inventory:model_detail' model.pk %}">Abbrechen</a></p>{% endif %}
 {% endblock %}

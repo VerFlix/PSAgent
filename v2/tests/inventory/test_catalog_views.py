@@ -225,10 +225,28 @@ def test_deviating_parts_are_aligned(
     data = form_data(get(client, url("model_detail", model)))
 
     confirm = post(client, url("model_edit", model), data)
+    assert "1 Teil im Bestand wird geändert" in confirm and "Zurück zum Formular" not in confirm
+    assert "Eigene Norm bleibt" not in confirm
     post(client, url("model_edit", model), form_data(confirm) | {"confirm": "1"})
 
-    assert "1 Teil im Bestand wird geändert" in confirm
     assert other.components.get().standard == "EN 12277"
+
+
+def test_other_standard_stays_and_is_named(
+    client: Client, trainer: User, make_product: MakeProduct
+) -> None:
+    """Wer nur den Namen ändert, sieht, welche Teile eine andere Norm haben, und lässt sie so."""
+    part = make_product(model_name="Kestrl", standard="EN 12277:2015")
+    old = make_product("TST-ALT", model_name="Kestrl", standard="EN 12277:2007")
+    address = url("model_edit", model_of(part))
+
+    confirm = post(client, address, form_data(get(client, address)) | {"model_name": "Kestrel"})
+    done = post(client, address, form_data(confirm) | {"confirm": "1"})
+
+    kept = confirm[confirm.index("Eigene Norm bleibt") :]
+    assert "<td>EN 12277:2007</td>" in kept and "<td>TST-ALT</td>" in kept
+    assert old.components.get().standard == "EN 12277:2007" and names(part, old) == ["Kestrel"] * 2
+    assert "Teile an das Modell angleichen" in done
 
 
 def test_unchanged_form(client: Client, trainer: User, make_product: MakeProduct) -> None:

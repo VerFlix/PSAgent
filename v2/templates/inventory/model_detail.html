@@ -24,10 +24,12 @@
 <section class="card wrap" id="abweichungen">
   <h2>Teile mit anderen Angaben</h2>
   {% include "inventory/_model_changes.html" with rows=deviations old_label="am Teil" new_label="am Modell" %}
+  <p class="hint">Eine andere Norm kann richtig sein, z. B. eine ältere Ausgabe. Angleichen ändert alle Angaben in dieser Tabelle; vorher siehst du sie noch einmal.</p>
   <form method="post" action="{% url 'inventory:model_edit' model.pk %}">
     {% csrf_token %}
     {{ align.as_hidden_fields }}
-    <button type="submit">Teile an das Modell angleichen …</button>
+    <input type="hidden" name="angleichen" value="1">
+    <button type="submit">Teile an das Modell angleichen&nbsp;…</button>
   </form>
 </section>
 {% endif %}
@@ -51,7 +53,7 @@
     <ul class="plain spaced">
     {% for document, count in part_documents %}
       <li>{% include "inventory/_document_link.html" %} <span class="hint">an {{ count }} von {{ parts }} Teil{{ parts|pluralize:"en" }}</span>
-        <form method="post" action="{% url 'inventory:model_gal_add' model.pk %}">{% csrf_token %}<button type="submit" name="dokument" value="{{ document.pk }}">Für das ganze Modell übernehmen …</button></form></li>
+        <form method="post" action="{% url 'inventory:model_gal_add' model.pk %}">{% csrf_token %}<button type="submit" name="dokument" value="{{ document.pk }}">Für das ganze Modell übernehmen&nbsp;…</button></form></li>
     {% endfor %}
     </ul>
   {% endif %}
