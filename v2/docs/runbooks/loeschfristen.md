@@ -73,6 +73,44 @@ Eine laufende Sperre nach Fehlversuchen (15 Minuten) bleibt. Die Ausgabe nennt n
 Bis #171 standen Anmeldungen und Fehlversuche an der Theke in der Hash-Kette. Diese alten
 Einträge bleiben dort unverändert und lassen sich nicht löschen; neue kommen nicht mehr dazu.
 
+## Zugriffsprotokoll der App
+
+gunicorn schreibt je Anfrage eine Zeile ins Container-Log (`docker compose logs app`): Zeit,
+Methode, Pfad, Status, Größe und Browser. **Query-String und Referer fehlen bewusst**, denn dort
+stehen die Entleihersuche (Name oder Nummer vom Mitgliedsausweis, an PC und Theke) und das Feld
+„Entleiher (Name)“ im Kalender. Das gilt auch für Fehlermeldungen von gunicorn: Sie enden am „?“
+mit „?…“. Eingestellt ist das in `psagent/gunicorn_conf.py`; `tests/test_access_log.py` prüft es.
+Nummern im Pfad (z. B. `/verleih/entleiher/12/`) bleiben.
+
+`tailscale serve` schreibt keine Zeile je Anfrage (Quelltext von Version 1.106.8 geprüft); einen
+weiteren Proxy gibt es nicht. In den Sicherungen steht das Container-Log nicht.
+
+**Alte Protokolle leeren:** Images vor dieser Änderung schrieben Namen und Ausweisnummern mit. Das
+Log gehört zum Container; Docker löscht es, wenn der Container neu erstellt wird. Das erledigt
+`update.sh` beim Einspielen der neuen Version (`server-einrichten.md`, Schritt 8). Danach einmal
+prüfen:
+
+```bash
+cd /opt/psagent/v2/deploy
+sudo docker inspect --format '{{.HostConfig.LogConfig.Type}}' psagent-app-1
+sudo docker compose --env-file /etc/psagent/image.env logs app | grep -cE '\?[a-z]+='
+```
+
+- Die erste Ausgabe muss `json-file` sein (Standard von Docker). Bei `journald` stehen die alten
+  Zeilen noch im Journal des Servers und müssen dort gelöscht werden.
+- Die zweite Ausgabe muss `0` sein. Sonst läuft noch ein altes Image, etwa nach einem Zurück auf
+  die vorige Version.
+- Von Hand gespeicherte Auszüge (`logs app > datei`) selbst löschen.
+
+Ohne neue Version leert das Neuerstellen das Log ebenso (die App ist kurz weg, die Daten bleiben):
+
+```bash
+cd /opt/psagent/v2/deploy
+sudo docker compose --env-file /etc/psagent/image.env up -d --force-recreate app
+```
+
+Eine Größengrenze oder Frist hat das Container-Log nicht; es wächst bis zum nächsten Neuerstellen.
+
 ## Löschen auf Antrag (Art. 17 DSGVO)
 
 `sudo /opt/psagent/v2/deploy/manage.sh loeschfristen --entleiher <Nummer>` löscht sofort, außer

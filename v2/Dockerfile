@@ -34,4 +34,6 @@ ENV PATH="/app/.venv/bin:$PATH" \
     DJANGO_SETTINGS_MODULE=psagent.settings.prod
 
 EXPOSE 8000
-CMD ["gunicorn", "psagent.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--access-logfile", "-"]
+# Das Protokoll steht in psagent/gunicorn_conf.py: ohne Query-String und Referer, also ohne Namen und
+# Ausweisnummern von Entleihern.
+CMD ["gunicorn", "psagent.wsgi:application", "--config", "python:psagent.gunicorn_conf", "--bind", "0.0.0.0:8000", "--workers", "2"]
