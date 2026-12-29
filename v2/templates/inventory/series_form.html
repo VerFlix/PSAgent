@@ -8,7 +8,7 @@
   {% csrf_token %}
   {# Enter löst immer den ersten Absende-Knopf aus. Weil er deaktiviert ist, legt ein Scan auch dann nichts an, wenn serie.js noch nicht geladen ist. #}
   <button type="submit" disabled hidden></button>
-  {% if taken %}<p class="message error" role="alert">Mindestens eine EI ist schon vergeben. Vielleicht ist die Serie schon angelegt: Bitte zuerst <a href="{% url 'inventory:part_list' %}?q={{ taken|urlencode }}">in der Teileliste nachsehen</a>, bevor du andere EIs einträgst.</p>
+  {% if taken %}<p class="message error" role="alert">Mindestens eine EI ist schon vergeben. Vielleicht ist die Serie schon angelegt: Bitte zuerst <a href="{% url 'inventory:part_detail' taken.part_id %}">das Teil {{ taken.ei }} ansehen</a>, bevor du andere EIs einträgst.</p>
   {% elif form.errors or rows.total_error_count %}<p class="message error" role="alert">Es ist noch nichts angelegt. Bitte die rot markierten Stellen prüfen.</p>{% endif %}
   {% for error in form.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
   {% for error in rows.non_form_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}

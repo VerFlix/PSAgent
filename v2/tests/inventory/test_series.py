@@ -14,7 +14,15 @@ from django.urls import reverse
 
 from accounts.models import Role, User
 from inventory import catalog
-from inventory.models import Component, ComponentRecord, EquipmentModel, Part, PartStatus
+from inventory.models import (
+    Component,
+    ComponentRecord,
+    EquipmentModel,
+    EventKind,
+    Part,
+    PartEvent,
+    PartStatus,
+)
 from inventory.series import MAX_SERIES, create_series
 from inventory.services import (
     InventoryError,
@@ -326,7 +334,24 @@ def test_sending_a_series_twice_points_to_the_existing_parts(
     assert len(eis()) == 3
     assert "Es ist noch nichts angelegt" not in html
     assert "Vielleicht ist die Serie schon angelegt" in html
-    assert f"{reverse('inventory:part_list')}?q=DAV-HL-G-1" in html
+    first = Component.objects.get(ei="DAV-HL-G-1")
+    assert f'href="{reverse("inventory:part_detail", args=[first.part_id])}"' in html
+
+
+def test_a_taken_ei_of_a_retired_part_leads_to_that_part(
+    client: Client, trainer: User, model: EquipmentModel
+) -> None:
+    """Die Teileliste zeigt ausgesonderte Teile nicht; ihre EI bleibt trotzdem vergeben."""
+    data = entry_form(client, model)
+    client.post(URL, data)
+    part = Part.objects.get(components__ei="DAV-HL-G-1")
+    PartEvent.objects.create(part=part, kind=EventKind.RETIRED, comment="Gurtband verschlissen")
+
+    html = client.post(URL, data).content.decode()
+
+    url = reverse("inventory:part_detail", args=[part.pk])
+    assert f'href="{url}"' in html
+    assert "Gurtband verschlissen" in client.get(url).content.decode()
 
 
 def test_vanished_model_keeps_the_entries(

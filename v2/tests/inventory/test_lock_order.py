@@ -27,6 +27,7 @@ from inventory.services import (
     create_product,
     create_system,
     link_document,
+    rename_part,
     update_component,
 )
 from tests.helpers import make_inspector
@@ -190,3 +191,34 @@ def test_a_component_of_a_part_retired_while_waiting_stays(trainer: User, harnes
 
     with pytest.raises(InventoryError, match="ausgesondert"):
         update_component(loaded, actor=trainer, size="L")
+
+
+def test_renaming_a_model_to_a_name_just_being_used(trainer: User, harness: Part) -> None:
+    """Der neue Name ist noch frei, und jemand legt gerade ein Teil mit genau diesem Namen an."""
+    other = create_product(component("TST-3", model_name=""), actor=trainer)
+    model = models("Kestrel").get()
+    planned = catalog.plan(model, catalog.values_of(model) | {"model_name": "Neu"})
+    errors: list[BaseException] = []
+
+    def rename() -> None:
+        try:
+            catalog.apply(planned, actor=trainer)
+        except BaseException as error:  # im Test gesammelt und geprüft
+            errors.append(error)
+        finally:
+            connections.close_all()
+
+    thread = threading.Thread(target=rename)
+    with transaction.atomic():
+        rename_part(other, "Gurt rot", actor=trainer)  # hält ab hier die Kette
+        thread.start()
+        deadline = time.monotonic() + 10
+        while not _someone_waits():
+            assert thread.is_alive() and time.monotonic() < deadline, f"wartet nicht: {errors}"
+            time.sleep(0.02)
+        create_product(component("TST-2", model_name="Neu"), actor=trainer)
+    thread.join(timeout=30)
+
+    assert [type(error) for error in errors] == [catalog.OutdatedPlanError]
+    assert models("Kestrel").exists()
+    assert Component.objects.get(ei="TST-2").equipment_model == models("Neu").get()

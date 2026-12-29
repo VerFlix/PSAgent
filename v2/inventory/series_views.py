@@ -74,7 +74,7 @@ def _entries(
     form: SeriesForm,
     rows: Any,
     model: EquipmentModel | None,
-    taken: str = "",
+    taken: Component | None = None,
 ) -> HttpResponse:
     context = {
         "form": form,
@@ -113,11 +113,10 @@ def _save(request: HttpRequest) -> HttpResponse:
     return _entries(request, form, rows, model, taken=_first_taken(rows))
 
 
-def _first_taken(rows: Any) -> str:
+def _first_taken(rows: Any) -> Component | None:
     """Eine schon vergebene EI: Vielleicht hat ein früherer Versuch die Serie schon angelegt."""
     keys = [normalize_ei(str(row["ei"].value() or "")) for row in rows]
-    taken = Component.objects.filter(ei_key__in=keys).order_by("pk").first()
-    return taken.ei if taken else ""
+    return Component.objects.filter(ei_key__in=keys).order_by("pk").first()
 
 
 @requires(Right.MANAGE_PARTS)
