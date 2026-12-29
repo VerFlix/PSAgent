@@ -11,7 +11,7 @@ Verleiher; Teile anlegen und pflegen ab Trainer/Materialwart (Rechtetabelle, `ac
 """
 
 import hashlib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
@@ -32,6 +32,7 @@ from inventory.models import (
     Document,
     EquipmentModel,
     EventKind,
+    ModelKey,
     Part,
     PartEvent,
     PartKind,
@@ -175,6 +176,33 @@ def _lock_part(part: Part) -> Part:
     stored = Part.objects.select_for_update().get(pk=part.pk)
     _require_unchanged(stored, stored.records.order_by("-id").first(), part_values(stored))
     return stored
+
+
+def lock_models(keys: Iterable[ModelKey | None]) -> None:
+    """Sperrt vorhandene Modelle, bevor der erste Eintrag die Hash-Kette sperrt (#224).
+
+    Überall gilt die Reihenfolge Teil, Bauteil, Modell, Kette. Wer die Kette hält und erst dann
+    auf ein Modell wartet, blockiert sich mit Änderungen am Modell und mit der Serienanlage.
+    """
+    wanted = Q(pk__in=[])
+    for key in {key for key in keys if key is not None}:
+        wanted |= Q(manufacturer_key=key[0], model_key=key[1])
+    list(EquipmentModel.objects.select_for_update().filter(wanted).order_by("pk"))
+
+
+def _keys_of(components: Sequence[Mapping[str, Any]]) -> list[ModelKey | None]:
+    return [
+        model_key(fields.get("manufacturer", ""), fields.get("model_name", ""))
+        for fields in components
+    ]
+
+
+def switched_models(component: Component, fields: Mapping[str, Any]) -> list[ModelKey | None]:
+    """Altes und neues Modell, wenn das Bauteil durch diese Änderung das Modell wechselt."""
+    before = component.equipment_model.key if component.equipment_model else None
+    current = {"manufacturer": component.manufacturer, "model_name": component.model_name}
+    [after] = _keys_of([{**current, **fields}])
+    return [] if before == after else [before, after]
 
 
 def _component_label(name: str) -> str:
@@ -321,6 +349,7 @@ def create_product(
 ) -> Part:
     """Legt ein Produkt mit genau einem Bauteil an; Status „neu, nicht freigegeben“."""
     require(actor, Right.MANAGE_PARTS)
+    lock_models(_keys_of([component]))
     default_name = product_name(component.get("designation"), component.get("model_name"))
     part = Part.objects.create(
         kind=PartKind.PRODUCT,
@@ -347,6 +376,7 @@ def create_system(
     require(actor, Right.MANAGE_PARTS)
     if not components:
         raise InventoryError("Ein System braucht mindestens ein Bauteil.")
+    lock_models(_keys_of(components))
     part = Part.objects.create(
         kind=PartKind.SYSTEM,
         name=name,
@@ -425,6 +455,8 @@ def attach_document(parts: list[Part], document: Document, *, actor: User | None
     require(actor, Right.MANAGE_PARTS)
     if not parts:
         raise InventoryError("Keine Teile ausgewählt.")
+    ids = [part.pk for part in parts]
+    list(Part.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
     retired = [str(part) for part in parts if part.is_retired()]
     if retired:
         raise InventoryError(f"Ausgesondert, keine Änderungen möglich: {', '.join(retired)}.")
@@ -455,6 +487,7 @@ def update_component(component: Component, *, actor: User | None, **fields: Any)
         require(actor, Right.PPE_FIELDS)
     if set(changed) - set(PPE_COMPONENT_FIELDS):
         require(actor, Right.MANAGE_PARTS)
+    Part.objects.select_for_update().get(pk=component.part_id)
     if component.part.is_retired():
         raise InventoryError(f"{component.part} ist ausgesondert; Änderungen sind nicht möglich.")
     _require_unchanged(
@@ -462,6 +495,7 @@ def update_component(component: Component, *, actor: User | None, **fields: Any)
         component.records.order_by("-id").first(),
         component_values(Component.objects.select_for_update().get(pk=component.pk)),
     )
+    lock_models(switched_models(component, fields))
     for name in changed:
         setattr(component, name, fields[name])
     component.save(update_fields=changed)

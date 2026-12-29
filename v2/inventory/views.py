@@ -59,10 +59,12 @@ from inventory.services import (
     create_product,
     create_system,
     link_document,
+    lock_models,
     record_event,
     rename_part,
     search_parts,
     store_document_file,
+    switched_models,
     update_component,
 )
 from inventory.timeline import actor_name, timeline
@@ -514,14 +516,21 @@ def _on_current_state(posted: QueryDict, form: PartEditForm, components: Any) ->
 
 def _apply(part: Part, form: PartEditForm, components: Any, actor: User) -> None:
     """Speichert die eigenen Änderungen in einer Transaktion; die Dienste prüfen die Rechte."""
+    changed = [
+        (
+            Component.objects.get(pk=row.instance.pk, part=part),
+            {name: row.cleaned_data[name] for name in own},
+        )
+        for row in components
+        if (own := row.own_changes())
+    ]
     with transaction.atomic():
+        # Alle Modelle vor dem ersten Eintrag in die Hash-Kette, siehe `lock_models`.
+        lock_models(key for original, own in changed for key in switched_models(original, own))
         if "name" in form.own_changes():
             rename_part(part, form.cleaned_data["name"], actor=actor)
-        for row in components:
-            if own := row.own_changes():
-                original = Component.objects.get(pk=row.instance.pk, part=part)
-                changes = {name: row.cleaned_data[name] for name in own}
-                update_component(original, actor=actor, **changes)
+        for original, own in changed:
+            update_component(original, actor=actor, **own)
         if "no_ppe" in form.own_changes():
             kind = EventKind.NO_PPE_SET if form.cleaned_data["no_ppe"] else EventKind.NO_PPE_CLEARED
             record_event(part, kind, actor=actor)

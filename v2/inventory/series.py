@@ -49,7 +49,7 @@ def create_series(
             ]
     except IntegrityError as error:
         # Gleichzeitig vergeben: der Datenbank-Index ist die letzte Sicherung.
-        raise InventoryError("Eine EI ist schon vergeben. Es wurde kein Teil angelegt.") from error
+        raise InventoryError("Eine EI ist schon vergeben.") from error
 
 
 def repeated_serials(rows: Sequence[Mapping[str, str]]) -> list[tuple[str, list[str]]]:

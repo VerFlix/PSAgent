@@ -21,4 +21,20 @@
     next.focus();
     next.select();
   });
+
+  // Ein zweiter Klick während des Anlegens brächte die Antwort auf den ersten um: Alle Teile wären
+  // angelegt, die Seite zeigte aber „EI ist schon vergeben“.
+  const button = form.querySelector("button[data-busy]");
+  const label = button.textContent;
+  let sent = false;
+  form.addEventListener("submit", function (event) {
+    if (sent) { event.preventDefault(); return; }
+    sent = true;
+    button.textContent = button.dataset.busy;
+  });
+  // Mit „Zurück“ kommt die Seite so wieder, wie sie verlassen wurde.
+  window.addEventListener("pageshow", function () {
+    sent = false;
+    button.textContent = label;
+  });
 })();

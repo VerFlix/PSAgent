@@ -91,3 +91,21 @@ def test_enter_creates_nothing_before_the_script_is_loaded(page: Page, site: str
     assert Component.objects.count() == 1
     page.get_by_role("button", name="Alle anlegen").click()
     expect(page.get_by_role("heading", name="2 Teile angelegt")).to_be_visible()
+
+
+def test_a_second_click_does_not_send_the_series_twice(page: Page, site: str) -> None:
+    """Sonst legt der erste Klick alles an, und die Seite zeigt den Fehler des zweiten."""
+    sign_in(page, site, Role.TRAINER)
+    model = make_harness().components.get().equipment_model_id
+    sent: list[str] = []
+    page.on("request", lambda r: sent.append(r.url) if r.method == "POST" else None)
+
+    page.goto(f"{site}/teile/neu/serie/?modell={model}&art=G&anzahl=12&ab=")
+    page.get_by_role("button", name="Alle anlegen").evaluate(
+        "button => { button.click(); setTimeout(() => button.click(), 100); }"
+    )
+
+    expect(page.get_by_role("heading", name="12 Teile angelegt")).to_be_visible()
+    assert len(sent) == 1
+    page.go_back()
+    expect(page.get_by_role("button", name="Alle anlegen")).to_be_enabled()

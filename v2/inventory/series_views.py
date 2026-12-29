@@ -15,7 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from accounts.models import User
 from accounts.rights import Right, requires
 from counter import kinds
-from inventory.models import Component, EquipmentModel, Part
+from inventory.models import Component, EquipmentModel, Part, normalize_ei
 from inventory.series import create_series, repeated_serials
 from inventory.series_forms import SeriesForm, SeriesRowFormSet, SeriesStartForm
 from inventory.services import InventoryError
@@ -70,12 +70,17 @@ def _start(request: HttpRequest, form: SeriesStartForm) -> HttpResponse:
 
 
 def _entries(
-    request: HttpRequest, form: SeriesForm, rows: Any, model: EquipmentModel | None
+    request: HttpRequest,
+    form: SeriesForm,
+    rows: Any,
+    model: EquipmentModel | None,
+    taken: str = "",
 ) -> HttpResponse:
     context = {
         "form": form,
         "rows": rows,
         "model": model,
+        "taken": taken,
         "documents": model.documents.order_by("title") if model else [],
     }
     return render(request, "inventory/series_form.html", context)
@@ -105,7 +110,14 @@ def _save(request: HttpRequest) -> HttpResponse:
             return redirect(f"{reverse('inventory:series_done')}?{query.urlencode()}")
     if model is None:
         form.show_model_choice()
-    return _entries(request, form, rows, model)
+    return _entries(request, form, rows, model, taken=_first_taken(rows))
+
+
+def _first_taken(rows: Any) -> str:
+    """Eine schon vergebene EI: Vielleicht hat ein früherer Versuch die Serie schon angelegt."""
+    keys = [normalize_ei(str(row["ei"].value() or "")) for row in rows]
+    taken = Component.objects.filter(ei_key__in=keys).order_by("pk").first()
+    return taken.ei if taken else ""
 
 
 @requires(Right.MANAGE_PARTS)

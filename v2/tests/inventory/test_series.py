@@ -307,11 +307,26 @@ def test_an_error_creates_nothing_and_keeps_the_entries(
     html = response.content.decode()
 
     assert response.status_code == 200 and message in html
-    assert "Es ist noch nichts angelegt" in html
+    assert ("Es ist noch nichts angelegt" in html) != ("vergeben" in message)
     assert eis() == ["DAV-HL-G-99"]
     again = html_forms.form_data(html, "teile-TOTAL_FORMS")
     assert again["teile-0-serial_number"] == [data["teile-0-serial_number"]]
     assert again["modell"] == [str(model.pk)]
+
+
+def test_sending_a_series_twice_points_to_the_existing_parts(
+    client: Client, trainer: User, model: EquipmentModel
+) -> None:
+    """Ohne Skript kommt ein Doppelklick zweimal an; der zweite sagt nicht „nichts angelegt“."""
+    data = entry_form(client, model)
+    client.post(URL, data)
+
+    html = client.post(URL, data).content.decode()
+
+    assert len(eis()) == 3
+    assert "Es ist noch nichts angelegt" not in html
+    assert "Vielleicht ist die Serie schon angelegt" in html
+    assert f"{reverse('inventory:part_list')}?q=DAV-HL-G-1" in html
 
 
 def test_vanished_model_keeps_the_entries(
