@@ -96,13 +96,18 @@ def _row(model: type[models.Model], pk: Any, fields: list[str]) -> dict[str, Any
     return model._base_manager.filter(pk=pk).values(*fields).first()
 
 
+def lock() -> None:
+    """Sperrt die Kette bis zum Ende der Transaktion; mehrfach aufrufen schadet nicht."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [LOCK_KEY])
+
+
 def link(obj: models.Model) -> "ChainLink":
     """Hängt ein Kettenglied für die eben gespeicherte Zeile an; nur innerhalb einer Transaktion."""
     from core.models import ChainLink
 
     model = type(obj)
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [LOCK_KEY])
+    lock()
     last = ChainLink.objects.order_by("-seq").first()
     seq, prev = (last.seq + 1, last.hash) if last else (1, GENESIS)
     table, fields = model._meta.label, fields_of(model)

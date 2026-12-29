@@ -26,6 +26,7 @@ from django.db.models import Count, QuerySet
 
 from accounts.models import User
 from accounts.rights import Right, require
+from core import chain
 from inventory import photos
 from inventory.models import (
     Component,
@@ -294,6 +295,9 @@ def apply(planned: Plan, *, actor: User | None) -> EquipmentModel:
     current = plan(target, planned.values, sources, align=planned.align)
     if current.state != planned.state:
         raise OutdatedPlanError("Inzwischen hat sich etwas geändert; bitte noch einmal prüfen.")
+    # Erst die Kette, dann der neue Name: Wer gerade ein Teil mit genau diesem Namen anlegt, hält
+    # die Kette und wartete sonst auf uns, wir auf ihn.
+    chain.lock()
     if sources:
         _absorb(target, sources, current)
     for name, value in current.values.items():
