@@ -11,7 +11,7 @@ from django.conf import settings
 from django.http import HttpResponse
 from django.urls import reverse
 from django.utils import timezone
-from playwright.sync_api import Page, ViewportSize, expect
+from playwright.sync_api import Page, Route, ViewportSize, expect
 
 from accounts.devices import register_device
 from accounts.models import Role
@@ -150,6 +150,36 @@ def test_checkout_with_belt_sizes(page: Page, site: str) -> None:
     expect(page.get_by_text("Ausgegeben: 2 Teile")).to_be_visible()
     for part in (exact, helmet):
         assert Loan.objects.get(part=part).status == LoanStatus.LENT
+
+
+def test_two_quick_taps_show_both_parts(page: Page, site: str) -> None:
+    """Zweite Kachel angetippt, bevor die Antwort auf die erste da ist: Die Seite zeigt am Ende
+    beide Teile, wie sie gespeichert sind."""
+    page.set_viewport_size(TABLET)
+    use_theke_device(page, site)
+    sign_in(page, site, Role.LENDER)
+    ready_part("DAV-HL-G-1", "Klettergurt", size="M")
+    ready_part("DAV-HL-H-31", "Kletterhelm")
+    page.goto(f"{site}/theke/")
+    page.get_by_role("button", name="Ausgabe").click()
+    choose_period(page, "1 Woche")
+    page.wait_for_load_state("load")
+
+    waiting: list[Route] = []
+    page.route("**/theke/ausgabe/teile/", lambda route: waiting.append(route))
+    for button in ("Helm eins mehr", "Klettergurt Größe M hinzufügen"):
+        with page.expect_request("**/theke/ausgabe/teile/"):
+            page.get_by_role("button", name=button).click()
+    expect(page.get_by_role("heading", name="Ausgewählt: 0 Teile")).to_be_visible()
+    for number, route in enumerate(waiting, start=1):
+        route.fulfill(response=route.fetch())
+        expect(page.locator(".line")).to_have_count(number)
+    page.unroute_all()
+
+    both = ["DAV-HL-H-31", "DAV-HL-G-1"]
+    expect(page.locator(".line strong")).to_have_text(both)
+    page.reload()
+    expect(page.locator(".line strong")).to_have_text(both)
 
 
 def test_other_part_by_keypad_and_new_person(page: Page, site: str) -> None:
