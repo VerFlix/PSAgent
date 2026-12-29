@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 from django.test import override_settings
-from playwright.sync_api import Browser, Locator, Page, Route, expect
+from playwright.sync_api import Browser, FileChooser, Locator, Page, Route, expect
 
 from accounts.models import Role, User
 from inspections import services
 from inspections.models import InspectionRound, Outcome, ResultPhoto, ResultPhotoErasure, RoundPhoto
 from inventory.models import Part
 from inventory.services import create_product
-from tests.e2e.conftest import assert_fits_width, choose_photo, sign_in
+from tests.e2e.conftest import assert_fits_width, choose_photo, sign_in, wait_for_htmx
 from tests.e2e.test_photos_e2e import assert_loaded
 from tests.e2e.test_round_e2e import qualify
 from tests.helpers import make_photo
@@ -177,6 +177,60 @@ def test_saving_waits_for_the_upload_and_brings_a_failed_one_along(
     expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
     expect(page.get_by_text("· 1 Foto", exact=True)).to_be_visible()
     assert RoundPhoto.objects.count() == 1
+
+
+def test_no_photo_gets_lost_while_the_box_is_busy(
+    page: Page, site: str, photo_files: list[Path]
+) -> None:
+    """Läuft am Kasten eine Anfrage, öffnet sich keine Auswahl: Ihr Foto wäre mit ihm weg."""
+    start(page, site)
+    red, blue = photo_files
+    opened: list[FileChooser] = []
+    page.on("filechooser", lambda chooser: opened.append(chooser))
+    held: list[Route] = []
+    for request in ("**/teil/*/foto/", "**/foto/*/entfernen/"):
+        page.route(request, lambda route: held.append(route))
+    field = box(page).get_by_label("Foto auswählen")
+
+    def answer() -> None:
+        """Lässt die angehaltene Anfrage durch, sobald sie da ist."""
+        for _ in range(100):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        held.pop().continue_()
+
+    # Während des Hochladens, mit der Tastatur; die Maus sperrt das CSS schon.
+    field.focus()
+    field.set_input_files(red)
+    expect(page.get_by_text("Foto wird hochgeladen …")).to_be_visible()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Space")
+    answer()
+    expect(thumbs(page)).to_have_count(1)
+
+    # Während des Entfernens, mit Maus und Tastatur.
+    wait_for_htmx(page)
+    box(page).get_by_role("button", name="Entfernen: Foto 1").click()
+    expect(page.locator(".photo-box .htmx-request")).to_have_count(1)
+    place = field.bounding_box()
+    assert place is not None
+    page.mouse.click(place["x"] + place["width"] / 2, place["y"] + place["height"] / 2)
+    field.focus()
+    page.keyboard.press("Enter")
+    answer()
+    expect(thumbs(page)).to_have_count(0)
+    assert opened == []
+
+    # Danach geht es normal weiter.
+    wait_for_htmx(page)
+    with page.expect_file_chooser() as chooser:
+        field.click()
+    chooser.value.set_files(blue)
+    expect(page.get_by_text("Foto wird hochgeladen …")).to_be_visible()
+    answer()
+    expect(thumbs(page)).to_have_count(1)
+    assert len(opened) == 1
 
 
 def test_works_without_javascript(browser: Browser, site: str, photo_files: list[Path]) -> None:
