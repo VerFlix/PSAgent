@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{% if plan.sources %}Zusammenführen{% else %}Änderungen{% endif %} bestätigen{% endblock %}
+{% block content %}
+<h1>{% if plan.sources %}Zusammenführen{% else %}Änderungen an {{ model }}{% endif %} bestätigen</h1>
+<section class="card wrap">
+  {% if conflicts %}<p class="message warning" role="alert">Jemand anderes hat dasselbe Feld inzwischen geändert. Es ist noch nichts gespeichert. Unter „bisher“ steht der neue Stand; „Speichern“ ersetzt ihn durch deine Angaben.</p>{% endif %}
+  {% if plan.sources %}
+    <p><strong>{{ model }}</strong> bleibt. Darin {% if plan.sources|length == 1 %}geht{% else %}gehen{% endif %} auf: {% for source in plan.sources %}„{{ source }}“{% if not forloop.last %}, {% endif %}{% endfor %}. Das lässt sich nicht rückgängig machen.</p>
+  {% endif %}
+  <p><strong>{% if plan.parts %}{{ plan.parts }} Teil{{ plan.parts|pluralize:"e" }} im Bestand {{ plan.parts|pluralize:"wird,werden" }} geändert.{% else %}Kein Teil im Bestand ändert sich.{% endif %}</strong> Ausgesonderte Teile und signierte Protokolle bleiben, wie sie sind.</p>
+  {% if plan.model_changes %}
+  <h2>Am Modell</h2>
+  <div class="table-scroll"><table class="list">
+    <thead><tr><th>Feld</th><th>bisher</th><th>neu</th></tr></thead>
+    <tbody>{% for label, old, new in plan.model_changes %}<tr><td>{{ label }}</td><td>{{ old|default:"–" }}</td><td><strong>{{ new|default:"–" }}</strong></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+  {% if plan.sources and not plan.values.standard %}<p>„gem. EN“ bleibt am Modell leer: Jedes Teil behält seine eigene Angabe.</p>{% endif %}
+  {% if plan.rows %}
+  <h2>An den Teilen</h2>
+  {% include "inventory/_model_changes.html" with rows=plan.rows old_label="bisher" new_label="neu" %}
+  {% endif %}
+  {% if plan.kept %}
+  <h2>Eigene Norm bleibt</h2>
+  <p>An diesen Teilen steht eine andere Norm als am Modell. Sie behalten sie; angleichen kannst du sie danach auf der Seite des Modells.</p>
+  {% include "inventory/_model_changes.html" with rows=plan.kept_rows old_label="am Teil" new_label="am Modell" %}
+  {% endif %}
+  {% if plan.documents %}
+  <h2>GAL</h2>
+  <ul class="plain">{% for document, parts in plan.documents %}<li>{% include "inventory/_document_link.html" %} – neu an {{ parts|length }} Teil{{ parts|pluralize:"en" }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if plan.dropped_photos %}
+  <h2>Modellfoto</h2>
+  <p>Es bleibt das Foto links; {% if plan.dropped_photos|length == 1 %}das andere wird{% else %}die anderen werden{% endif %} gelöscht.</p>
+  <div class="photo-row">
+    <a class="thumb" href="{% url 'inventory:photo_large' plan.photo.pk %}" target="_blank" rel="noopener"><img src="{% url 'inventory:photo_small' plan.photo.pk %}" alt="Modellfoto, das bleibt"></a>
+    {% for photo in plan.dropped_photos %}<a class="thumb dropped" href="{% url 'inventory:photo_large' photo.pk %}" target="_blank" rel="noopener"><img src="{% url 'inventory:photo_small' photo.pk %}" alt="Modellfoto, das gelöscht wird"></a>{% endfor %}
+  </div>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="stand" value="{{ plan.state }}">
+    {% if plan.sources %}
+      <input type="hidden" name="ziel" value="{{ model.pk }}">
+      {% for row in rows %}<input type="hidden" name="modell" value="{{ row.model.pk }}">{% endfor %}
+    {% else %}{{ form.as_hidden_fields }}{% if plan.align %}<input type="hidden" name="angleichen" value="1">{% endif %}{% endif %}
+    <button type="submit" name="confirm" value="1" class="primary">{% if plan.sources %}Zusammenführen{% else %}Speichern{% endif %}</button>
+    {% if not plan.align %}<button type="submit" name="back" value="1">{% if plan.sources %}Zurück zur Auswahl{% else %}Zurück zum Formular{% endif %}</button>{% endif %}
+  </form>
+</section>
+{% if plan.align %}<p><a href="{% url 'inventory:model_detail' model.pk %}">Abbrechen</a></p>{% endif %}
+{% endblock %}

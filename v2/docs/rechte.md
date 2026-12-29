@@ -182,6 +182,12 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   anlegen, Beschreibung, Fotos und GAL pflegen …“ (ab Trainer/Materialwart), ansehen darf jede
   angemeldete Rolle. Modellfotos und eigene Fotos sind keine protokollierten Daten. Bei
   ausgesonderten Teilen lassen sie sich nur noch löschen.
+- Modelle (#224, Felix, 27.12.2026): ansehen, anlegen, ändern, zusammenführen, löschen und GAL am
+  Modell gehören zu „Teile anlegen, Beschreibung, Fotos und GAL pflegen …“ (ab
+  Trainer/Materialwart), ohne Sachkunde. Eine Änderung gilt für alle Teile des Modells im Bestand;
+  eine andere Norm am Teil ändert sich nur mit der Norm am Modell oder durch „angleichen“.
+  Am Modell stehen nur Hersteller, Produktname, Norm und GAL; EI, Herstellungsjahr und Datum 1.
+  Einsatz bleiben am Bauteil und brauchen weiter gültige Sachkunde.
 - Befundfotos (#219, Felix, 23.12. und 27.12.2026): Fotos zum Kommentar eines Prüfergebnisses
   nimmt nur die prüfende Person in ihrer offenen Runde auf (Recht „Prüfungsrunde …“, mit gültiger
   Sachkunde). Nach dem Abschluss lassen sie sich nicht mehr hinzufügen oder entfernen. Sobald die

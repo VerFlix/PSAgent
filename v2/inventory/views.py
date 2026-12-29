@@ -43,6 +43,7 @@ from inventory.forms import (
 from inventory.models import (
     Component,
     Document,
+    EquipmentModel,
     EventKind,
     LockDigestRun,
     Part,
@@ -180,6 +181,10 @@ def part_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "comment_form": CommentForm(),
         "lock_storage": LOCK_STORAGE,
     }
+    if may_manage:
+        context["equipment_models"] = EquipmentModel.objects.filter(
+            components__part=part
+        ).distinct()
     if context["may_lock"]:
         context["drafts"] = damage_photos.drafts(_actor(request), [part]).get(part.pk, [])
     return render(request, "inventory/part_detail.html", context)
@@ -275,7 +280,7 @@ def part_photo_delete(request: HttpRequest, pk: int) -> HttpResponse:
 # --- Anlegen ---
 
 
-def _store_gal(form: GalForm, default_title: str, actor: User) -> Document | None:
+def store_gal(form: GalForm, default_title: str, actor: User) -> Document | None:
     """Speichert die GAL aus dem Formular (Datei nur einmal) oder legt den Link an."""
     data = form.cleaned_data
     title = data["gal_title"].strip() or default_title
@@ -289,7 +294,7 @@ def _store_gal(form: GalForm, default_title: str, actor: User) -> Document | Non
 
 def _finish(part: Part, options: PartOptionsForm, actor: User) -> None:
     """GAL anhängen und ggf. „keine PSA“ setzen; Fehler brechen die ganze Anlage ab."""
-    document = _store_gal(options, f"GAL {part.name}", actor)
+    document = store_gal(options, f"GAL {part.name}", actor)
     if document is not None:
         attach_document([part], document, actor=actor)
     if options.cleaned_data["no_ppe"]:
@@ -592,7 +597,7 @@ def gal_assign(request: HttpRequest) -> HttpResponse:
         actor = _actor(request)
         try:
             with transaction.atomic():
-                document = _store_gal(form, "GAL", actor)
+                document = store_gal(form, "GAL", actor)
                 assert document is not None  # noqa: S101 – GalRequiredForm verlangt eine GAL
                 added = attach_document(parts, document, actor=actor)
         except InventoryError as error:

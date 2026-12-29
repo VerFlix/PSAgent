@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{% if model %}{{ model }} bearbeiten{% else %}Modell anlegen{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if model %}{{ model }} bearbeiten{% else %}Modell anlegen{% endif %}</h1>
+<form method="post" class="card wrap">
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+  {% if existing %}<p class="message error" role="alert">Das Modell „<a href="{% url 'inventory:model_detail' existing.pk %}">{{ existing }}</a>“ gibt es schon.{% if model %} <a href="{% url 'inventory:model_merge' %}?modell={{ model.pk }}&amp;modell={{ existing.pk }}">Beide zusammenführen</a>{% endif %}</p>{% endif %}
+  {% for field in form %}{% include "inventory/_field.html" %}{% endfor %}
+  {% if model %}
+  <p class="hint">Die Änderung gilt für alle Teile dieses Modells im Bestand. Eine andere Norm an einzelnen Teilen bleibt, außer du änderst hier die Norm. Vor dem Speichern siehst du, was sich an welchen Teilen ändert.</p>
+  <button type="submit" class="primary">Weiter zur Bestätigung</button>
+  {% else %}
+  <p class="hint">Neue Teile mit diesem Hersteller und Produktnamen gehören dann von selbst zu diesem Modell.</p>
+  <button type="submit" class="primary">Modell anlegen</button>
+  {% endif %}
+</form>
+<p><a href="{% if model %}{% url 'inventory:model_detail' model.pk %}{% else %}{% url 'inventory:model_list' %}{% endif %}">Abbrechen</a></p>
+{% endblock %}

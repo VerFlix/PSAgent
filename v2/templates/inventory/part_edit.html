@@ -20,6 +20,7 @@
     <fieldset class="component">
       <legend>Bauteil {{ forloop.counter }}</legend>
       {% for hidden in row.hidden_fields %}{{ hidden }}{% endfor %}
+      {% if row.instance.equipment_model_id %}<p class="hint">Gilt nur für dieses Teil. Hersteller, Produktname und Norm für alle gleichen Teile ändern: <a href="{% url 'inventory:model_edit' row.instance.equipment_model_id %}">Modell bearbeiten</a></p>{% endif %}
       {% for field in row.visible_fields %}{% include "inventory/_field.html" %}{% endfor %}
     </fieldset>
   {% endfor %}

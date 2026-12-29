@@ -23,8 +23,9 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from django.conf import settings
 from django.test import Client, override_settings
-from playwright.sync_api import Browser, BrowserType, Page, Playwright
+from playwright.sync_api import BrowserType, Page, Playwright
 from pytest_django.live_server_helper import LiveServer
+from pytest_playwright import CreateContextCallback
 
 from accounts.models import Role, User
 from tests.yubikey_client import give_yubikey
@@ -82,16 +83,18 @@ DEVICES = {"Desktop": None, "Handy": "Pixel 7", "Tablet": "iPad Mini"}
 
 
 @pytest.fixture(params=list(DEVICES))
-def device_page(
-    request: pytest.FixtureRequest, browser: Browser, playwright: Playwright
-) -> Iterator[Page]:
-    """Eine Seite je Geräteprofil; der Testname zeigt das Gerät (z. B. `[Handy]`)."""
+def device_page(request: pytest.FixtureRequest, playwright: Playwright) -> Page:
+    """Eine Seite je Geräteprofil; der Testname zeigt das Gerät (z. B. `[Handy]`).
+
+    Das Fenster kommt von pytest-playwright (`new_context`) statt aus `browser.new_context`: Nur
+    so gibt es bei einem Fehler Bild und Trace. Das Profil geht einer Angabe am Modul vor.
+    """
     name = DEVICES[request.param]
     profile = dict(playwright.devices[name]) if name else {}
     profile.pop("default_browser_type", None)
-    context = browser.new_context(**profile)
-    yield context.new_page()
-    context.close()
+    request.node.add_marker(pytest.mark.browser_context_args(**profile), append=False)
+    new_context: CreateContextCallback = request.getfixturevalue("new_context")
+    return new_context().new_page()
 
 
 def sign_in(page: Page, site: str, role: Role = Role.LENDER, **fields: Any) -> User:

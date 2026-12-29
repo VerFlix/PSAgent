@@ -247,5 +247,18 @@ class PartEditForm(OpenedValuesMixin, forms.Form):
     )
 
 
+class EquipmentModelForm(OpenedValuesMixin, forms.Form):
+    """Angaben eines Modells (#224); anlegen und ändern."""
+
+    manufacturer = forms.CharField(label="Hersteller", max_length=200)
+    model_name = forms.CharField(label="Produktname", max_length=200)
+    standard = forms.CharField(
+        label="gem. EN",
+        max_length=100,
+        required=False,
+        help_text="Leer heißt: Jedes Teil behält seine eigene Angabe.",
+    )
+
+
 class CommentForm(forms.Form):
     comment = forms.CharField(label="Kommentar", max_length=1000, help_text=NO_NAMES)

@@ -8,10 +8,13 @@ Der Zustand eines Teils wird nicht überschrieben, sondern aus Vorgängen abgele
 angehängt werden: freigegeben, „keine PSA“ gesetzt/aufgehoben, gesperrt, entsperrt,
 ausgesondert. Vorgänge aus einer PSA-Prüfung verweisen auf das Prüfergebnis. „Nächste
 Prüfung“ ergibt sich aus der letzten signierten Prüfung (`inspections.services`).
+
+Gleiche Bauteile verweisen auf ein gemeinsames Modell (`EquipmentModel`, #224).
 """
 
 import re
 from datetime import datetime
+from typing import Any
 
 from django.db import models
 from django.db.models import F, Q
@@ -37,6 +40,23 @@ def normalize_ei(value: str) -> str:
     Entspricht der berechneten Spalte `Component.ei_key` in der Datenbank.
     """
     return re.sub(r"\s", "", value).lower()
+
+
+ModelKey = tuple[str, str]
+
+
+def clean_text(value: str) -> str:
+    """Ohne Leerzeichen am Rand und ohne doppelte."""
+    return " ".join(value.split())
+
+
+def model_key(manufacturer: str, model_name: str) -> ModelKey | None:
+    """Vergleichsschlüssel eines Modells, ohne Groß-/Kleinschreibung und überzählige Leerzeichen.
+
+    None, wenn Hersteller oder Produktname fehlt: Dann gibt es kein Modell.
+    """
+    key = clean_text(manufacturer).casefold(), clean_text(model_name).casefold()
+    return key if all(key) else None
 
 
 class PartKind(models.TextChoices):
@@ -189,6 +209,63 @@ class Part(models.Model):
         return PartStatus.RELEASED
 
 
+class EquipmentModel(models.Model):
+    """Modell im Katalog (#224): Hersteller, Produktname, Norm und GAL, einmal beschrieben.
+
+    Jedes Bauteil mit Hersteller und Produktname gehört zu genau einem Modell; die Zuordnung
+    setzen die Dienste in `inventory.services`. Die Angaben stehen zusätzlich am Bauteil und die GAL
+    am Teil: Was dort steht, ist festgehalten (`ComponentRecord`, `PartRecord`) und gilt für
+    Protokolle und Prüfwerkzeug. Änderungen am Modell übernimmt `inventory.catalog` ins Teil.
+    """
+
+    manufacturer = models.CharField("Hersteller", max_length=200)
+    model_name = models.CharField("Produktname", max_length=200)
+    standard = models.CharField("gem. EN", max_length=100, blank=True)
+    manufacturer_key = models.CharField(
+        "Hersteller (Vergleichsschlüssel)", max_length=600, editable=False
+    )
+    model_key = models.CharField(
+        "Produktname (Vergleichsschlüssel)", max_length=600, editable=False
+    )
+    documents = models.ManyToManyField(
+        Document, blank=True, related_name="equipment_models", verbose_name="GAL"
+    )
+    created_at = models.DateTimeField("angelegt am", default=timezone.now)
+    created_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+
+    class Meta:
+        verbose_name = "Modell"
+        verbose_name_plural = "Modelle"
+        ordering = ("manufacturer_key", "model_key")
+        constraints = (
+            models.UniqueConstraint(
+                fields=["manufacturer_key", "model_key"], name="inventory_model_unique"
+            ),
+            models.CheckConstraint(
+                condition=~Q(manufacturer_key="") & ~Q(model_key=""),
+                name="inventory_model_named",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.manufacturer} {self.model_name}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Schreibweise ohne überzählige Leerzeichen; die Schlüssel folgen immer dem Text."""
+        self.manufacturer = clean_text(self.manufacturer)
+        self.model_name = clean_text(self.model_name)
+        self.standard = clean_text(self.standard)
+        key = model_key(self.manufacturer, self.model_name)
+        self.manufacturer_key, self.model_key = key or ("", "")
+        super().save(*args, **kwargs)
+
+    @property
+    def key(self) -> ModelKey:
+        return self.manufacturer_key, self.model_key
+
+
 class Component(models.Model):
     """Bauteil mit den 9 Feldern des Altsystems. Ein Produkt hat genau eines."""
 
@@ -196,6 +273,15 @@ class Component(models.Model):
         Part, on_delete=models.PROTECT, related_name="components", verbose_name="Teil"
     )
     position = models.PositiveSmallIntegerField("Position")
+    equipment_model = models.ForeignKey(
+        EquipmentModel,
+        on_delete=models.PROTECT,
+        related_name="components",
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name="Modell",
+    )
     designation = models.CharField("Produktbezeichnung", max_length=200, blank=True)
     standard = models.CharField("gem. EN", max_length=100, blank=True)
     model_name = models.CharField("Produktname", max_length=200, blank=True)
@@ -253,7 +339,7 @@ class Component(models.Model):
 
 
 class Photo(models.Model):
-    """Foto der Ausrüstung: für ein Modell (Hersteller und Produktname) oder für ein Teil (#216).
+    """Foto der Ausrüstung: für ein Modell (#224) oder für ein Teil (#216).
 
     Hilft beim Erkennen, ist aber kein Nachweis: Fotos dürfen ersetzt und gelöscht werden. Ein
     neues Foto ist immer eine neue Zeile, damit seine Adresse wechselt und kein Gerät das alte
@@ -268,8 +354,14 @@ class Photo(models.Model):
         blank=True,
         verbose_name="Teil (eigenes Foto)",
     )
-    manufacturer_key = models.CharField("Hersteller (Vergleichsschlüssel)", max_length=400)
-    model_key = models.CharField("Produktname (Vergleichsschlüssel)", max_length=400)
+    equipment_model = models.OneToOneField(
+        EquipmentModel,
+        on_delete=models.PROTECT,
+        related_name="photo",
+        null=True,
+        blank=True,
+        verbose_name="Modell (Modellfoto)",
+    )
     image = models.FileField("Foto", upload_to="fotos/")
     thumbnail = models.FileField("Vorschau", upload_to="fotos/")
     created_at = models.DateTimeField("angelegt am", default=timezone.now)
@@ -282,14 +374,9 @@ class Photo(models.Model):
         verbose_name_plural = "Fotos"
         constraints = (
             models.CheckConstraint(
-                condition=(Q(part__isnull=False) & Q(manufacturer_key="") & Q(model_key=""))
-                | (Q(part__isnull=True) & ~Q(manufacturer_key="") & ~Q(model_key="")),
-                name="inventory_photo_part_xor_model",
-            ),
-            models.UniqueConstraint(
-                fields=["manufacturer_key", "model_key"],
-                condition=Q(part__isnull=True),
-                name="inventory_photo_model_unique",
+                condition=Q(part__isnull=False, equipment_model__isnull=True)
+                | Q(part__isnull=True, equipment_model__isnull=False),
+                name="inventory_photo_part_or_model",
             ),
             models.CheckConstraint(
                 condition=Q(image__endswith=".jpg") & Q(thumbnail__endswith=".jpg"),

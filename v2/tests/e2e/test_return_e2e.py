@@ -3,12 +3,13 @@
 Ausgabe am Tablet, Rückgabe am Handy mit Sperre; die Detailseite zeigt beide Unterschriften.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import timedelta
 
 import pytest
 from django.utils import timezone
-from playwright.sync_api import Browser, BrowserContext, Page, Playwright, expect
+from playwright.sync_api import Page, Playwright, expect
+from pytest_playwright import CreateContextCallback
 
 from accounts.models import Role
 from lending.models import Loan, LoanStatus
@@ -21,23 +22,21 @@ pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 
 
 @pytest.fixture
-def device(browser: Browser, playwright: Playwright) -> Iterator[Callable[[str], Page]]:
-    """Seiten mit Geräteprofil; alle Kontexte werden am Ende geschlossen."""
-    contexts: list[BrowserContext] = []
+def open_device(
+    new_context: CreateContextCallback, playwright: Playwright
+) -> Callable[[str], Page]:
+    """Seiten mit Geräteprofil; pytest-playwright schließt sie am Ende."""
 
     def open_page(name: str) -> Page:
         profile = dict(playwright.devices[name])
         profile.pop("default_browser_type", None)
-        contexts.append(browser.new_context(**profile))
-        return contexts[-1].new_page()
+        return new_context(**profile).new_page()
 
-    yield open_page
-    for context in contexts:
-        context.close()
+    return open_page
 
 
-def test_reserve_checkout_return(site: str, device: Callable[[str], Page]) -> None:
-    tablet = device("iPad Mini")
+def test_reserve_checkout_return(site: str, open_device: Callable[[str], Page]) -> None:
+    tablet = open_device("iPad Mini")
     lender = sign_in(tablet, site, Role.LENDER)
     part = ready_part("TST-R1", designation="Helm")
     borrower = create_borrower("Kim Beispiel", address="Teststraße 1", email="kim@example.org")
@@ -54,7 +53,7 @@ def test_reserve_checkout_return(site: str, device: Callable[[str], Page]) -> No
     expect(tablet.get_by_text("Ausgegeben: 1 Teil(e).")).to_be_visible()
     assert_fits_width(tablet)
 
-    phone = device("Pixel 7")
+    phone = open_device("Pixel 7")
     phone.context.add_cookies(  # dieselbe Person, anderes Gerät
         [{"name": c["name"], "value": c["value"], "url": site} for c in tablet.context.cookies()]
     )

@@ -14,7 +14,7 @@ from django.utils import timezone
 from accounts.models import Role
 from emergency.binder import _parts as binder_parts
 from inventory.export import parts_for_export, rows
-from inventory.models import EventKind, Part, Photo
+from inventory.models import EquipmentModel, EventKind, Part, Photo
 from inventory.services import create_product, link_document, record_event
 from tests.helpers import adopt_inspection, make_inspector
 
@@ -46,10 +46,9 @@ def add_parts(first: int, last: int) -> None:
         parts.append(part)
         if number % 5 == 0:
             Photo.objects.create(part=part, image="fotos/x.jpg", thumbnail="fotos/x-klein.jpg")
-    for code, _, _ in KINDS:
+    for model in EquipmentModel.objects.all():
         Photo.objects.get_or_create(
-            manufacturer_key="beispiel bergsport",
-            model_key=f"modell {code.lower()}",
+            equipment_model=model,
             defaults={"image": "fotos/m.jpg", "thumbnail": "fotos/m-klein.jpg"},
         )
     *inspected, new, no_ppe = parts
@@ -88,6 +87,7 @@ def few_and_many(action: Callable[[], object]) -> tuple[int, int]:
         ("lending:calendar", True, "Klettergurt"),
         ("inspections:next_due", False, "DAV-HL-G-"),
         ("inventory:part_list", False, "klein.jpg"),  # mit Fotos (#221)
+        ("inventory:model_list", False, "Modell G"),  # Katalog (#224)
     ],
 )
 def test_page_queries_do_not_grow_with_the_parts(

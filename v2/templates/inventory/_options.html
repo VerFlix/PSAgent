@@ -1,5 +1,6 @@
 <fieldset>
   <legend>GAL und PSA</legend>
+  <p class="hint">Hat das Modell (Hersteller und Produktname) schon eine GAL, bekommt das Teil sie von selbst.</p>
   {% for error in options.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
   {% for field in options %}
     {% if field.name == "no_ppe" %}

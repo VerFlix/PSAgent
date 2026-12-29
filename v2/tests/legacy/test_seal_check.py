@@ -30,7 +30,8 @@ from core.append_only import AppendOnlyError
 from core.models import ChainLink
 from inspections.reports import CheckResult, Verdict
 from inspections.signature import SignatureError
-from inventory.models import Document, EventKind, Part
+from inventory import catalog
+from inventory.models import Document, EquipmentModel, EventKind, Part
 from inventory.services import (
     attach_document,
     create_product,
@@ -193,6 +194,22 @@ def test_recorded_changes_are_no_findings(sealed: ImportSeal, expert: User) -> N
     assert result.verdict == Verdict.UNCHANGED, result
     assert "5 seitdem mit Vorgang geändert" in " ".join(result.confirmed)
     assert "Kontaktdaten: 1 seit dem Import geändert (erlaubt, ohne Protokoll)." in result.notes
+
+
+def test_merged_models_are_no_finding(sealed: ImportSeal, expert: User) -> None:
+    """Zusammenführen (#224) erklärt sich über die Stände der Bauteile; versiegelt sind nur sie."""
+    sign(sealed, expert)
+    rows = catalog.overview(EquipmentModel.objects.all())
+    target, source = [row.model for row in sorted(rows, key=lambda row: -row.parts)[:2]]
+    planned = catalog.merge_plan(target, [source])
+    catalog.add_document(
+        target, link_document("https://example.org/gal/modell.pdf", title="GAL"), actor=expert
+    )
+    catalog.apply(catalog.merge_plan(target, [source]), actor=expert)
+
+    result = check()
+
+    assert planned.parts > 0 and result.verdict == Verdict.UNCHANGED, result.findings
 
 
 def test_extension_is_no_finding(sealed: ImportSeal, expert: User) -> None:

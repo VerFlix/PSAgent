@@ -17,6 +17,7 @@ from playwright.sync_api import Locator, Page, expect
 from accounts.models import Role
 from inventory.models import Part, Photo
 from inventory.photos import save_photo
+from inventory.services import update_component
 from lending.models import Loan, LoanStatus
 from lending.services import reserve
 from tests.e2e.conftest import assert_fits_width, sign_in
@@ -58,7 +59,8 @@ def theke(page: Page, site: str) -> Page:
 
 
 def set_model(part: Part) -> None:
-    part.components.update(manufacturer="Beispiel Bergsport", model_name="Modell")
+    values = {"manufacturer": "Beispiel Bergsport", "model_name": "Modell"}
+    update_component(part.components.get(), actor=None, **values)
 
 
 def model_photo(part: Part) -> Photo:

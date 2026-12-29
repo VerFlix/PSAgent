@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}GAL übernehmen{% endblock %}
+{% block content %}
+<h1>GAL für das ganze Modell übernehmen</h1>
+<section class="card wrap">
+  <p>{% include "inventory/_document_link.html" %}</p>
+  <p>Gilt danach für <strong>{{ model }}</strong>: {% if missing %}neu an {{ missing }} Teil{{ missing|pluralize:"en" }} im Bestand und später an jedem neuen Teil{% else %}alle Teile im Bestand haben sie schon, später bekommt sie jedes neue Teil{% endif %}.</p>
+  <p class="message warning">An den Teilen lässt sie sich nicht wieder entfernen. Bitte vorher öffnen und prüfen, ob sie zum Modell passt.</p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="dokument" value="{{ document.pk }}">
+    <button type="submit" name="confirm" value="1" class="primary">Für alle Teile übernehmen</button>
+  </form>
+</section>
+<p><a href="{% url 'inventory:model_detail' model.pk %}#gal">Abbrechen</a></p>
+{% endblock %}

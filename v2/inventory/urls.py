@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from inventory import damage_photo_views, views
+from inventory import catalog_views, damage_photo_views, views
 
 app_name = "inventory"
 
@@ -13,6 +13,16 @@ urlpatterns = [
     path("neu/system/", views.system_create, name="system_create"),
     path("neu/system/bauteilzeile/", views.system_component_row, name="system_component_row"),
     path("gal-zuweisen/", views.gal_assign, name="gal_assign"),
+    path("modelle/", catalog_views.model_list, name="model_list"),
+    path("modelle/neu/", catalog_views.model_create, name="model_create"),
+    path("modelle/zusammenfuehren/", catalog_views.model_merge, name="model_merge"),
+    path("modelle/<int:pk>/", catalog_views.model_detail, name="model_detail"),
+    path("modelle/<int:pk>/bearbeiten/", catalog_views.model_edit, name="model_edit"),
+    path("modelle/<int:pk>/gal/", catalog_views.model_gal_add, name="model_gal_add"),
+    path(
+        "modelle/<int:pk>/gal/entfernen/", catalog_views.model_gal_remove, name="model_gal_remove"
+    ),
+    path("modelle/<int:pk>/loeschen/", catalog_views.model_delete, name="model_delete"),
     path("export/", views.part_export, name="part_export"),
     path("etiketten/", views.part_labels, name="part_labels"),
     path("gal/<int:pk>/", views.document_open, name="document_open"),

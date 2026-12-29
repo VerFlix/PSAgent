@@ -1,0 +1,14 @@
+{# Gleiche Änderungen an Teilen je einmal, mit den betroffenen EI (#224). #}
+<div class="table-scroll"><table class="list">
+  <thead><tr><th>Feld</th><th>{{ old_label }}</th><th>{{ new_label }}</th><th>EI</th></tr></thead>
+  <tbody>
+  {% for change, components in rows %}
+    <tr>
+      <td>{{ change.label }}</td>
+      <td>{{ change.old|default:"–" }}{% if change.only_spaces %} <span class="hint">(andere Leerzeichen)</span>{% endif %}</td>
+      <td><strong>{{ change.new }}</strong></td>
+      <td>{% if components|length > 6 %}<details><summary>{{ components|length }} Bauteile</summary>{% endif %}{% for component in components %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if components|length > 6 %}</details>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>

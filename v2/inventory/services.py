@@ -30,12 +30,14 @@ from inventory.models import (
     Component,
     ComponentRecord,
     Document,
+    EquipmentModel,
     EventKind,
     Part,
     PartEvent,
     PartKind,
     PartRecord,
     RecordKind,
+    model_key,
     normalize_ei,
 )
 
@@ -215,18 +217,29 @@ def _history_problems(
 
 
 def component_problems() -> list[str]:
-    """Bauteile, die nicht zu ihrer festgehaltenen Geschichte passen (#20); leer = in Ordnung."""
+    """Bauteile, die nicht zu ihrer festgehaltenen Geschichte passen (#20); leer = in Ordnung.
+
+    Dazu gehört das Modell (#224): Im Bestand muss es Hersteller und Produktnamen des letzten
+    Stands tragen. Ausgesonderte Teile behalten ihren Text, wenn sich das Modell ändert.
+    """
     history: dict[int, list[ComponentRecord]] = {}
     for entry in ComponentRecord.objects.order_by("id").iterator():
         history.setdefault(entry.component_id, []).append(entry)
+    retired = set(
+        PartEvent.objects.filter(kind=EventKind.RETIRED).values_list("part_id", flat=True)
+    )
     problems = []
-    for component in Component.objects.order_by("pk").iterator():
-        problems += _history_problems(
-            f"Bauteil #{component.pk} (Teil #{component.part_id})",
-            history.get(component.pk, []),
-            component_values(component),
-            _component_label,
-        )
+    components = Component.objects.select_related("equipment_model").order_by("pk")
+    for component in components.iterator():
+        where = f"Bauteil #{component.pk} (Teil #{component.part_id})"
+        records = history.get(component.pk, [])
+        found = _history_problems(where, records, component_values(component), _component_label)
+        if not found and component.part_id not in retired:
+            recorded = _recorded(records[-1], ("manufacturer", "model_name"))
+            model = component.equipment_model
+            if (model.key if model else None) != model_key(**recorded):
+                found.append(f"{where}: Modell passt nicht zu Hersteller und Produktname.")
+        problems += found
     return problems
 
 
@@ -247,6 +260,54 @@ def _add_components(part: Part, components: list[dict[str, Any]], *, actor: User
     for position, fields in enumerate(components, start=1):
         created = Component.objects.create(part=part, position=position, **fields)
         _record(created, RecordKind.CREATED, actor=actor)
+        _assign_model(created, actor=actor)
+
+
+def _assign_model(component: Component, *, actor: User | None) -> None:
+    """Ordnet das Bauteil dem Modell mit seinem Hersteller und Produktnamen zu (#224).
+
+    Ein neues Modell entsteht dabei von selbst. Die GAL des Modells gelten sofort auch für das
+    Teil. Der Text am Bauteil bleibt, wie er eingegeben wurde; eine andere Schreibweise zeigt der
+    Katalog (`inventory.catalog`).
+    """
+    key = model_key(component.manufacturer, component.model_name)
+    former = component.equipment_model
+    if (former.key if former else None) == key:
+        return
+    model = None
+    if key is not None:
+        # Die Sperre hält ein gleichzeitiges Zusammenführen auf, das dieses Modell löschen würde.
+        model, _ = EquipmentModel.objects.select_for_update().get_or_create(
+            manufacturer_key=key[0],
+            model_key=key[1],
+            defaults={
+                "manufacturer": component.manufacturer,
+                "model_name": component.model_name,
+                "standard": component.standard,
+                "created_by": actor,
+            },
+        )
+    component.equipment_model = model
+    component.save(update_fields=["equipment_model"])
+    if model is not None:
+        for document in model.documents.order_by("pk"):
+            attach_document([component.part], document, actor=actor)
+    if former is not None:
+        _remove_leftover(former)
+
+
+def _remove_leftover(model: EquipmentModel) -> None:
+    """Ein Modell ohne Bauteile, GAL und Foto entfällt, z. B. nach einem korrigierten Tippfehler."""
+    locked = EquipmentModel.objects.select_for_update().filter(pk=model.pk).first()
+    if locked is not None and not (
+        locked.components.exists() or locked.documents.exists() or hasattr(locked, "photo")
+    ):
+        locked.delete()
+
+
+def product_name(designation: str | None, model_name: str | None) -> str:
+    """Bezeichnung eines Produkts, wenn niemand eine eigene vergibt, z. B. „Klettergurt Kestrel“."""
+    return " ".join(filter(None, (designation, model_name)))[:200]
 
 
 @transaction.atomic
@@ -260,9 +321,7 @@ def create_product(
 ) -> Part:
     """Legt ein Produkt mit genau einem Bauteil an; Status „neu, nicht freigegeben“."""
     require(actor, Right.MANAGE_PARTS)
-    default_name = " ".join(
-        value for value in (component.get("designation"), component.get("model_name")) if value
-    )
+    default_name = product_name(component.get("designation"), component.get("model_name"))
     part = Part.objects.create(
         kind=PartKind.PRODUCT,
         name=name or default_name or str(component.get("ei", "")),
@@ -407,6 +466,7 @@ def update_component(component: Component, *, actor: User | None, **fields: Any)
         setattr(component, name, fields[name])
     component.save(update_fields=changed)
     _record(component, RecordKind.CHANGED, actor=actor, changed=changed)
+    _assign_model(component, actor=actor)
     return component
 
 
