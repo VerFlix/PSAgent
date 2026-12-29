@@ -82,7 +82,7 @@ exclude = ["migrations/"]
 
 [[tool.mypy.overrides]]
 # django-axes liefert keine Typinformationen.
-module = ["axes.*", "msal.*", "asn1crypto.*"]
+module = ["axes.*", "msal.*", "asn1crypto.*", "gunicorn.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]
