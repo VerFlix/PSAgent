@@ -4,20 +4,22 @@ Künstliche Farbflächen als Fotos. Statt der Kamera bekommt das Feld eine Datei
 die Kamera-App am Handy.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from django.test import override_settings
-from playwright.sync_api import Browser, FileChooser, Locator, Page, Route, expect
+from playwright.sync_api import APIResponse, Browser, FileChooser, Locator, Page, Route, expect
 
 from accounts.models import Role, User
+from core.photo_files import MAX_PHOTOS
 from inspections import services
 from inspections.models import InspectionRound, Outcome, ResultPhoto, ResultPhotoErasure, RoundPhoto
 from inventory.models import Part
 from inventory.services import create_product
 from tests.e2e.conftest import assert_fits_width, sign_in
+from tests.e2e.test_counter_camera_e2e import CAMERA, NO_DETECTOR, show
 from tests.e2e.test_photos_e2e import assert_loaded
 from tests.e2e.test_round_e2e import qualify
 from tests.helpers import make_photo
@@ -232,6 +234,194 @@ def test_no_photo_gets_lost_while_the_box_is_busy(
     answer()
     expect(thumbs(page)).to_have_count(1)
     assert len(opened) == 1
+
+
+def start_two(page: Page, site: str) -> tuple[User, Part, InspectionRound]:
+    """Prüfmodus mit zwei Teilen auf der Liste; zurück kommt das zweite („Bandschlinge“).
+
+    Das erste hat schon ein Ergebnis angekreuzt; ein drittes (EI TST-C) lässt sich noch scannen.
+    """
+    expert, _, round_ = start(page, site)
+    other = create_product({"designation": "Bandschlinge", "ei": "TST-B"})
+    services.collect(round_, other, actor=expert)
+    create_product({"designation": "Karabiner", "ei": "TST-C"})
+    page.reload()
+    card(page, "Klettergurt").get_by_label("in Ordnung", exact=True).check()
+    return expert, other, round_
+
+
+def card(page: Page, name: str) -> Locator:
+    """Ein Teil unter „Noch ohne Ergebnis“, sobald es bedienbar ist (siehe `box`)."""
+    return page.locator("article.round-part:not(.htmx-added *)").filter(has_text=name)
+
+
+def previews(part: Locator) -> Locator:
+    return part.get_by_role("button", name="groß ansehen")
+
+
+def hold(page: Page, url: str, *, answered: bool = False) -> Callable[[], None]:
+    """Hält die Anfrage an `url` an; der Aufruf wartet auf sie und lässt sie durch.
+
+    Mit `answered` hat der Server schon geantwortet, nur im Browser kommt es noch nicht an.
+    """
+    held: list[tuple[Route, APIResponse | None]] = []
+    page.route(url, lambda route: held.append((route, route.fetch() if answered else None)))
+
+    def release() -> None:
+        for _ in range(100):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        route, response = held.pop(0)
+        if response:
+            route.fulfill(response=response)
+        else:
+            route.continue_()
+
+    return release
+
+
+SAVED = "Erfasst (1)"
+SCANNED = "Noch ohne Ergebnis (3)"
+
+
+@pytest.mark.parametrize("trigger", ["Speichern", "Einscannen", "Kamera"])
+def test_open_chooser_keeps_its_photo_when_the_round_is_exchanged(
+    device_page: Page, site: str, photo_files: list[Path], trigger: str
+) -> None:
+    """Speichern oder Scannen tauscht die Runde aus, während bei einem anderen Teil die Auswahl
+    offen ist: Das Foto kommt trotzdem an. Die Kamera scannt auch, wenn die Auswahl schon offen ist.
+    """
+    page = device_page
+    if trigger == "Kamera":
+        page.add_init_script(NO_DETECTOR + CAMERA)
+    _, other, _ = start_two(page, site)
+    part = card(page, "Bandschlinge")
+    part.get_by_label("Kommentar").fill("Naht prüfen")
+    release = hold(page, "**/ergebnis/" if trigger == "Speichern" else "**/scan/", answered=True)
+
+    if trigger == "Speichern":
+        card(page, "Klettergurt").get_by_role("button", name="Speichern").click()
+    elif trigger == "Einscannen":
+        page.get_by_label("EI (tippen").fill("TST-C")
+        page.get_by_role("button", name="Hinzufügen").click()
+    else:
+        page.get_by_role("button", name="Kamera starten").click()
+    with page.expect_file_chooser() as chooser:
+        part.get_by_label("Foto auswählen").click()
+    if trigger == "Kamera":
+        show(page, "https://psagent.example.org/q/TST-C")
+    release()
+    heading = SAVED if trigger == "Speichern" else SCANNED
+    expect(page.get_by_role("heading", name=heading)).to_be_visible()
+    chooser.value.set_files(photo_files[0])
+
+    expect(previews(part)).to_have_count(1)
+    assert_loaded(previews(part).get_by_role("img"))
+    expect(part.get_by_label("Kommentar")).to_have_value("Naht prüfen")
+    assert RoundPhoto.objects.get().entry.part == other
+    assert_fits_width(page)
+
+
+@pytest.mark.parametrize("first", ["Runde", "Foto"])
+def test_upload_during_an_exchange_of_the_round_shows_the_photo(
+    page: Page, site: str, photo_files: list[Path], first: str
+) -> None:
+    """Datei gewählt, bevor die neue Runde da ist: Die Vorschau steht am Ende trotzdem da.
+
+    Der Server hat die Runde schon ohne das Foto geschrieben; `first` kommt zuerst im Browser an.
+    """
+    start_two(page, site)
+    part = card(page, "Bandschlinge")
+    exchange = hold(page, "**/ergebnis/", answered=True)
+    upload = hold(page, "**/teil/*/foto/")
+    card(page, "Klettergurt").get_by_role("button", name="Speichern").click()
+    part.get_by_label("Foto auswählen").set_input_files(photo_files[0])
+    expect(part.get_by_text("Foto wird hochgeladen …")).to_be_visible()
+
+    if first == "Foto":
+        upload()
+        expect(previews(part)).to_have_count(1)
+    exchange()
+    expect(page.get_by_role("heading", name=SAVED)).to_be_visible()
+    if first == "Runde":
+        expect(part.get_by_text("Foto wird hochgeladen …")).to_be_visible()
+        upload()
+
+    expect(previews(part)).to_have_count(1)
+    expect(part.get_by_text("Foto wird hochgeladen …")).to_be_hidden()
+    assert RoundPhoto.objects.count() == 1
+    # Der Kasten geht danach normal weiter.
+    part.get_by_label("Foto auswählen").set_input_files(photo_files[1])
+    upload()
+    expect(previews(part)).to_have_count(2)
+
+
+def test_failed_upload_survives_an_exchange_of_the_round(
+    page: Page, site: str, photo_files: list[Path]
+) -> None:
+    """Kam ein Foto nicht an, nimmt „Speichern“ es auch nach dem Austausch der Runde noch mit."""
+    start_two(page, site)
+    part = card(page, "Bandschlinge")
+    page.route("**/teil/*/foto/", lambda route: route.abort())
+    with page.expect_event("requestfailed"):
+        part.get_by_label("Foto auswählen").set_input_files(photo_files[0])
+    expect(part.get_by_text("Foto wird hochgeladen …")).to_be_hidden()
+
+    card(page, "Klettergurt").get_by_role("button", name="Speichern").click()
+    expect(page.get_by_role("heading", name=SAVED)).to_be_visible()
+    part.get_by_label("in Ordnung", exact=True).check()
+    part.get_by_role("button", name="Speichern").click()
+
+    expect(page.get_by_role("heading", name="Erfasst (2)")).to_be_visible()
+    expect(page.get_by_text("· 1 Foto", exact=True)).to_be_visible()
+    assert RoundPhoto.objects.count() == 1
+
+
+def test_upload_does_not_block_the_chooser_of_another_part(
+    page: Page, site: str, photo_files: list[Path]
+) -> None:
+    _, other, _ = start_two(page, site)
+    first, second = card(page, "Klettergurt"), card(page, "Bandschlinge")
+    upload = hold(page, "**/teil/*/foto/")
+    first.get_by_label("Foto auswählen").set_input_files(photo_files[0])
+    expect(first.get_by_text("Foto wird hochgeladen …")).to_be_visible()
+
+    with page.expect_file_chooser() as chooser:
+        second.get_by_label("Foto auswählen").click()
+    upload()
+    expect(previews(first)).to_have_count(1)
+    chooser.value.set_files(photo_files[1])
+    upload()
+
+    expect(previews(second)).to_have_count(1)
+    assert RoundPhoto.objects.filter(entry__part=other).count() == 1
+
+
+@pytest.mark.parametrize("reason", ["steht nicht mehr auf der Liste", "so viele Fotos wie möglich"])
+def test_photo_without_a_field_is_not_lost_silently(
+    page: Page, site: str, photo_files: list[Path], reason: str
+) -> None:
+    """Ein anderes Gerät nahm das Teil von der Liste oder hat genug Fotos gemacht: Es gibt kein Feld
+    mehr für die offene Auswahl. Dann sagt ein Hinweis, dass das Foto fehlt."""
+    expert, other, round_ = start_two(page, site)
+    with page.expect_file_chooser() as chooser:
+        card(page, "Bandschlinge").get_by_label("Foto auswählen").click()
+    if reason == "steht nicht mehr auf der Liste":
+        services.drop(round_, other, actor=expert)
+    else:
+        for color in ("green", "yellow", "black", "white", "gray")[:MAX_PHOTOS]:
+            services.add_photo(round_, other, make_photo(color), "f.jpg", actor=expert)
+    card(page, "Klettergurt").get_by_role("button", name="Speichern").click()
+    expect(page.get_by_role("heading", name=SAVED)).to_be_visible()
+    count = RoundPhoto.objects.count()
+    chooser.value.set_files(photo_files[0])
+
+    note = page.locator("#runde").get_by_role("alert")
+    expect(note).to_contain_text("Das Foto wurde nicht gespeichert")
+    expect(note).to_contain_text(reason)
+    expect(note).to_be_in_viewport()
+    assert RoundPhoto.objects.count() == count
 
 
 def test_works_without_javascript(browser: Browser, site: str, photo_files: list[Path]) -> None:

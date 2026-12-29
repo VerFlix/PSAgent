@@ -19,6 +19,17 @@
   //   die Sperre sonst mit einem Kommentar auf, der nichts mit ihr zu tun hat.
   // - Hat ein anderes Gerät dasselbe Ergebnis geändert, gilt dessen Stand, nicht eine Mischung.
   var kept = [];
+  var keptBoxes = [];
+  var newer = []; // Foto-Kästen, die neuer sind als die Antwort, auf die die Runde noch wartet
+
+  function warn(place, text) {
+    var note = document.createElement("p");
+    note.className = "message warning";
+    note.setAttribute("role", "alert");
+    note.textContent = text;
+    place.prepend(note);
+    return note;
+  }
 
   function commentField(form) {
     return form.querySelector('input[name="comment"]');
@@ -56,12 +67,8 @@
     var details = form.closest("details");
     if (details) details.open = true;
     if (stored(form) !== entry.stored) {
-      var note = document.createElement("p");
-      note.className = "message warning";
-      note.setAttribute("role", "alert");
-      note.textContent = "Dieses Ergebnis wurde inzwischen an anderer Stelle geändert. Hier steht der "
-        + "neue Stand; nicht gespeicherte Eingaben bitte neu eintragen.";
-      form.prepend(note);
+      warn(form, "Dieses Ergebnis wurde inzwischen an anderer Stelle geändert. Hier steht der "
+        + "neue Stand; nicht gespeicherte Eingaben bitte neu eintragen.");
       return;
     }
     var newLock = lockText(form) && lockText(form) !== entry.lock;
@@ -75,11 +82,51 @@
     });
   }
 
+  // Auch Fotos zum Kommentar (#219) ziehen mit um. Weiß ein Foto-Kasten mehr als die neue Runde,
+  // bleibt er selbst stehen: Lädt er hoch oder entfernt er, gilt ihm die Antwort. Kam ein Foto nicht
+  // an, nimmt „Speichern“ es mit; beim gerade gespeicherten Teil ist das schon geschehen.
+  function ahead(box, sent) {
+    if (box.matches(".htmx-request") || box.querySelector(".htmx-request")) return true;
+    if (newer.includes(box.id)) return true;
+    return box.closest("form") !== sent && Array.from(box.querySelectorAll('input[type="file"]'))
+      .some(function (field) { return field.files.length; });
+  }
+
+  // Eine Auswahl, die beim Austausch offen war, meldet sich noch am alten Feld. Es steht nicht mehr
+  // in der Seite, das Foto wäre ohne Hinweis verloren. Deshalb bekommt es das neue Feld des Teils.
+  // Eine Sperre wie in foto.js reicht hier nicht: Die Kamera scannt auch bei offener Auswahl weiter.
+  function handOver(event) {
+    var old = event.target;
+    if (old.type !== "file" || old.isConnected || !old.files.length) return;
+    var field = document.getElementById(old.id);
+    if (!field) {
+      var box = document.getElementById(old.closest(".photo-box").id);
+      var note = box
+        ? warn(box, "Das Foto wurde nicht gespeichert: Das Teil hat schon so viele Fotos wie möglich.")
+        : warn(document.getElementById("runde"), "Das Foto wurde nicht gespeichert: Das Teil steht "
+          + "nicht mehr auf der Liste.");
+      note.scrollIntoView({ block: "center" });
+      return;
+    }
+    field.files = old.files;
+    window.htmx.process(field); // Von selbst verdrahtet htmx es erst kurz nach dem Austausch.
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
   document.addEventListener("htmx:beforeSwap", function (event) {
     kept = [];
+    keptBoxes = [];
     var round = event.detail.target;
+    if (round.matches(".photo-box") && document.querySelector("form.htmx-request")) {
+      newer.push(round.id);
+    }
     if (round.id !== "runde" || !event.detail.shouldSwap) return;
     var sent = event.detail.requestConfig.elt;
+    round.addEventListener("change", handOver);
+    keptBoxes = Array.from(round.querySelectorAll(".photo-box")).filter(function (box) {
+      return ahead(box, sent);
+    });
+    newer = [];
     round.querySelectorAll("form.result-form").forEach(function (form) {
       var fields = unsaved(form);
       if (!fields.length) return;
@@ -95,7 +142,13 @@
 
   document.addEventListener("htmx:afterSwap", function () {
     var entries = kept;
+    var boxes = keptBoxes;
     kept = [];
+    keptBoxes = [];
+    boxes.forEach(function (box) {
+      var fresh = document.getElementById(box.id);
+      if (fresh) fresh.replaceWith(box);
+    });
     if (!entries.length) return;
     var saved = document.querySelector("#runde .messages .success") !== null;
     entries.forEach(function (entry) {
