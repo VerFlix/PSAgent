@@ -137,15 +137,28 @@ main:focus { outline: none; }
   .menu-account form { padding: 0; text-align: center; }
   .menu-account button.link { min-height: 1.75rem; font-size: 0.8125rem; }
 }
-/* Laptop mit wenig Höhe: alle Punkte passen ohne Scrollen. */
+/* Laptop mit wenig Höhe: alle Punkte passen ohne Scrollen, auch wenn Tabs, Adresszeile und
+   Taskleiste von 768 px nur gut 600 übrig lassen. Die engste Stufe gilt nur bei Mausbedienung,
+   damit die Zeilen am Tablet groß genug zum Tippen bleiben. */
 @media (min-width: 40.01rem) and (max-width: 87.49rem) and (max-height: 46rem) {
   .menu a { min-height: 2.3rem; }
   .menu a .icon { width: 1.15rem; height: 1.15rem; }
   .menu-group + .menu-group { margin-top: 0.2rem; padding-top: 0.2rem; }
+  .side .avatar { display: none; }
+}
+@media (min-width: 40.01rem) and (max-width: 87.49rem) and (max-height: 42.5rem) and (pointer: fine) {
+  .side { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+  .menu a { min-height: 0; padding: 0.05rem 0.1rem; }
+  .menu-account a { min-height: 1.75rem; }
 }
 @media (min-width: 87.5rem) and (max-height: 46rem) {
+  .side { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+  .menu-wide { margin-top: 0.25rem; }
   .menu a { min-height: 2rem; }
   .menu-group + .menu-group { margin-top: 0.35rem; }
+}
+@media (min-width: 87.5rem) and (max-height: 42.5rem) and (pointer: fine) {
+  .menu a { min-height: 1.75rem; }
 }
 
 @media (max-width: 40rem) {
