@@ -780,7 +780,7 @@ def reminder_switch(request: HttpRequest) -> HttpResponse:
     on = request.POST.get("an") == "1"
     reminders.set_enabled(on, actor=_actor(request))
     messages.success(request, f"E-Mail-Erinnerungen für alle {'an' if on else 'aus'}.")
-    return redirect("lending:overview")
+    return redirect("administration")
 
 
 @requires(Right.OVERDUE_DIGEST)

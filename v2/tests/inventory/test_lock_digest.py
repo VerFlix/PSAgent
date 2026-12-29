@@ -367,12 +367,12 @@ def test_test_mail_button(client: Client, switched_on: LockDigestSetting) -> Non
     assert response.status_code == 302 and len(mail.outbox) == 2
 
 
-def test_part_list_links_to_settings_for_admin_only(client: Client) -> None:
+def test_administration_links_to_settings_for_admin_only(client: Client) -> None:
     client.force_login(make_inspector(role=Role.ADMIN))
-    assert SETTINGS in client.get(reverse("inventory:part_list")).content.decode()
+    assert SETTINGS in client.get(reverse("administration")).content.decode()
 
     client.force_login(make_inspector(role=Role.PPE_EXPERT))
-    assert SETTINGS not in client.get(reverse("inventory:part_list")).content.decode()
+    assert SETTINGS not in client.get(reverse("administration")).content.decode()
 
 
 # --- Täglicher Befehl ---

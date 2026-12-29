@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Prüfberichte{% endblock %}
+{% block width %}wide{% endblock %}
 {% block content %}
 <h1>Prüfberichte</h1>
 {% if has_seal %}<p><a href="{% url 'legacy:seal' %}">Import-Siegel des Altbestands</a></p>{% endif %}
-<form method="get" class="card search">
-  {% for field in form %}{% include "inventory/_field.html" %}{% endfor %}
+<form method="get" class="card search filters">
+  {% for field in form %}<div class="field">{% include "inventory/_field.html" %}</div>{% endfor %}
   <button type="submit">Filtern</button>
 </form>
 {% if entries %}

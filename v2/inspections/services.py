@@ -26,7 +26,7 @@ from collections.abc import Iterable
 from datetime import UTC, date, datetime
 
 from django.db import transaction
-from django.db.models import F, OuterRef, Subquery
+from django.db.models import F, OuterRef, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -754,21 +754,24 @@ def cancel_round(round_: InspectionRound, *, actor: User | None, comment: str) -
 # --- Abfragen ---
 
 
-def effective_results(parts: Iterable[Part]) -> dict[int, InspectionResult]:
-    """Je Teil (Schlüssel: Teil-ID) das zuletzt wirksam gewordene, nicht korrigierte Prüfergebnis.
-
-    Eine Abfrage für beliebig viele Teile (#228); Teile ohne wirksame Prüfung fehlen.
-    """
+def _effective() -> QuerySet[InspectionResult]:
+    """Das zuletzt wirksam gewordene, nicht korrigierte Prüfergebnis aller Teile."""
     rounds = RoundEvent.objects.filter(kind__in=EFFECTIVE_KINDS).values("round_id")
-    found = (
-        InspectionResult.objects.filter(
-            part__in=[part.pk for part in parts], round_id__in=rounds, skipped__isnull=True
-        )
+    return (
+        InspectionResult.objects.filter(round_id__in=rounds, skipped__isnull=True)
         .exclude(correction__round_id__in=rounds)
         .annotate(effective_at=_effective_at())
         .order_by("part_id", "-effective_at", "-id")
         .distinct("part_id")
     )
+
+
+def effective_results(parts: Iterable[Part]) -> dict[int, InspectionResult]:
+    """Je Teil (Schlüssel: Teil-ID) das zuletzt wirksam gewordene, nicht korrigierte Prüfergebnis.
+
+    Eine Abfrage für beliebig viele Teile (#228); Teile ohne wirksame Prüfung fehlen.
+    """
+    found = _effective().filter(part__in=[part.pk for part in parts])
     return {result.part_id: result for result in found}
 
 
@@ -787,3 +790,15 @@ def next_inspections_due(parts: Iterable[Part]) -> dict[int, date | None]:
 def next_inspection_due(part: Part) -> date | None:
     """„Nächste Prüfung“ aus der letzten wirksamen Prüfung; None, wenn es keine gibt."""
     return next_inspections_due([part])[part.pk]
+
+
+def overdue_inspections(on: date) -> int:
+    """Wie viele Teile im Bestand ihre nächste Prüfung vor `on` hatten (Zähler im Menü, #286).
+
+    Zählt wie die Liste „Nächste Prüfungen“: auch gesperrte Teile, aber keine ausgesonderten und
+    keine mit „keine PSA“. Die Vorgänge lädt es nur für die überfälligen Teile.
+    """
+    due = _effective().values_list("part_id", "next_due")
+    late = [part_id for part_id, day in due if day is not None and day < on]
+    parts = Part.objects.filter(pk__in=late).prefetch_related("events")
+    return sum(not part.is_retired() and not part.has_no_ppe() for part in parts)

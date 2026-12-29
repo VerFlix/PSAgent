@@ -66,4 +66,4 @@ def test_admin_enrolls_and_signs_in_with_passkey(page: Page, site: str, authenti
 
     logout(page)
     passkey_login(page, site)
-    expect(page.get_by_text("(Admin)")).to_be_visible()
+    expect(page.get_by_role("link", name="(Admin)")).to_be_visible()

@@ -36,6 +36,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | An der Theke anmelden (QR-Code + PIN oder Passwort), dort höchstens Verleiher-Rechte | – | – | ✓ | ✓ | – |
 | Eigene PIN setzen, eigenen QR-Code drucken (Theke) | – | – | ✓ | ✓ | – |
 | Theke einstellen: Art-Kürzel, Schnellzugriff, nach Größe, Vorauswahl der Leihdauer | ✓ | – | – | – | – |
+| Seite „Verwaltung“ öffnen (zeigt nur, was man selbst darf) | ✓ | ✓ | – | – | – |
 | Nutzer, Rollen, Sachkunde-Zertifikate verwalten | ✓ | – | – | – | – |
 | Signierte Einträge ändern oder löschen | niemand | niemand | niemand | niemand | niemand |
 
@@ -64,6 +65,9 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   (Passkey oder, außer für Admin und PSA-Sachkundige, eigenes Passwort), `/healthz` und das
   Skript des Service Workers für die Offline-Kopie der Notfallmappe (`/notbetrieb/sw.js`, ohne
   Daten).
+
+- **Menü** (`psagent/menu.py`, #286): Jeder Punkt fragt das Recht ab, das die Ansicht dahinter mit
+  `requires(Right…)` verlangt. So kann das Menü nicht mehr zeigen, als der Server erlaubt.
 
 ## Festlegungen, die das Konzept offenlässt
 

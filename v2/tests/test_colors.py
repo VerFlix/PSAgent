@@ -25,6 +25,11 @@ PAIRS = [
     ("muted", "neutral-bg"),
     ("muted", "outside-bg"),
     ("muted", "photo-bg"),
+    ("on-menu", "menu"),
+    ("on-menu", "menu-current"),
+    ("menu-muted", "menu"),
+    ("menu-muted", "menu-current"),
+    ("on-notice", "notice"),
     # Links in Hinweisen und Meldungen
     ("accent", "ok-bg"),
     ("accent", "warn-bg"),

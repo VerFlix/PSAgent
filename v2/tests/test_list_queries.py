@@ -82,6 +82,7 @@ def few_and_many(action: Callable[[], object]) -> tuple[int, int]:
 @pytest.mark.parametrize(
     ("view", "with_period", "marker"),
     [
+        ("home", False, "menu-count"),  # Zähler im Menü, auf jeder Seite (#286)
         ("counter:today", False, "Klettergurt"),
         ("lending:new_booking", False, "klein.jpg"),  # mit Fotos (#222)
         ("lending:calendar", True, "Klettergurt"),

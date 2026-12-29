@@ -219,11 +219,16 @@ def test_booking_detail_shows_reminders_and_switch(
     assert "Erinnerungen für diesen Vorgang wieder einschalten" in client.get(url).content.decode()
 
 
-def test_admin_switches_on_overview(client: Client) -> None:
+def test_admin_switches_in_the_administration(client: Client) -> None:
     client.force_login(make_inspector(role=Role.ADMIN, qualified=False))
 
     page = client.get(reverse("lending:overview")).content.decode()
-    client.post(reverse("lending:reminder_switch"), {"an": "0"})
+    before = client.get(reverse("administration")).content.decode()
+    response = client.post(reverse("lending:reminder_switch"), {"an": "0"})
+
+    assert "Erinnerungen ausschalten" in before
+    assert response["Location"] == reverse("administration")
+    assert "Erinnerungen einschalten" in client.get(reverse("administration")).content.decode()
 
     assert "E-Mail-Erinnerungen bei Überfälligkeit: an" in page
     assert not reminders.enabled()
@@ -237,8 +242,8 @@ def test_admin_switches_on_overview(client: Client) -> None:
 def test_switch_view_forbidden_below_admin(role: Role, client: Client) -> None:
     client.force_login(make_inspector(role=role, qualified=False))
 
-    page = client.get(reverse("lending:overview")).content.decode()
+    page = client.get(reverse("administration")).content.decode()
     response = client.post(reverse("lending:reminder_switch"), {"an": "0"})
 
-    assert "Erinnerungen für alle ausschalten" not in page
+    assert "Erinnerungen ausschalten" not in page
     assert response.status_code == 403 and reminders.enabled()
