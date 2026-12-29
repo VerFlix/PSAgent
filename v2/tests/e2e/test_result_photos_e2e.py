@@ -17,7 +17,7 @@ from inspections import services
 from inspections.models import InspectionRound, Outcome, ResultPhoto, ResultPhotoErasure, RoundPhoto
 from inventory.models import Part
 from inventory.services import create_product
-from tests.e2e.conftest import assert_fits_width, sign_in
+from tests.e2e.conftest import assert_fits_width, choose_photo, sign_in
 from tests.e2e.test_photos_e2e import assert_loaded
 from tests.e2e.test_round_e2e import qualify
 from tests.helpers import make_photo
@@ -78,9 +78,9 @@ def test_photo_from_round_to_part_page(
     # Eingaben bleiben stehen, während die Fotos dazukommen und eins wieder verschwindet.
     page.get_by_label("Mangel, sperren").check()
     page.get_by_label("Kommentar (Pflicht").fill("Beinschlaufe links aufgescheuert")
-    box(page).get_by_label("Foto auswählen").set_input_files(red)
+    choose_photo(box(page), red)
     expect(thumbs(page)).to_have_count(1)
-    box(page).get_by_label("Foto auswählen").set_input_files(blue)
+    choose_photo(box(page), blue)
     expect(thumbs(page)).to_have_count(2)
     assert_loaded(thumbs(page).first.get_by_role("img"))
     assert_fits_width(page)
@@ -105,7 +105,7 @@ def test_photo_from_round_to_part_page(
 
     # Bis zum Abschluss lassen sich Fotos auch am erfassten Ergebnis ändern.
     page.get_by_text("Ändern", exact=True).click()
-    box(page).get_by_label("Foto auswählen").set_input_files(blue)
+    choose_photo(box(page), blue)
     expect(page.get_by_text("· 2 Fotos", exact=True)).to_be_visible()
     assert_fits_width(page)
     page.get_by_role("button", name="Runde abschließen").click()
@@ -134,7 +134,7 @@ def test_defect_with_photo_still_needs_a_comment(
 ) -> None:
     start(page, site)
     page.get_by_label("Mangel, sperren").check()
-    box(page).get_by_label("Foto auswählen").set_input_files(photo_files[0])
+    choose_photo(box(page), photo_files[0])
     expect(thumbs(page)).to_have_count(1)
 
     page.get_by_role("button", name="Speichern").click()
@@ -149,7 +149,7 @@ def test_wrong_file_is_explained(page: Page, site: str, tmp_path: Path) -> None:
     (tmp_path / "notiz.pdf").write_bytes(b"%PDF-1.7")
     page.get_by_label("Kommentar (Pflicht").fill("bleibt stehen")
 
-    box(page).get_by_label("Foto auswählen").set_input_files(tmp_path / "notiz.pdf")
+    choose_photo(box(page), tmp_path / "notiz.pdf")
 
     expect(box(page).get_by_role("alert")).to_have_text("notiz.pdf ist kein Foto (JPEG, PNG).")
     expect(page.get_by_label("Kommentar (Pflicht")).to_have_value("bleibt stehen")
@@ -166,7 +166,7 @@ def test_saving_waits_for_the_upload_and_brings_a_failed_one_along(
     page.route("**/teil/*/foto/", lambda route: held.append(route))
     save = page.get_by_role("button", name="Speichern")
 
-    box(page).get_by_label("Foto auswählen").set_input_files(photo_files[0])
+    choose_photo(box(page), photo_files[0])
     expect(page.get_by_text("Foto wird hochgeladen …")).to_be_visible()
     expect(save).to_be_disabled()
     held[0].abort()
@@ -185,7 +185,7 @@ def test_works_without_javascript(browser: Browser, site: str, photo_files: list
     start(page, site)
     page.get_by_label("aussondern", exact=True).check()
     page.get_by_label("Kommentar (Pflicht").fill("Naht gerissen")
-    box(page).get_by_label("Foto auswählen").set_input_files(photo_files)
+    choose_photo(box(page), photo_files)
     page.get_by_role("button", name="Speichern").click()
 
     expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()

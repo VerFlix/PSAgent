@@ -18,7 +18,7 @@ from inventory import damage_photos
 from inventory.models import DamagePhoto, DamagePhotoDraft, EventKind, Part
 from inventory.services import record_event
 from lending.models import Loan, LoanStatus
-from tests.e2e.conftest import assert_fits_width, sign_in
+from tests.e2e.conftest import assert_fits_width, choose_photo, sign_in
 from tests.e2e.test_photos_e2e import assert_loaded
 from tests.e2e.test_round_e2e import qualify
 from tests.e2e.test_theke_e2e import TABLET, ready_part, use_theke_device
@@ -52,7 +52,7 @@ def add(place: Locator | Page, picture: Path) -> None:
     box = place.locator(".photo-box")
     thumbs = box.get_by_role("button", name="groß ansehen")
     before = thumbs.count()
-    box.get_by_label("Foto auswählen").set_input_files(picture)
+    choose_photo(box, picture)
     expect(thumbs).to_have_count(before + 1)
     assert_loaded(thumbs.last.get_by_role("img"))
 
@@ -132,7 +132,7 @@ def test_broken_picture_does_not_stop_the_lock(page: Page, site: str, tmp_path: 
     page.get_by_label("Sichtbarer Schaden").check()
     page.get_by_label("Was ist beschädigt?").fill("Riss an der Schale")
 
-    page.get_by_label("Foto auswählen").set_input_files(broken)
+    choose_photo(page.locator(".photo-box"), broken)
     expect(page.get_by_role("alert").get_by_text("kaputt.jpg ist kein Foto")).to_be_visible()
     page.get_by_role("button", name="Sperren").click()
 
