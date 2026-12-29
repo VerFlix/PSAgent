@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from django.contrib.sessions.backends.base import UpdateError
 from django.contrib.sessions.backends.db import SessionStore as DatabaseStore
+from django.contrib.sessions.exceptions import SessionInterrupted
 from django.contrib.sessions.models import Session
 from django.utils import timezone
 
@@ -107,6 +108,76 @@ def test_deleted_session_stays_deleted() -> None:
     with pytest.raises(UpdateError):
         late.save()
     assert not Session.objects.exists()
+
+
+# --- Ändern unter der Sperre ---
+
+
+def test_exclusive_change_starts_from_the_current_content() -> None:
+    key = new_session(teile=[1])
+    late = SessionStore(key)
+    assert late["teile"] == [1]
+    other = SessionStore(key)
+    other["teile"] = [1, 2]
+    other.save()
+
+    with late.exclusive():
+        late["teile"].append(3)
+
+    assert content_of(key) == {"teile": [1, 2, 3]}
+
+
+def test_later_save_does_not_repeat_the_exclusive_change() -> None:
+    """Am Ende jeder Anfrage speichert Django noch einmal; da ist die Sperre schon frei."""
+    key = new_session(teile=[1])
+    first = SessionStore(key)
+    with first.exclusive():
+        first["teile"].append(2)
+    second = SessionStore(key)
+    with second.exclusive():
+        second["teile"].append(3)
+
+    first.save()
+
+    assert content_of(key) == {"teile": [1, 2, 3]}
+
+
+def test_failed_exclusive_change_saves_nothing() -> None:
+    key = new_session(vorgang=1)
+    session = SessionStore(key)
+
+    with pytest.raises(ValueError, match="Abbruch"), session.exclusive():
+        session["vorgang"] = 2
+        raise ValueError("Abbruch")
+
+    assert content_of(key) == {"vorgang": 1}
+
+
+def test_exclusive_change_keeps_earlier_changes_of_the_same_request() -> None:
+    key = new_session(vorgang=1)
+    session = SessionStore(key)
+    session["neu"] = True
+
+    with session.exclusive():
+        session["vorgang"] = 2
+
+    assert content_of(key) == {"vorgang": 2, "neu": True}
+
+
+@pytest.mark.parametrize("ended", ["abgemeldet", "abgelaufen"])
+def test_exclusive_change_does_not_revive_an_ended_session(ended: str) -> None:
+    key = new_session(vorgang=1)
+    late = SessionStore(key)
+    assert late["vorgang"] == 1
+    if ended == "abgemeldet":
+        SessionStore(key).delete()
+    else:
+        Session.objects.update(expire_date=timezone.now() - timedelta(seconds=1))
+
+    with pytest.raises(SessionInterrupted), late.exclusive():
+        pytest.fail("Der Block darf nicht laufen.")
+
+    assert content_of(key) == {}
 
 
 def test_sessions_of_the_former_store_stay_valid() -> None:

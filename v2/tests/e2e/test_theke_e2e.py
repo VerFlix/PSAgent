@@ -4,6 +4,7 @@ Abläufe aus dem Prototyp: Ausgabe mit Gurtgrößen, Teil per EI-Tastatur, Perso
 Reservierung abholen. Die Unterschrift wird mit der Maus gezeichnet, wie mit Finger oder Stift.
 """
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -11,7 +12,7 @@ from django.conf import settings
 from django.http import HttpResponse
 from django.urls import reverse
 from django.utils import timezone
-from playwright.sync_api import Page, ViewportSize, expect
+from playwright.sync_api import Locator, Page, Route, ViewportSize, expect
 
 from accounts.devices import register_device
 from accounts.models import Role
@@ -150,6 +151,97 @@ def test_checkout_with_belt_sizes(page: Page, site: str) -> None:
     expect(page.get_by_text("Ausgegeben: 2 Teile")).to_be_visible()
     for part in (exact, helmet):
         assert Loan.objects.get(part=part).status == LoanStatus.LENT
+
+
+def open_parts(page: Page, site: str) -> None:
+    """Am Theke-Gerät bis Schritt „Teile“; frei sind drei Helme und Gurte in M und L."""
+    page.set_viewport_size(TABLET)
+    use_theke_device(page, site)
+    sign_in(page, site, Role.LENDER)
+    for number in (1, 2, 3):
+        ready_part(f"DAV-HL-H-{number}", "Kletterhelm")
+    ready_part("DAV-HL-G-1", "Klettergurt", size="M")
+    ready_part("DAV-HL-G-2", "Klettergurt", size="L")
+    page.goto(f"{site}/theke/")
+    page.get_by_role("button", name="Ausgabe").click()
+    choose_period(page, "1 Woche")
+    page.wait_for_load_state("load")
+
+
+def button_starting(page: Page, name: str) -> Locator:
+    """Knopf nach dem Anfang seines Namens; „Hinzufügen“ meint so nicht „Größe M hinzufügen“."""
+    return page.get_by_role("button", name=re.compile(f"^{re.escape(name)}"))
+
+
+def tap_before_the_answer(page: Page, *buttons: str) -> None:
+    """Tippt alle Knöpfe an, bevor die Antwort auf den ersten da ist."""
+    held: list[Route] = []
+
+    def hold_first(route: Route) -> None:
+        if held:
+            route.continue_()
+        else:
+            held.append(route)
+
+    page.route("**/theke/ausgabe/teile/", hold_first)
+    shown = page.locator(".line").count()
+    first, *others = buttons
+    with page.expect_request("**/theke/ausgabe/teile/"):
+        button_starting(page, first).click()
+    for button in others:
+        button_starting(page, button).click()
+    expect(page.locator(".line")).to_have_count(shown)
+    held[0].continue_()
+
+
+HELMET = "Helm eins mehr"
+BELT_M, BELT_L = (f"Klettergurt Größe {size} hinzufügen" for size in "ML")
+
+
+@pytest.mark.parametrize(
+    ("before", "taps", "chosen"),
+    [
+        ([], [HELMET, BELT_M], ["DAV-HL-H-1", "DAV-HL-G-1"]),
+        ([], [HELMET, HELMET, HELMET], ["DAV-HL-H-1", "DAV-HL-H-2", "DAV-HL-H-3"]),
+        ([], [BELT_M, BELT_L], ["DAV-HL-G-1", "DAV-HL-G-2"]),
+        (
+            [HELMET, BELT_M, BELT_L],
+            ["DAV-HL-H-1 entfernen", "DAV-HL-G-1 entfernen"],
+            ["DAV-HL-G-2"],
+        ),
+        ([HELMET, BELT_M], ["DAV-HL-H-1 entfernen", "DAV-HL-H-1 entfernen"], ["DAV-HL-G-1"]),
+    ],
+    ids=["Helm-Gurt", "dreimal-Helm", "Gurt-M-L", "zwei-entfernen", "doppelt-entfernen"],
+)
+def test_quick_taps_all_count(
+    page: Page, site: str, before: list[str], taps: list[str], chosen: list[str]
+) -> None:
+    """Wer nicht auf die Antwort wartet, verliert keinen Klick, und die Seite zeigt, was
+    gespeichert ist."""
+    open_parts(page, site)
+    for number, button in enumerate(before, start=1):
+        page.get_by_role("button", name=button).click()
+        expect(page.locator(".line")).to_have_count(number)
+
+    tap_before_the_answer(page, *taps)
+
+    expect(page.locator(".line strong")).to_have_text(chosen)
+    expect(page.locator(".notice")).to_have_count(0)
+    page.reload()
+    expect(page.locator(".line strong")).to_have_text(chosen)
+
+
+def test_ei_entered_before_the_answer_counts_too(page: Page, site: str) -> None:
+    open_parts(page, site)
+    page.locator("#ei-eingabe").fill("DAV-HL-G-2")
+
+    tap_before_the_answer(page, HELMET, "Hinzufügen")
+
+    chosen = ["DAV-HL-H-1", "DAV-HL-G-2"]
+    expect(page.locator(".line strong")).to_have_text(chosen)
+    expect(page.locator("#ei-eingabe")).to_have_value("DAV-HL-")
+    page.reload()
+    expect(page.locator(".line strong")).to_have_text(chosen)
 
 
 def test_other_part_by_keypad_and_new_person(page: Page, site: str) -> None:
