@@ -30,14 +30,17 @@ class ClubDeviceMiddleware:
         request.club_device = device  # type: ignore[attr-defined]
         if request.user.is_authenticated and _pin_session_elsewhere(request, device):
             logout(request)
-        if device is not None and request.user.is_authenticated:
-            if device.counter and not may_use(request.user, Right.COUNTER_LOGIN):
+        if device is not None and device.counter and request.user.is_authenticated:
+            if not may_use(request.user, Right.COUNTER_LOGIN):
                 # Theke (#126): Admin, PSA-Sachkundige und Viewer melden sich dort nicht an.
                 logout(request)
             else:
-                # Jede Anfrage verlängert um die kurze Frist; ohne Anfrage endet die Sitzung.
-                request.session.set_expiry(settings.PSAGENT_CLUB_DEVICE_IDLE_SECONDS)
-                if device.counter:
-                    # An der Theke höchstens Verleiher-Rechte, auch per Passwort angemeldet.
-                    request.user.counter_cap = True
-        return self.get_response(request)
+                # An der Theke höchstens Verleiher-Rechte, auch per Passwort angemeldet.
+                request.user.counter_cap = True
+        response = self.get_response(request)
+        if device is not None and request.user.is_authenticated:
+            # Jede Anfrage verlängert um die kurze Frist; ohne Anfrage endet die Sitzung. Erst nach
+            # der Ansicht, damit die Frist ab der Anmeldung gilt. Ist sie schon gesetzt, schreibt
+            # `accounts.sessions` nur das Ablaufdatum, nicht den Inhalt.
+            request.session.set_expiry(settings.PSAGENT_CLUB_DEVICE_IDLE_SECONDS)
+        return response
