@@ -9,7 +9,6 @@ Authenticator des Browsers (Chrome DevTools Protocol), nicht von Hardware.
   Nutzerverwaltung bestätigt (#95).
 - `device_page` öffnet eine Seite als Desktop, Handy oder Tablet (#13: mobile Ansicht);
   `assert_fits_width` prüft, dass nichts seitlich übersteht.
-- `choose_photo(box, photos)` wählt Fotos im Foto-Kasten aus, sobald htmx ihn eingebunden hat.
 - Jeder Oberflächen-PR bringt seinen Browser-Test mit, für Verleih und Prüfmodus auch auf
   Handy und Tablet.
 """
@@ -24,7 +23,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from django.conf import settings
 from django.test import Client, override_settings
-from playwright.sync_api import BrowserType, Locator, Page, Playwright, expect
+from playwright.sync_api import BrowserType, Page, Playwright
 from pytest_django.live_server_helper import LiveServer
 from pytest_playwright import CreateContextCallback
 
@@ -127,22 +126,6 @@ def assert_fits_width(page: Page) -> None:
         "document.documentElement.scrollWidth - document.documentElement.clientWidth"
     )
     assert overflow <= 0, f"Seite ist {overflow}px breiter als der Bildschirm: {page.url}"
-
-
-def wait_for_htmx(page: Page) -> None:
-    """Wartet, bis htmx neue Inhalte fertig eingebunden hat.
-
-    htmx setzt sie sofort in die Seite, reagiert auf ihre Felder und Knöpfe aber erst rund 20 ms
-    später. So schnell ist nur ein Test; seine Eingabe ginge sonst verloren.
-    """
-    page.wait_for_load_state()
-    expect(page.locator(".htmx-added, .htmx-settling")).to_have_count(0)
-
-
-def choose_photo(box: Locator, photos: Path | list[Path]) -> None:
-    """„Foto auswählen“ im Foto-Kasten (templates/photos/_box.html)."""
-    wait_for_htmx(box.page)
-    box.get_by_label("Foto auswählen").set_input_files(photos)
 
 
 def drawn(page: Page) -> bool:
