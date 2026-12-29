@@ -220,6 +220,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Sitzungen laufen nach 8 Stunden ab; am Vereins-Tablet kommt später ein
 # kürzeres Abmelden nach jedem Vorgang dazu (Konzept, Abschnitt 5).
 SESSION_COOKIE_AGE = 60 * 60 * 8
+# Wie Djangos Datenbank-Sitzungen, schreibt aber beim Verlängern nur das Ablaufdatum.
+SESSION_ENGINE = "accounts.sessions"
 
 # Grundschutz in allen Umgebungen
 X_FRAME_OPTIONS = "DENY"
