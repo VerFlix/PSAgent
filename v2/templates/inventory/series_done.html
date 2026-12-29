@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Serie angelegt{% endblock %}
+{% block content %}
+<h1>{{ parts|length }} Teil{{ parts|length|pluralize:"e" }} angelegt</h1>
+<p>Neu, nicht freigegeben: Verleihbar sind sie erst nach der ersten PSA-Prüfung.</p>
+<form method="get" action="{% url 'inventory:part_labels' %}" class="card">
+  <h2>QR-Etiketten</h2>
+  {% for part in parts %}<input type="hidden" name="teil" value="{{ part.pk }}">{% endfor %}
+  <p>Alle Etiketten der Serie in einem Druck, der Reihe nach. A4-Bogen mit 65 Etiketten 38 x 21,2 mm (z. B. Avery Zweckform 3666).</p>
+  <label for="label-start">Erstes freies Etikett auf dem Bogen</label>
+  <input id="label-start" name="start" type="number" min="1" max="65" value="1">
+  <button type="submit" class="primary">QR-Etiketten (PDF)</button>
+</form>
+<section class="card wrap">
+  <h2>Teile</h2>
+  <div class="table-scroll"><table class="list">
+    <thead><tr><th>EI</th><th>Seriennummer</th><th>Größe</th></tr></thead>
+    <tbody>
+    {% for part in parts %}{% for component in part.components.all %}
+      <tr><td><a href="{% url 'inventory:part_detail' part.pk %}">{{ component.ei }}</a></td><td>{{ component.serial_number|default:"–" }}</td><td>{{ component.get_size_display|default:"–" }}</td></tr>
+    {% endfor %}{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<p>{% if model %}<a href="{% url 'inventory:model_detail' model.pk %}">Zum Modell {{ model }}</a> · {% endif %}<a href="{% url 'inventory:series_create' %}">Weitere Serie anlegen</a> · <a href="{% url 'inventory:part_list' %}">Zur Teileliste</a></p>
+{% endblock %}
