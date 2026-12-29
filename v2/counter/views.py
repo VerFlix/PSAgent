@@ -22,7 +22,7 @@ from accounts.devices import finish_operation
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from counter import config, kinds, stock
-from counter.cart import Cart, Line, clear, load, save
+from counter.cart import Cart, Line, change, clear, load, save
 from counter.forms import ContactForm, PersonForm
 from inventory.models import Part
 from inventory.photos import photos_for
@@ -178,8 +178,9 @@ def checkout_period(request: HttpRequest) -> HttpResponse:
         if isinstance(end, str):
             messages.error(request, end)
         else:
-            cart.end = end
-            save(request, cart)
+            with change(request) as cart:
+                if not cart.reservation:
+                    cart.end = end
             return redirect("counter:checkout_parts")
     chosen = cart.end or today + timedelta(days=config.default_days())
     options = [
@@ -240,10 +241,11 @@ def _change_parts(cart: Cart, end: date, post: QueryDict) -> Notice | None:
         return None
 
     if "entfernen" in post:
-        row = _int(post, "entfernen")
-        if row is None or row >= len(cart.lines):
-            return LINE_GONE
-        del cart.lines[row]
+        # Das Teil, nicht die Zeilennummer: Zeilen rücken nach, wenn inzwischen eine wegfiel. Fehlt
+        # es schon, war der Knopf doppelt angetippt; dann ist nichts mehr zu tun.
+        line = _line_of(cart, _int(post, "entfernen"))
+        if line is not None:
+            cart.lines.remove(line)
         return None
 
     if "tauschen" in post:
@@ -391,18 +393,20 @@ def _parts_context(cart: Cart, end: date) -> dict[str, Any]:
 def checkout_parts(request: HttpRequest) -> HttpResponse:
     """Schritt 2: Teile. Schnellzugriff (Gurt nach Größe, Klettersteigset, Helm), Tauschen,
     „Anderes Teil“ per EI oder Kamera."""
-    cart = load(request)
+    notice = None
+    if request.method == "POST":
+        with change(request) as cart:
+            if cart.end is not None and not cart.reservation:
+                notice = _change_parts(cart, cart.end, request.POST)
+    else:
+        cart = load(request)
     if cart.reservation:
         return redirect("counter:checkout_borrower")
     if cart.end is None:
         return redirect("counter:checkout_period")
-    notice = None
-    if request.method == "POST":
-        notice = _change_parts(cart, cart.end, request.POST)
-        save(request, cart)
-        if not _htmx(request):
-            _tell(request, notice)
-            return redirect("counter:checkout_parts")
+    if request.method == "POST" and not _htmx(request):
+        _tell(request, notice)
+        return redirect("counter:checkout_parts")
     context = {**_parts_context(cart, cart.end), "notice": notice}
     return render(request, "counter/parts.html", context)
 
@@ -511,10 +515,11 @@ def part_suggestions(request: HttpRequest) -> HttpResponse:
 
 
 def _change_borrower(
-    request: HttpRequest, cart: Cart, borrower: Borrower | None
+    request: HttpRequest, cart: Cart
 ) -> tuple[Notice | None, ContactForm | None, PersonForm | None]:
     post = request.POST
     actor = _actor(request)
+    borrower = _borrower_of(cart)
     if "waehlen" in post and not cart.reservation:
         pk = _int(post, "waehlen")
         chosen = Borrower.objects.filter(pk=pk, contact__isnull=False).first() if pk else None
@@ -559,16 +564,18 @@ def _change_borrower(
 def checkout_borrower(request: HttpRequest) -> HttpResponse:
     """Schritt 3: Entleiher per Mitgliedsausweis, Namenssuche oder neu; Kontaktdaten wie am PC
     bestätigen („seit … unverändert (nachgefragt)“) oder neu eintragen."""
-    cart = load(request)
+    notice = contact_form = person_form = None
+    if request.method == "POST":
+        with change(request) as cart:
+            if _parts_ready(cart):
+                notice, contact_form, person_form = _change_borrower(request, cart)
+    else:
+        cart = load(request)
     if not _parts_ready(cart):
         return redirect("counter:checkout_parts" if cart.end else "counter:checkout_period")
-    contact_form = person_form = None
-    if request.method == "POST":
-        notice, contact_form, person_form = _change_borrower(request, cart, _borrower_of(cart))
-        save(request, cart)
-        if contact_form is None and person_form is None:
-            _tell(request, notice)
-            return redirect("counter:checkout_borrower")
+    if request.method == "POST" and contact_form is None and person_form is None:
+        _tell(request, notice)
+        return redirect("counter:checkout_borrower")
     borrower = _borrower_of(cart)
     contact = BorrowerContact.objects.get(borrower=borrower) if borrower else None
     context = {
