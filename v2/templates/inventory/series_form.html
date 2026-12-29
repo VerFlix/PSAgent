@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Serie anlegen{% endblock %}
+{% block head %}<script src="{% static 'js/serie.js' %}" defer></script>{% endblock %}
+{% block content %}
+<h1>Serie anlegen{% if model %}: {{ model }}{% endif %}</h1>
+<form method="post" action="{% url 'inventory:series_create' %}" data-series>
+  {% csrf_token %}
+  {# Enter löst immer den ersten Absende-Knopf aus. Weil er deaktiviert ist, legt ein Scan auch dann nichts an, wenn serie.js noch nicht geladen ist. #}
+  <button type="submit" disabled hidden></button>
+  {% if form.errors or rows.total_error_count %}<p class="message error" role="alert">Es ist noch nichts angelegt. Bitte die rot markierten Stellen prüfen.</p>{% endif %}
+  {% for error in form.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+  {% for error in rows.non_form_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+  <section class="card wrap">
+    <h2>Für alle Teile</h2>
+    {% for field in form %}
+      {% if field.is_hidden %}{{ field }}{% else %}{% include "inventory/_field.html" %}{% endif %}
+    {% endfor %}
+    {% if model %}
+      {% if documents %}
+      <p>GAL vom Modell: {% for document in documents %}{% include "inventory/_document_link.html" %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+      {% else %}
+      <p class="message warning">Das Modell hat noch keine GAL. Du kannst sie später <a href="{% url 'inventory:model_detail' model.pk %}#gal">am Modell</a> hinterlegen; sie gilt dann auch für diese Teile.</p>
+      {% endif %}
+    {% endif %}
+  </section>
+  <section class="card">
+    <h2>Je Teil</h2>
+    {{ rows.management_form }}
+    <p class="hint">Enter springt zur nächsten Zeile, auch mit einem Handscanner. Fehlt ein Teil, die EI in seiner Zeile leeren.</p>
+    <table class="list series">
+      <thead><tr><th>Nr.</th><th>EI</th><th>Seriennummer</th><th>Größe</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <th scope="row">{{ forloop.counter }}</th>
+          {% for field in row %}
+          <td><label for="{{ field.id_for_label }}">{% if field.name == "ei" %}EI{% else %}{{ field.label }}{% endif %}<span class="visually-hidden">, Teil {{ forloop.parentloop.counter }}</span></label>
+            {{ field }}
+            {% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}</td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p id="series-end" tabindex="-1">Neue Teile sind erst nach der ersten PSA-Prüfung verleihbar. Die QR-Etiketten kommen im nächsten Schritt.</p>
+    <button type="submit" class="primary">Alle anlegen</button>
+  </section>
+</form>
+<p><a href="{% url 'inventory:series_create' %}{% if model %}?modell={{ model.pk }}{% endif %}">Zurück zur Auswahl</a></p>
+{% endblock %}

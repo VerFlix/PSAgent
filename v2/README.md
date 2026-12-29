@@ -104,6 +104,12 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   (z. B. ältere Ausgabe) bleibt, bis jemand die Norm am Modell ändert oder die Teile ausdrücklich
   angleicht. Ähnliche Schreibweisen schlägt die Liste vor, zusammen führt sie nur, wer das
   bestätigt. Eine GAL am Modell gilt für alle vorhandenen und neuen Teile.
+- Serie anlegen (#224, `/teile/neu/serie/`, ab Trainer): gleiche Teile eines Modells in einem Schritt,
+  höchstens 50. Man wählt Modell, Art und Anzahl; die EIs schlägt PSAgent nach der höchsten
+  vergebenen Nummer der Art vor (ausgesonderte zählen mit), jede ist änderbar. Je Teil kommen
+  Seriennummer und bei Bedarf eine eigene Größe dazu; Enter springt zur nächsten Zeile, auch mit
+  einem Handscanner. Es entstehen alle Teile oder keines, alle „neu, nicht freigegeben“; „keine PSA“
+  gibt es nur am einzelnen Teil. Danach kommen alle QR-Etiketten in einem PDF.
 - Mitgliedsausweis (#125): Der Strichcode des DAV-Ausweises findet bei Reservierung und Ausgabe
   die verbundene Person (Suchfeld, Handscanner oder Kamera des Tablets). Gespeichert ist nur die
   Mitgliedsnummer (Sektion/Ortsgruppe/Mitglied, 11 Ziffern), lokal am Entleiher. Der Strichcode
