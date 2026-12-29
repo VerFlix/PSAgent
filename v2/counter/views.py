@@ -241,11 +241,11 @@ def _change_parts(cart: Cart, end: date, post: QueryDict) -> Notice | None:
         return None
 
     if "entfernen" in post:
-        # Das Teil, nicht die Zeilennummer: Zeilen rücken nach, wenn inzwischen eine wegfiel.
+        # Das Teil, nicht die Zeilennummer: Zeilen rücken nach, wenn inzwischen eine wegfiel. Fehlt
+        # es schon, war der Knopf doppelt angetippt; dann ist nichts mehr zu tun.
         line = _line_of(cart, _int(post, "entfernen"))
-        if line is None:
-            return LINE_GONE
-        cart.lines.remove(line)
+        if line is not None:
+            cart.lines.remove(line)
         return None
 
     if "tauschen" in post:

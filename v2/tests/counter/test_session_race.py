@@ -223,7 +223,8 @@ def test_removing_two_lines_at_once_removes_these_two(theke: Client, parts: None
     assert chosen_eis(theke) == ["DAV-HL-B-7"]
 
 
-def test_removing_a_line_twice_says_so(theke: Client, parts: None) -> None:
+def test_removing_a_line_twice_removes_only_this_one(theke: Client, parts: None) -> None:
+    """„Entfernen“ doppelt angetippt: Das Teil ist schon weg, mehr war nicht gewollt."""
     start(theke)
     theke.post(PARTS, HELMET)
     theke.post(PARTS, BELT)
@@ -232,7 +233,7 @@ def test_removing_a_line_twice_says_so(theke: Client, parts: None) -> None:
 
     page = theke.post(PARTS, removal, follow=True).content.decode()
 
-    assert "Diese Zeile gibt es nicht mehr." in page
+    assert "gibt es nicht mehr" not in page
     assert chosen_eis(theke) == ["DAV-HL-G-1"]
 
 
