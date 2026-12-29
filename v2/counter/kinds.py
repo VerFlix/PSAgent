@@ -13,12 +13,13 @@ Theke über „Anderes Teil“ aus.
 """
 
 import re
+from itertools import count, islice
 
 from django.conf import settings
 from django.db.models import QuerySet
 
 from counter import config
-from inventory.models import Part, normalize_ei
+from inventory.models import Component, Part, normalize_ei
 
 Kind = config.Kind
 
@@ -63,7 +64,24 @@ def sort_key(ei: str) -> tuple[str, int, str]:
     return (match.group(1), int(match.group(2)), normalize_ei(ei))
 
 
+def _key_start(kind: Kind) -> str:
+    return normalize_ei(f"{ei_prefix()}{kind.code}-")
+
+
 def parts_of(kind: Kind) -> QuerySet[Part]:
     """Alle Teile mit einem Bauteil dieser Art (auch gesperrte; frei ist eine eigene Frage)."""
-    start = normalize_ei(f"{ei_prefix()}{kind.code}-")
-    return Part.objects.filter(components__ei_key__startswith=start).distinct()
+    return Part.objects.filter(components__ei_key__startswith=_key_start(kind)).distinct()
+
+
+def next_eis(kind: Kind, amount: int, *, start: int | None = None) -> list[str]:
+    """Freie EIs dieser Art für neue Teile (#224): ab `start`, sonst nach der höchsten Nummer.
+
+    Vergebene Nummern werden übersprungen, auch die ausgesonderter Teile und solche mit Zusatz
+    (`DAV-HL-H-31-B`).
+    """
+    keys = Component.objects.filter(ei_key__startswith=_key_start(kind))
+    # `sort_key` liefert für EIs in anderer Schreibweise die Nummer 0.
+    used = {sort_key(ei)[1] for ei in keys.values_list("ei_key", flat=True)}
+    first = max(used, default=0) + 1 if start is None else start
+    free = (number for number in count(first) if number not in used)
+    return [f"{ei_prefix()}{kind.code}-{number}" for number in islice(free, amount)]

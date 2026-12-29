@@ -229,3 +229,20 @@ ol.timeline li.timeline-verleih { border-left: 3px solid #b7791f; margin-left: -
 .touch main a.photo, .touch main a.thumb { display: flex; line-height: normal; }
 .touch .file-button { min-height: 3rem; font-size: 1.1rem; }
 .touch .list td, .touch .list th { padding: 0.6rem; }
+
+/* Serienanlage (#224): am PC eine Tabelle, am Handy je Teil ein Block mit Beschriftungen. */
+.series label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.series td { vertical-align: top; }
+.series td .error { margin: 0.25rem 0 0; }
+@media (max-width: 40rem) {
+  .series, .series tbody { display: block; }
+  .series thead { display: none; }
+  .series tr { display: grid; grid-template-columns: 2rem minmax(0, 4fr) minmax(0, 3fr); padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+  .series tr > * { border: 0; }
+  .series tr > :nth-child(1) { grid-row: 1 / span 2; }
+  .series tr > :nth-child(2) { grid-column: 2; }
+  .series tr > :nth-child(3) { grid-column: 2 / span 2; grid-row: 2; }
+  .series tr > :nth-child(4) { grid-column: 3; grid-row: 1; }
+  .series select { padding-inline: 0.4rem 0; }
+  .series label { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; margin: 0; }
+}

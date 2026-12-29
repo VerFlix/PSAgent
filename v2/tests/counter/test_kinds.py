@@ -4,7 +4,10 @@ import pytest
 from django.test import override_settings
 
 from counter import kinds
+from inventory.models import EventKind
+from inventory.services import record_event
 from tests.counter.conftest import MakePart
+from tests.helpers import make_inspector
 
 pytestmark = pytest.mark.django_db
 
@@ -58,3 +61,28 @@ def test_parts_of_a_kind(make_part: MakePart) -> None:
     belt_kind = kinds.by_code("G")
     assert belt_kind is not None
     assert list(kinds.parts_of(belt_kind)) == [belt]
+
+
+def next_eis(code: str, count: int, **options: int) -> list[str]:
+    kind = kinds.by_code(code)
+    assert kind is not None
+    return kinds.next_eis(kind, count, **options)
+
+
+def test_next_eis_follow_the_highest_number(make_part: MakePart) -> None:
+    """Serienanlage (#224): Lücken bleiben frei, andere Arten und Schreibweisen zählen nicht."""
+    assert next_eis("G", 2) == ["DAV-HL-G-1", "DAV-HL-G-2"]
+    for ei in ("DAV-HL-G-9", "dav-hl-g-0143", "DAV-HL-GX-900", "DAV-HL-G-alt-950"):
+        make_part(ei, designation="Klettergurt")
+
+    assert next_eis("G", 3) == ["DAV-HL-G-144", "DAV-HL-G-145", "DAV-HL-G-146"]
+
+
+def test_next_eis_never_reuse_a_number(make_part: MakePart) -> None:
+    """Auch ausgesonderte Teile behalten ihre EI; eine Nummer mit Zusatz gilt als vergeben."""
+    retired = make_part("DAV-HL-H-12")
+    record_event(retired, EventKind.RETIRED, actor=make_inspector(), comment="Test, Riss")
+    make_part("DAV-HL-H-3-B")
+
+    assert next_eis("H", 1) == ["DAV-HL-H-13"]
+    assert next_eis("H", 3, start=2) == ["DAV-HL-H-2", "DAV-HL-H-4", "DAV-HL-H-5"]

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Serie anlegen{% endblock %}
+{% block content %}
+<h1>Serie anlegen</h1>
+<p>Legt mehrere gleiche Teile in einem Schritt an, z. B. zwölf neue Gurte. Hersteller, Produktname und GAL kommen vom Modell.</p>
+{% if has_models %}
+<form method="get" class="card">
+  {% for field in form %}{% include "inventory/_field.html" %}{% endfor %}
+  <button type="submit" class="primary">Weiter</button>
+</form>
+<p>Modell nicht dabei? <a href="{% url 'inventory:model_create' %}">Modell anlegen</a></p>
+{% else %}
+<p class="card">Es gibt noch kein Modell. <a href="{% url 'inventory:model_create' %}">Modell anlegen</a></p>
+{% endif %}
+<p><a href="{% url 'inventory:part_list' %}">Zurück zur Teileliste</a></p>
+{% endblock %}

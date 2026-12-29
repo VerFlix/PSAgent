@@ -3,7 +3,7 @@
 {% block content %}
 <h1>{{ model }}</h1>
 <p>Modell · {{ parts }} Teil{{ parts|pluralize:"e" }} im Bestand{% if retired %} · {{ retired }} ausgesondert{% endif %}</p>
-<p class="actions"><a href="{% url 'inventory:model_edit' model.pk %}">Bearbeiten</a> <a href="{% url 'inventory:model_list' %}">Alle Modelle</a></p>
+<p class="actions"><a href="{% url 'inventory:model_edit' model.pk %}">Bearbeiten</a> <a href="{% url 'inventory:series_create' %}?modell={{ model.pk }}">Teile in Serie anlegen</a> <a href="{% url 'inventory:model_list' %}">Alle Modelle</a></p>
 
 <section class="card wrap">
   <h2>Angaben</h2>

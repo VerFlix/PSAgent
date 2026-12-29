@@ -40,7 +40,7 @@ class ComponentForm(_ModelForm):
 
     class Meta:
         model = Component
-        fields = COMPONENT_FIELDS
+        fields: ClassVar[tuple[str, ...]] = COMPONENT_FIELDS
         widgets: ClassVar[dict[str, forms.Widget]] = {
             "purchase_date": IsoDateInput(),
             "first_use_date": IsoDateInput(),

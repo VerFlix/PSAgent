@@ -188,6 +188,9 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   eine andere Norm am Teil ändert sich nur mit der Norm am Modell oder durch „angleichen“.
   Am Modell stehen nur Hersteller, Produktname, Norm und GAL; EI, Herstellungsjahr und Datum 1.
   Einsatz bleiben am Bauteil und brauchen weiter gültige Sachkunde.
+- Serie anlegen (#224, Felix, 29.12.2026): gehört zu „Teile anlegen …“ (ab Trainer/Materialwart),
+  ohne Sachkunde wie beim einzelnen Teil. „keine PSA“ gibt es für eine Serie nicht, auch nicht mit
+  gültiger Sachkunde; alle Teile sind „neu, nicht freigegeben“.
 - Befundfotos (#219, Felix, 23.12. und 27.12.2026): Fotos zum Kommentar eines Prüfergebnisses
   nimmt nur die prüfende Person in ihrer offenen Runde auf (Recht „Prüfungsrunde …“, mit gültiger
   Sachkunde). Nach dem Abschluss lassen sie sich nicht mehr hinzufügen oder entfernen. Sobald die
