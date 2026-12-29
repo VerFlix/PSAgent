@@ -1,7 +1,7 @@
 {# Auswahl zu „Tauschen“ (#218), per htmx nachgeladen; static/js/foto.js öffnet und schließt sie. #}
 {% if notice %}{% include "counter/_notice.html" %}{% else %}
 <dialog class="photo-dialog swap" aria-labelledby="tauschen-titel" data-photo-auto>
-  <form method="post" action="{% url 'counter:checkout_parts' %}" hx-post="{% url 'counter:checkout_parts' %}" hx-target="#schritt" hx-select="#schritt" hx-swap="outerHTML" hx-sync="this:drop">
+  <form method="post" action="{% url 'counter:checkout_parts' %}" hx-post="{% url 'counter:checkout_parts' %}" hx-target="#schritt" hx-select="#schritt > *" hx-swap="innerHTML" hx-sync="this:drop">
     {% csrf_token %}
     <input type="hidden" name="tauschen" value="{{ line.part }}">
     <div class="swap-head">

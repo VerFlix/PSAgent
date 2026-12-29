@@ -54,7 +54,9 @@ def start(page: Page, site: str) -> tuple[User, Part, InspectionRound]:
 
 
 def box(page: Page) -> Locator:
-    return page.locator(".photo-box")
+    """Der Fotokasten, sobald er bedienbar ist: htmx fügt den neuen erst ein und verdrahtet ihn
+    20 ms später. Eine Datei, die der Test in dieser Lücke wählt, würde nie hochgeladen."""
+    return page.locator(".photo-box:not(.htmx-added, .htmx-added *)")
 
 
 def thumbs(page: Page) -> Locator:

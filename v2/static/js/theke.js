@@ -50,6 +50,23 @@
     if (list) list.replaceChildren();
   });
 
+  // Schritt „Teile“: Jeder Klick zählt, auch wenn die Antwort auf den vorigen noch fehlt (schnell
+  // zweimal „Helm +“). Ein Formular mit eigenem `hx-post` könnte nicht warten: Die Antwort auf den
+  // ersten Klick tauscht es aus, und htmx verwirft dann den zweiten ohne Meldung. Deshalb schickt
+  // `#schritt` ab, das stehen bleibt, der Reihe nach (`hx-sync`) und mit den Werten vom Klick.
+  var step = document.getElementById("schritt");
+  if (step) {
+    step.addEventListener("submit", function (event) {
+      if (event.defaultPrevented) return; // Die Auswahl zu „Tauschen“ schickt htmx selbst ab.
+      event.preventDefault();
+      var values = Object.fromEntries(new FormData(event.target));
+      if (event.submitter) values[event.submitter.name] = event.submitter.value;
+      window.htmx.ajax("POST", event.target.action, {
+        source: step, target: step, select: "#schritt > *", swap: "innerHTML", values: values,
+      });
+    });
+  }
+
   var start = document.querySelector("[data-qr-start]");
   var stop = document.querySelector("[data-qr-stop]");
   var status = document.querySelector("[data-qr-status]");

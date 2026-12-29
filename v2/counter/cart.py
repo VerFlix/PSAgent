@@ -4,13 +4,21 @@ Gespeichert sind nur Verweise (Teil- und Entleiher-Nummern) und das Rückgabedat
 Personendaten. Neue Personen und neue Kontaktdaten gehen sofort über die Services in die
 Datenbank. Die Sitzung endet am Vereinsgerät nach dem Vorgang und nach 3 Minuten Pause; damit
 verschwindet auch der Vorgang.
+
+Zwei schnell nacheinander angetippte Kacheln sind zwei Anfragen zur selben Zeit. Wer den Vorgang
+ändert, nimmt deshalb `change`; sonst gälte nur die letzte Anfrage. `save` und `clear` ersetzen oder
+verwerfen ihn ganz und brauchen den alten Stand nicht.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any
 
 from django.http import HttpRequest
+
+from accounts.sessions import SessionStore
 
 SESSION_KEY = "psagent_theke_ausgabe"
 
@@ -55,10 +63,26 @@ class Cart:
 
 
 def load(request: HttpRequest) -> Cart:
+    """Der Vorgang zum Anzeigen, Stand vom Beginn der Anfrage. Zum Ändern: `change`."""
     return Cart.from_session(request.session.get(SESSION_KEY))
 
 
+@contextmanager
+def change(request: HttpRequest) -> Iterator[Cart]:
+    """Der Vorgang zum Ändern: gesperrt, frisch gelesen, am Ende des Blocks gespeichert.
+
+    Er kann anders aussehen als auf der Seite, von der die Anfrage kommt. Ob die Änderung noch
+    passt (Dauer gewählt, keine Reservierung), deshalb im Block prüfen.
+    """
+    assert isinstance(request.session, SessionStore)  # noqa: S101 – SESSION_ENGINE
+    with request.session.exclusive():
+        cart = load(request)
+        yield cart
+        save(request, cart)
+
+
 def save(request: HttpRequest, cart: Cart) -> None:
+    """Ersetzt den Vorgang als Ganzes, egal was vorher galt."""
     request.session[SESSION_KEY] = cart.to_session()
 
 
