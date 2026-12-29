@@ -455,9 +455,10 @@ def attach_document(parts: list[Part], document: Document, *, actor: User | None
     require(actor, Right.MANAGE_PARTS)
     if not parts:
         raise InventoryError("Keine Teile ausgewählt.")
-    ids = [part.pk for part in parts]
-    list(Part.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
-    retired = [str(part) for part in parts if part.is_retired()]
+    # Die Vorgänge erst nach der Sperre lesen: `parts` kann schon länger geladen sein.
+    locked = Part.objects.select_for_update().filter(pk__in=[part.pk for part in parts])
+    current = locked.prefetch_related("events").order_by("pk")
+    retired = [str(part) for part in current if part.is_retired()]
     if retired:
         raise InventoryError(f"Ausgesondert, keine Änderungen möglich: {', '.join(retired)}.")
     added = 0
@@ -487,8 +488,7 @@ def update_component(component: Component, *, actor: User | None, **fields: Any)
         require(actor, Right.PPE_FIELDS)
     if set(changed) - set(PPE_COMPONENT_FIELDS):
         require(actor, Right.MANAGE_PARTS)
-    Part.objects.select_for_update().get(pk=component.part_id)
-    if component.part.is_retired():
+    if Part.objects.select_for_update().get(pk=component.part_id).is_retired():
         raise InventoryError(f"{component.part} ist ausgesondert; Änderungen sind nicht möglich.")
     _require_unchanged(
         component,

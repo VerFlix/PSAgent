@@ -19,9 +19,10 @@ from django.urls import reverse
 from accounts.models import Role, User
 from core.chain import LOCK_KEY
 from inventory import catalog
-from inventory.models import Component, EquipmentModel, Part
+from inventory.models import Component, EquipmentModel, EventKind, Part, PartEvent
 from inventory.series import create_series
 from inventory.services import (
+    InventoryError,
     attach_document,
     create_product,
     create_system,
@@ -169,3 +170,23 @@ def test_a_gal_for_many_parts_waits_for_all_parts_first(trainer: User, harness: 
         lambda: attach_document([harness, second], gal, actor=trainer),
     )
     assert Component.objects.filter(part__documents=gal).count() == 2
+
+
+def test_a_part_retired_while_waiting_gets_no_gal(trainer: User, harness: Part) -> None:
+    """Die Liste der Teile ist beim Warten auf die Sperre schon geladen, samt Vorgängen (#224)."""
+    gal = link_document("https://example.org/gurt.pdf", title="GAL", actor=trainer)
+    [loaded] = Part.objects.prefetch_related("events")
+    PartEvent.objects.create(part=harness, kind=EventKind.RETIRED, comment="Gurtband verschlissen")
+
+    with pytest.raises(InventoryError, match="Ausgesondert"):
+        attach_document([loaded], gal, actor=trainer)
+
+    assert not harness.documents.exists()
+
+
+def test_a_component_of_a_part_retired_while_waiting_stays(trainer: User, harness: Part) -> None:
+    [loaded] = Component.objects.prefetch_related("part__events")
+    PartEvent.objects.create(part=harness, kind=EventKind.RETIRED, comment="Gurtband verschlissen")
+
+    with pytest.raises(InventoryError, match="ausgesondert"):
+        update_component(loaded, actor=trainer, size="L")
