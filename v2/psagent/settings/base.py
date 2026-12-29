@@ -243,6 +243,8 @@ SECURE_CSP = {
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    # Django nennt bei abgelehnten Anfragen den Pfad, bei Einrichtungslinks also samt Token.
+    "formatters": {"private": {"()": "psagent.log_privacy.SetupLinkFormatter"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "private"}},
     "root": {"handlers": ["console"], "level": "INFO"},
 }
