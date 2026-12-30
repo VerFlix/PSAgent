@@ -20,5 +20,5 @@
     <ul class="plain">{% for entry in history %}<li>{{ entry.at|date:"d.m.Y H:i" }}{% if entry.actor %} · {{ entry.actor }}{% endif %}: höchstens {{ entry.max_count }}-mal je {{ entry.max_days }} Tage</li>{% endfor %}</ul>
   {% else %}<p>Noch nie geändert; es gelten 1 Verlängerung und höchstens 14 Tage.</p>{% endif %}
 </section>
-<p><a href="{% url 'lending:overview' %}">Zurück zu „Anstehende Ausleihen“</a></p>
+<p><a href="{% url 'lending:overview' %}">Zurück zu „Ausleihen“</a></p>
 {% endblock %}

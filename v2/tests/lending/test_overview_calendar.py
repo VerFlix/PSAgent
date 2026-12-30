@@ -29,15 +29,15 @@ def html(client: Client, url_name: str, **params: str) -> str:
 
 
 def test_parity_18_overview_groups_loans(
-    client: Client, lender: User, make_part: MakePart, borrower: Borrower, monkeypatch: object
+    client: Client, lender: User, make_part: MakePart, borrower: Borrower
 ) -> None:
     overdue = make_part(designation="Helm A")
     due = make_part(designation="Helm B")
     later = make_part(designation="Helm C")
     upcoming = make_part(designation="Helm D")
-    lend(borrower, [overdue], TODAY - 3 * DAY, TODAY - DAY, **checkout_kwargs(lender))
-    lend(borrower, [due], TODAY, TODAY, **checkout_kwargs(lender))
     lend(borrower, [later], TODAY, TODAY + 5 * DAY, **checkout_kwargs(lender))
+    lend(borrower, [due], TODAY, TODAY, **checkout_kwargs(lender))
+    lend(borrower, [overdue], TODAY - 3 * DAY, TODAY - DAY, **checkout_kwargs(lender))
     reserve(
         create_borrower("Noa Probe"), [upcoming], TODAY + 2 * DAY, TODAY + 3 * DAY, actor=lender
     )
@@ -45,12 +45,14 @@ def test_parity_18_overview_groups_loans(
 
     page = html(client, "lending:overview")
 
-    sections = page.split("<h2>")
-    assert "Überfällig (1)" in sections[1] and overdue.name in sections[1]
-    assert "überfällig" in sections[1].split("</h2>", 1)[1]
-    assert "Heute zurück (1)" in sections[2] and due.name in sections[2]
-    assert "Ausgeliehen (1)" in sections[3] and later.name in sections[3]
-    assert "Reserviert (1)" in sections[4] and "Noa Probe" in sections[4]
+    late, out, reserved = page.split("<h2>")[1:]
+    assert late.startswith("Überfällig (1)") and overdue.name in late
+    assert "12.10. – 14.10.2026" in late and "überfällig seit 1 Tag<" in late
+    assert out.startswith("Unterwegs (2)") and "15.10. – 20.10.2026" in out
+    assert out.index(due.name) < out.index("heute zurück") < out.index(later.name)
+    assert reserved.startswith("Reserviert (1)") and "Noa Probe" in reserved
+    assert "17.10. – 18.10.2026" in reserved and ">reserviert<" in reserved
+    assert "3 Teile in 3 Vorgängen unterwegs, 1 Vorgang reserviert" in page
 
 
 def test_parity_18_overview_is_empty_without_loans(client: Client, lender: User) -> None:
@@ -59,6 +61,7 @@ def test_parity_18_overview_is_empty_without_loans(client: Client, lender: User)
     page = html(client, "lending:overview")
 
     assert "Nichts überfällig." in page and "Keine Reservierungen." in page
+    assert "0 Teile in 0 Vorgängen unterwegs, 0 Vorgänge reserviert" in page
 
 
 def test_viewer_has_no_overview(client: Client) -> None:

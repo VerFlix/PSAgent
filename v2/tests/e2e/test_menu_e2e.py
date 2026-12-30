@@ -190,7 +190,7 @@ def test_menu_works_with_the_keyboard(page: Page, site: str) -> None:
     page.keyboard.press("Tab")
     expect(menu(page).get_by_role("link", name="Ausleihen")).to_be_focused()
     page.keyboard.press("Enter")
-    expect(page.get_by_role("heading", name="Anstehende Ausleihen")).to_be_visible()
+    expect(page.get_by_role("heading", name="Ausleihen", exact=True)).to_be_visible()
 
 
 def test_login_and_counter_have_no_menu(page: Page, site: str) -> None:

@@ -18,7 +18,7 @@
   </section>
 {% endif %}
 <p><a href="{% url 'inventory:part_list' %}">Teile</a></p>
-{% if may_lend %}<p><a href="{% url 'lending:overview' %}">Anstehende Ausleihen</a> · <a href="{% url 'lending:new_booking' %}">Reservieren oder ausgeben</a></p>
+{% if may_lend %}<p><a href="{% url 'lending:overview' %}">Ausleihen</a> · <a href="{% url 'lending:new_booking' %}">Reservieren oder ausgeben</a></p>
 <p><a href="{% url 'emergency:index' %}">Notbetrieb und Notfallmappe</a></p>{% endif %}
 <p><a href="{% url 'lending:calendar' %}">Kalender und Verfügbarkeit</a></p>
 <p><a href="{% url 'inspections:next_due' %}">Nächste Prüfungen</a> · <a href="{% url 'inspections:reports' %}">Prüfberichte</a>{% if may_inspect %} · <a href="{% url 'inspections:round_mode' %}">Prüfmodus</a>{% endif %}</p>

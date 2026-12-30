@@ -15,7 +15,7 @@ Festlegung (Felix, 01.11. und 04.11.2026):
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.core.mail import EmailMessage
@@ -63,6 +63,18 @@ def set_limits(max_count: int, max_days: int, *, actor: User | None) -> Extensio
     if not 1 <= max_days <= 90:
         raise LendingError("Die Höchstdauer liegt zwischen 1 und 90 Tagen.")
     return ExtensionLimit.objects.create(max_count=max_count, max_days=max_days, actor=actor)
+
+
+def within_limits(loan: Loan, rules: Limits, today: date) -> bool:
+    """Lassen Höchstzahl und Höchstdauer noch ein neues Datum ab heute zu?
+
+    Entscheidet nur, ob „Verlängern“ angeboten wird; alles Weitere prüft `problems` mit dem Datum.
+    """
+    return (
+        loan.status == LoanStatus.LENT
+        and loan.extensions.count() < rules.max_count
+        and loan.end + timedelta(days=rules.max_days) >= today
+    )
 
 
 def problems(loan: Loan, new_end: date, rules: Limits | None = None) -> list[str]:
