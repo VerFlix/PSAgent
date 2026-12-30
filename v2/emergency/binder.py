@@ -10,10 +10,13 @@ Inhalt:
 Jede erzeugte Mappe wird mit Prüfsumme gespeichert. Weil sie Namen enthält, bleiben nur die
 letzten `KEEP_FILES` Dateien liegen; die Einträge mit den Formularnummern bleiben immer. Wird ein
 Entleiher gelöscht, gehen auch jüngere Dateien, in denen er stehen kann (#170).
+
+Automatisch entsteht eine neue Mappe kurze Zeit nach der letzten Änderung (`refresh`, #246).
 """
 
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -21,7 +24,7 @@ from typing import Any
 import typst
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import CharField, Max, Prefetch
+from django.db.models import CharField, Max, Min, Prefetch, Q
 from django.db.models.functions import Cast
 from django.utils import timezone
 
@@ -30,17 +33,35 @@ from accounts.rights import Right, require
 from core import chain
 from core.models import ChainLink
 from emergency.models import Binder, FormKind, FormSheet
+from inspections.models import EFFECTIVE_KINDS, RoundEvent
 from inspections.services import next_inspections_due
 from inventory.export import as_text
-from inventory.models import Component, Part, PartStatus
+from inventory.models import (
+    Component,
+    ComponentRecord,
+    Part,
+    PartEvent,
+    PartRecord,
+    PartStatus,
+)
 from lending import services as lending
-from lending.models import Loan, LoanEvent, LoanStatus
+from lending.models import Booking, Loan, LoanEvent, LoanExtension, LoanStatus
 from privacy.notice import retention_notice
 
 TEMPLATE = Path(settings.BASE_DIR) / "templates" / "typst" / "notfallmappe.typ"
 SHEETS_PER_BINDER = {FormKind.LOAN: 10, FormKind.LOCK: 5, FormKind.INSPECTION: 5}
 LOAN_WINDOW = timedelta(days=28)
 KEEP_FILES = 5
+# Automatische Mappe (#246, Felix, 30.12.2026): erst wenn so lange nichts mehr dazukam, bei
+# dauerndem Betrieb spätestens so lange nach der ersten Änderung. Der Timer läuft alle 10 Minuten.
+QUIET = timedelta(minutes=15)
+MAX_WAIT = timedelta(hours=1)
+# Ohne Änderung trotzdem neu: Reservierungen rücken in die nächsten vier Wochen nach.
+MAX_AGE = timedelta(days=6)
+# Danach weist die Seite „Notbetrieb“ darauf hin, dass die automatische Mappe ausbleibt.
+OVERDUE = MAX_WAIT + timedelta(minutes=30)
+# Vorgänge, die den Inhalt der Mappe ändern; dazu wirksame Prüfungsrunden (`changes_since`).
+CHANGES = (PartRecord, ComponentRecord, PartEvent, Booking, LoanEvent, LoanExtension)
 # Fester Schlüssel für die Sperre, unter der Formularnummern vergeben werden.
 _NUMBER_LOCK = 52_2210
 
@@ -187,6 +208,52 @@ def latest_binder() -> Binder | None:
         if path_of(binder).exists():
             return binder
     return None
+
+
+@dataclass(frozen=True)
+class Changes:
+    """Zeitraum der Änderungen, die in der neuesten Mappe noch fehlen."""
+
+    first: datetime
+    last: datetime
+
+    def settled(self, now: datetime) -> bool:
+        """Ist lange genug Ruhe, oder warten die Änderungen schon zu lange?"""
+        return now - self.last >= QUIET or now - self.first >= MAX_WAIT
+
+    def overdue(self, now: datetime) -> bool:
+        return now - self.first >= OVERDUE
+
+
+def changes_since(binder: Binder) -> Changes | None:
+    """Änderungen seit dieser Mappe laut Hash-Kette; None, wenn sie noch aktuell ist.
+
+    Eine Prüfungsrunde zählt erst, wenn sie wirkt, also nicht schon mit dem Abschließen.
+    """
+    rounds = RoundEvent.objects.filter(kind__in=EFFECTIVE_KINDS)
+    keys = rounds.annotate(key=Cast("pk", CharField())).values("key")
+    relevant = Q(table__in=[model._meta.label for model in CHANGES]) | Q(
+        table=RoundEvent._meta.label, row_pk__in=keys
+    )
+    found = ChainLink.objects.filter(relevant, at__gt=binder.created_at).aggregate(
+        first=Min("at"), last=Max("at")
+    )
+    return Changes(**found) if found["last"] is not None else None
+
+
+def refresh(*, now: datetime | None = None) -> Binder | None:
+    """Erzeugt eine neue Mappe, wenn sich etwas geändert hat und seitdem Ruhe ist (#246).
+
+    Mehrere Ausgaben oder Prüfungsrunden hintereinander ergeben so nur eine Mappe. Scheitert das
+    Erzeugen, bleibt die Änderung offen, und der nächste Lauf versucht es wieder.
+    """
+    now = now or timezone.now()
+    latest = latest_binder()
+    if latest is not None and now - latest.created_at < MAX_AGE:
+        changes = changes_since(latest)
+        if changes is None or not changes.settled(now):
+            return None
+    return create_binder(actor=None)
 
 
 def _with_erased_borrowers() -> list[Binder]:

@@ -114,8 +114,8 @@ findet `docker compose` die Datei nicht, und `update.sh` bricht ab.
    systemctl list-units --failed 'psagent-*'     # muss „0 loaded units listed“ zeigen
    ```
 
-   `kettenkopf` (23:50) und `notfallmappe` (montags) nicht von Hand starten. Sie verschicken eine
-   Zeugen-Mail bzw. legen eine neue Notfallmappe an. Am Morgen danach darf
+   `kettenkopf` (23:50) nicht von Hand starten, er verschickt eine Zeugen-Mail. `notfallmappe`
+   läuft ohnehin alle 10 Minuten. Am Morgen danach darf
    `journalctl -u 'psagent-befehl@*' --since yesterday` kein „permission denied“ enthalten, und
    Uptime Kuma muss grün sein.
 

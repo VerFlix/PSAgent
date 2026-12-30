@@ -55,8 +55,11 @@ def _download(binder: Binder, *, attachment: bool = True) -> FileResponse:
 @require_GET
 def index(request: HttpRequest) -> HttpResponse:
     latest = service.latest_binder()
+    changes = service.changes_since(latest) if latest else None
     context = {
         "latest": latest,
+        "outdated": changes is not None,
+        "overdue": changes is not None and changes.overdue(timezone.now()),
         "ranges": service.ranges(latest) if latest else [],
         "sheets": service.SHEETS_PER_BINDER,
         "keep": service.KEEP_FILES,
