@@ -91,10 +91,6 @@ def overview(request: HttpRequest) -> HttpResponse:
     return render(request, "lending/overview.html", context)
 
 
-# Dieselben Grenzen wie die Zeitachse aus #288. Alles andere ist ein Tippfehler in der Adresse.
-EARLIEST, LATEST = date(2000, 1, 1), date(2099, 12, 31)
-
-
 class CalendarForm(forms.Form):
     ansicht = forms.ChoiceField(
         label="Ansicht", choices=[("monat", "Monat"), ("woche", "Woche")], required=False
