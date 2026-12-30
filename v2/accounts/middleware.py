@@ -11,6 +11,10 @@ from accounts.devices import identify
 from accounts.models import ClubDevice
 from accounts.rights import Right, may_use
 
+# Für den Service Worker der Notfallmappe: Auf Vereinsgeräten bleibt die Offline-Kopie auch dann,
+# wenn die angemeldete Person sie nicht sehen darf (#173).
+CLUB_DEVICE_HEADER = "X-PSAgent-Vereinsgeraet"
+
 
 def _pin_session_elsewhere(request: HttpRequest, device: ClubDevice | None) -> bool:
     """Eine Sitzung per PIN gilt nur an dem Theke-Gerät, an dem sie begann (#126)."""
@@ -38,6 +42,8 @@ class ClubDeviceMiddleware:
                 # An der Theke höchstens Verleiher-Rechte, auch per Passwort angemeldet.
                 request.user.counter_cap = True
         response = self.get_response(request)
+        if device is not None:
+            response[CLUB_DEVICE_HEADER] = "1"
         if device is not None and request.user.is_authenticated:
             # Jede Anfrage verlängert um die kurze Frist; ohne Anfrage endet die Sitzung. Erst nach
             # der Ansicht, damit die Frist ab der Anmeldung gilt. Ist sie schon gesetzt, schreibt
