@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Reservieren oder ausgeben{% endblock %}
+{% block width %}wide{% endblock %}
 {% block content %}
 <h1>Reservieren oder ausgeben</h1>
 <form method="post" action="{% url 'lending:new_booking' %}">

@@ -41,7 +41,7 @@ def test_admin_creates_lender_who_sets_password(page: Page, site: str, browser: 
     page.get_by_role("button", name="Passwort festlegen").click()
 
     expect(page.get_by_text("Passwort festgelegt. Sie sind angemeldet.")).to_be_visible()
-    expect(page.get_by_text("(Verleiher)")).to_be_visible()
+    expect(page.get_by_role("link", name="(Verleiher)")).to_be_visible()
     page.goto(link)
     expect(page.get_by_role("heading", name="Link ungültig")).to_be_visible()
     admin_context.close()
@@ -85,7 +85,7 @@ def test_promotion_ends_running_session_in_browser(page: Page, site: str, browse
     """Nach dem Rollenwechsel muss sich die Person neu anmelden (Sitzungsstand, #67)."""
     lender = sign_in(page, site, Role.LENDER)
     page.goto(f"{site}/")
-    expect(page.get_by_text("(Verleiher)")).to_be_visible()
+    expect(page.get_by_role("link", name="(Verleiher)")).to_be_visible()
     admin_context = browser.new_context()
     admin_page = admin_context.new_page()
     add_yubikey(admin_page, sign_in(admin_page, site, Role.ADMIN))

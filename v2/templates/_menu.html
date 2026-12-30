@@ -1,0 +1,24 @@
+{# Hauptmenü (#286). base.html bindet es zweimal ein: als Leiste und am Handy hinter „Menü“. Deshalb keine ids. #}
+<nav class="menu" aria-label="Hauptmenü">
+  {% for group in menu.groups %}
+  <div class="menu-group">
+    {% if group.name %}<p class="menu-name">{{ group.name }}</p>{% endif %}
+    <ul>
+      {% for item in group.items %}
+      <li><a href="{{ item.url }}"{% if item.current %} aria-current="{{ item.current }}"{% endif %}>
+        {% include "_icon.html" with name=item.icon %}
+        <span class="long">{{ item.label }}</span><span class="short" aria-hidden="true">{{ item.short }}</span>
+        {% if item.count %}<span class="menu-count">{{ item.count }}<span class="visually-hidden"> überfällig</span></span>{% endif %}
+      </a></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+</nav>
+<div class="menu-account">
+  <a href="{% url 'accounts:account' %}"{% if request.resolver_match.view_name == "accounts:account" %} aria-current="page"{% endif %}>
+    <span class="avatar" aria-hidden="true">{{ menu.initials }}</span>
+    <span class="long"><span class="visually-hidden">Konto: </span>{{ user.get_full_name|default:user.username }} <small>({{ user.get_role_display }})</small></span><span class="short" aria-hidden="true">Konto</span>
+  </a>
+  <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit" class="link">Abmelden</button></form>
+</div>

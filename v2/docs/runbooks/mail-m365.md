@@ -124,18 +124,18 @@ Täglich um 9 Uhr startet der Timer `psagent-erinnerungen.timer` den Befehl `eri
 (`server-einrichten.md`, Schritt 7). Zuerst von Hand prüfen:
 `sudo /opt/psagent/v2/deploy/manage.sh erinnerungen --probelauf`. Die Ausgabe nennt nur
 Vorgangsnummern. Schlägt ein Versand fehl, versucht es der nächste Lauf erneut. Ausschalten für
-alle: Admin auf der Seite „Anstehende Ausleihen“.
+alle: Admin auf der Seite „Verwaltung“.
 
 **Sammelmail an Vereinsadressen (#128):** Derselbe Lauf schickt, wenn eingeschaltet, eine Liste
 aller überfälligen Vorgänge an die eingetragenen Adressen (je Adresse eine eigene Mail).
-Einrichten als Admin unter „Anstehende Ausleihen“ → „Sammelmail an Vereinsadressen einstellen“:
+Einrichten als Admin unter „Verwaltung“ → „Sammelmail zu überfälligen Ausleihen“:
 Adressen eintragen, „Sammelmail senden“ anhaken, mit YubiKey speichern, dann „Testmail senden“.
 Nur Postfächer des Vereins eintragen: Die Mail enthält Namen von Entleihern. Scheitert der
 Versand, endet `erinnerungen` mit Fehler, und Uptime Kuma meldet das.
 
 **Sammelmail zu neuen Sperren (#141):** Derselbe Lauf schickt, wenn eingeschaltet, alle Sperren
 seit der letzten Mail an eine eigene Empfängerliste, z. B. das Postfach der PSA-Sachkundigen.
-Einrichten als Admin unter „Teile“ → „Sammelmail zu neuen Sperren einstellen“, wie oben. Die
+Einrichten als Admin unter „Verwaltung“ → „Sammelmail zu neuen Sperren“, wie oben. Die
 Mail nennt keine Entleiher. Scheitert eine der beiden Sammelmails, läuft die andere trotzdem;
 `erinnerungen` endet dann mit Fehler.
 

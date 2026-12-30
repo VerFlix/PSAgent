@@ -49,7 +49,7 @@ def test_merge_suggestion_then_edit_all(page: Page, site: str) -> None:
             save_photo(part, make_photo(), "f.jpg", component=component, actor=None)
 
     page.goto(f"{site}/teile/")
-    page.get_by_role("link", name="Modelle").click()
+    page.get_by_role("main").get_by_role("link", name="Modelle").click()
     page.get_by_role("link", name="Vergleichen und zusammenführen").click()
     page.get_by_role("radio", name="Beispiel Bergsport Kestrel").check()
     page.get_by_role("button", name="Weiter zur Bestätigung").click()

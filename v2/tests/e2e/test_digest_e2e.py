@@ -16,8 +16,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 
 def test_admin_sets_recipients_with_yubikey_and_sends_test_mail(page: Page, site: str) -> None:
     add_yubikey(page, sign_in(page, site, Role.ADMIN))
-    page.goto(f"{site}/verleih/")
-    page.get_by_role("link", name="Sammelmail an Vereinsadressen einstellen").click()
+    page.goto(f"{site}/verwaltung/")
+    page.get_by_role("link", name="Sammelmail zu überfälligen Ausleihen").click()
 
     page.get_by_label("Sammelmail senden").check()
     page.get_by_label("Empfänger, eine Adresse je Zeile").fill(

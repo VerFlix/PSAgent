@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Verwaltung{% endblock %}
+{% block content %}
+<h1>Verwaltung</h1>
+{% for name, links in areas %}
+<section class="card">
+  <h2>{{ name }}</h2>
+  <ul class="plain spaced">
+    {% for link in links %}<li><a href="{% url link.view %}">{{ link.label }}</a><br><span class="hint">{{ link.hint }}</span></li>{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% if may_switch_reminders %}
+<section class="card">
+  <h2>Erinnerungen an Entleiher</h2>
+  <p>E-Mail-Erinnerungen bei Überfälligkeit: <strong>{{ reminders_on|yesno:"an,aus" }}</strong>. Der Schalter gilt für alle Vorgänge; einzelne lassen sich am Vorgang ausschalten.</p>
+  <form method="post" action="{% url 'lending:reminder_switch' %}">{% csrf_token %}
+    <input type="hidden" name="an" value="{{ reminders_on|yesno:"0,1" }}">
+    <button type="submit">Erinnerungen {{ reminders_on|yesno:"ausschalten,einschalten" }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -62,6 +62,7 @@ class Right(StrEnum):
     COUNTER_LOGIN = "counter_login"
     COUNTER_CREDENTIALS = "counter_credentials"
     COUNTER_SETTINGS = "counter_settings"
+    ADMINISTRATION = "administration"
     MANAGE_USERS = "manage_users"
     MODIFY_SIGNED = "modify_signed"
 
@@ -206,6 +207,9 @@ RIGHTS: dict[Right, Rule] = {
     Right.COUNTER_SETTINGS: Rule(
         "Theke einstellen: Art-Kürzel, Schnellzugriff, nach Größe, Vorauswahl der Leihdauer",
         Role.ADMIN,
+    ),
+    Right.ADMINISTRATION: Rule(
+        "Seite „Verwaltung“ öffnen (zeigt nur, was man selbst darf)", Role.PPE_EXPERT
     ),
     Right.MANAGE_USERS: Rule("Nutzer, Rollen, Sachkunde-Zertifikate verwalten", Role.ADMIN),
     Right.MODIFY_SIGNED: Rule("Signierte Einträge ändern oder löschen", None),

@@ -271,17 +271,16 @@ def test_test_mail_button(client: Client, switched_on: DigestSetting) -> None:
     assert len(mail.outbox) == 2
 
 
-def test_overview_links_to_settings_for_admin_only(client: Client) -> None:
+def test_administration_links_to_settings_for_admin_only(client: Client) -> None:
     client.force_login(make_inspector(role=Role.ADMIN))
     assert (
-        reverse("lending:digest_settings")
-        in client.get(reverse("lending:overview")).content.decode()
+        reverse("lending:digest_settings") in client.get(reverse("administration")).content.decode()
     )
 
-    client.force_login(make_inspector(role=Role.LENDER))
+    client.force_login(make_inspector(role=Role.PPE_EXPERT))
     assert (
         reverse("lending:digest_settings")
-        not in client.get(reverse("lending:overview")).content.decode()
+        not in client.get(reverse("administration")).content.decode()
     )
 
 

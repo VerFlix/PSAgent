@@ -46,7 +46,7 @@ def test_parity_9_open_report_and_check(device_page: Page, site: str) -> None:
     sign_in(page, site, Role.VIEWER)
 
     page.goto(f"{site}/")
-    page.get_by_role("link", name="Prüfberichte").click()
+    page.get_by_role("main").get_by_role("link", name="Prüfberichte").click()
     page.get_by_label("Teil oder EI").fill("tst-b9")
     page.get_by_role("button", name="Filtern").click()
     assert_fits_width(page)
