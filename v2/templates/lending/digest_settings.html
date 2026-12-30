@@ -35,5 +35,5 @@
     <ul class="plain">{% for run in runs %}<li>{{ run.day|date:"d.m.Y" }}: {{ run.bookings }} Vorgang/Vorgänge an {{ run.recipients }} Adresse(n)</li>{% endfor %}</ul>
   {% else %}<p>Noch keine Sammelmail gesendet.</p>{% endif %}
 </section>
-<p><a href="{% url 'lending:overview' %}">Zurück zu „Anstehende Ausleihen“</a></p>
+<p><a href="{% url 'lending:overview' %}">Zurück zu „Ausleihen“</a></p>
 {% endblock %}

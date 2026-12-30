@@ -51,7 +51,7 @@ ENTRIES = (
         "lending:overview",
         "swap",
         section=("lending:",),
-        overdue=lambda: lending.overdue_loans(lending.today()).count(),
+        overdue=lambda: lending.overdue_bookings(lending.today()),
     ),
     Entry("Verleih", "Kalender", "lending:calendar", "calendar"),
     Entry("Bestand", "Teile", "inventory:part_list", "box", section=("inventory:",)),

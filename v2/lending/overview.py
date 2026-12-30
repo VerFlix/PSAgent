@@ -1,4 +1,4 @@
-"""Übersicht anstehender Ausleihen (Parität 18) und Kalender mit Verfügbarkeitssuche (20).
+"""Ausleihen mit Zeitachse (Parität 18, #288) und Kalender mit Verfügbarkeitssuche (20).
 
 Rechte: Die Übersicht nennt Entleiher und ist daher erst ab Verleiher sichtbar. Den Kalender
 sieht jede Rolle („Verfügbarkeit und Kalender sehen, ohne Personendaten“); Namen und die
@@ -16,38 +16,76 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from accounts.rights import Right, has_right, requires
+from core.axis import EARLIEST, LATEST, WEEK, Axis
 from core.widgets import IsoDateInput
 from inventory.models import Part
 from inventory.services import search_parts
-from lending import reminders, services
-from lending.models import ACTIVE_STATUSES, Loan, LoanStatus
+from lending import board, reminders, services
+from lending.models import ACTIVE_STATUSES, Loan
 
 WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 MONTHS = (
     "Januar", "Februar", "März", "April", "Mai", "Juni",
     "Juli", "August", "September", "Oktober", "November", "Dezember",
 )  # fmt: skip
+AXIS_WEEKS = 5
 
 
 def _loans() -> Any:
     return Loan.objects.select_related("part", "booking__borrower__contact")
 
 
+def _day(value: str) -> date | None:
+    """Datum aus der Adresse; None bei allem, was kein sinnvolles Datum ist."""
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return day if EARLIEST <= day <= LATEST else None
+
+
+def _month(anchor: date, axis: Axis) -> dict[str, Any]:
+    """Monatskalender zum Springen auf der Zeitachse."""
+    weeks = calendar.Calendar().monthdatescalendar(anchor.year, anchor.month)
+    return {
+        "title": f"{MONTHS[anchor.month - 1]} {anchor.year}",
+        "previous": _shift("monat", anchor, -1),
+        "next": _shift("monat", anchor, 1),
+        "weeks": [
+            [
+                {
+                    "date": day,
+                    "inside": day.month == anchor.month,
+                    "today": day == axis.today,
+                    "shown": axis.contains(day),
+                }
+                for day in week
+            ]
+            for week in weeks
+        ],
+    }
+
+
 @requires(Right.LEND)
 @require_GET
 def overview(request: HttpRequest) -> HttpResponse:
-    """Parität 18: anstehende Ausleihen mit „überfällig“-Hinweis."""
-    today = services.today()
-    lent = list(_loans().filter(status=LoanStatus.LENT))
-    lent.sort(key=lambda loan: (loan.end, loan.part.name))
-    reserved = list(_loans().filter(status=LoanStatus.RESERVED))
-    reserved.sort(key=lambda loan: (loan.start, loan.part.name))
+    """Parität 18: was überfällig, unterwegs und reserviert ist, eine Zeile je Vorgang (#288)."""
+    day = _day(request.GET.get("datum", ""))
+    month = _day(request.GET.get("monat", ""))
+    axis = Axis.around(services.today(), AXIS_WEEKS, day)
+    found = board.build(axis, extend=has_right(request.user, Right.EXTEND))
     context = {
-        "today": today,
-        "overdue": [loan for loan in lent if loan.end < today],
-        "due_today": [loan for loan in lent if loan.end == today],
-        "lent": [loan for loan in lent if loan.end > today],
-        "reserved": reserved,
+        "axis": axis,
+        "previous": axis.first - 2 * WEEK,
+        "next": axis.first + 2 * WEEK,
+        "month": {**_month(month or day or axis.today, axis), "open": month is not None},
+        "weekdays": WEEKDAYS,
+        "board": found,
+        "groups": [
+            ("Überfällig", found.overdue, "Nichts überfällig."),
+            ("Unterwegs", found.out, "Sonst ist nichts unterwegs."),
+            ("Reserviert", found.reserved, "Keine Reservierungen."),
+        ],
         "reminders_on": reminders.enabled(),
     }
     return render(request, "lending/overview.html", context)

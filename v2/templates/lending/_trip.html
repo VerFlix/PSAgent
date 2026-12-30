@@ -1,0 +1,24 @@
+{# Ein Vorgang in „Ausleihen“ (#288); braucht `trip` (lending.board.Trip). #}
+{% with name=trip.booking.borrower.display_name pk=trip.booking.pk %}
+<li class="trip">
+  <div class="trip-who">
+    <a href="{% url 'lending:booking_detail' pk %}">{{ name }}</a>
+    <span class="trip-parts" title="{{ trip.content }}">{{ trip.content }}</span>
+  </div>
+  <div class="trip-phases">
+    {% for phase in trip.phases %}
+    <div class="phase">
+      <p>{{ phase.start|date:"d.m." }} – {{ phase.end|date:"d.m.Y" }}{% if trip.phases|length > 1 %} · {{ phase.parts }} Teil{{ phase.parts|pluralize:"e" }}{% endif %}<br>
+        <span{% if phase.tone %} class="status {{ phase.tone }}"{% endif %}>{{ phase.note }}</span></p>
+      {% include "axis/_lane.html" with lane=phase.lane %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="trip-actions">
+    {% if trip.may_extend %}<a class="button" href="{% url 'lending:booking_extend' pk %}">Verlängern<span class="visually-hidden"> für {{ name }}</span></a>{% endif %}
+    {% if trip.lent %}<a class="button" href="{% url 'lending:booking_return' pk %}">Zurücknehmen<span class="visually-hidden"> von {{ name }}</span></a>{% endif %}
+    {% if trip.may_check_out %}<a class="button primary" href="{% url 'lending:booking_checkout' pk %}">Ausgeben<span class="visually-hidden"> an {{ name }}</span></a>
+    {% elif not trip.lent %}<a class="button" href="{% url 'lending:booking_detail' pk %}">Öffnen<span class="visually-hidden">: Reservierung von {{ name }}</span></a>{% endif %}
+  </div>
+</li>
+{% endwith %}

@@ -186,7 +186,7 @@ def test_overdue_loans_are_counted_like_in_the_list(
     reserve(person, [part("TST-Z-9", due=far)], today, today + DAY, actor=lender)
     start = today - 10 * DAY
     monkeypatch.setattr("lending.services.today", lambda: start)
-    lend(person, [late], start, today - DAY, **command)
+    lend(person, [late, part("TST-Z-8", due=far)], start, today - DAY, **command)
     lend(person, [last_day], start, today, **command)
     lend(person, [open_], start, today + DAY, **command)
     monkeypatch.setattr("lending.services.today", lambda: today)
@@ -194,9 +194,11 @@ def test_overdue_loans_are_counted_like_in_the_list(
 
     response = client.get(reverse("lending:overview"))
 
-    assert [loan.part for loan in response.context["overdue"]] == [late]
+    [trip] = response.context["board"].overdue
+    assert late in [loan.part for loan in trip.booking.loans.all()]
+    # Gezählt werden Vorgänge, nicht Teile: wie die Zeilen der Liste (#288).
     assert items(client)["Ausleihen"].count == 1
-    assert lending.overdue_loans(today).count() == 1
+    assert lending.overdue_bookings(today) == 1
 
 
 def test_due_inspections_are_counted_like_in_the_list(client: Client) -> None:
