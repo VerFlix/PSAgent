@@ -25,7 +25,7 @@ from emergency.models import Binder, FormSheet
 from lending.models import Borrower, Loan
 from lending.services import cancel, create_borrower, lend, reserve, return_loans
 from privacy.models import Erasure
-from privacy.services import PrivacyError, erase_borrower, run_retention
+from privacy.services import PrivacyError, erase_borrower
 from tests.counter.test_session_race import wait_for_blocked_query
 from tests.emergency.test_backfill_loans import (
     SCAN,
@@ -60,6 +60,10 @@ def lent(make_part: MakePart, lender: User, name: str = NAME) -> list[Loan]:
 
 def borrower_of(loans: list[Loan]) -> Borrower:
     return loans[0].booking.borrower
+
+
+def broken(payload: dict[str, Any]) -> bytes:
+    raise RuntimeError("Typst")
 
 
 def files() -> set[int]:
@@ -155,17 +159,18 @@ def test_binder_from_before_the_backfill_is_replaced(
     assert NAME not in names_in_files()
 
 
-def test_retention_creates_one_binder_for_several_borrowers(
-    make_part: MakePart, lender: User, commit: Any
+@pytest.mark.django_db(transaction=True)
+def test_daily_run_creates_one_binder_for_several_borrowers(
+    make_part: MakePart, lender: User
 ) -> None:
     several = [lent(make_part, lender, f"{NAME} {number}") for number in range(3)]
     old = service.create_binder(actor=None)
     for loans in several:
         return_loans(loans, **return_kwargs(lender))
 
-    with commit():
-        assert len(run_retention(DUE)) == 3
+    call_command("loeschfristen", f"--stichtag={DUE}", stdout=StringIO())
 
+    assert Erasure.objects.filter(by_deadline=True).count() == 3
     assert Binder.objects.count() == 2 and old.pk not in files()
     assert NAME not in names_in_files()
 
@@ -275,9 +280,6 @@ def test_failed_new_binder_is_retried_by_the_daily_run(
     old = service.create_binder(actor=None)
     return_loans(loans, **return_kwargs(lender))
 
-    def broken(payload: dict[str, Any]) -> bytes:
-        raise RuntimeError("Typst")
-
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(service, "_render", broken)
         with pytest.raises(RuntimeError, match="Typst"), commit():
@@ -291,6 +293,28 @@ def test_failed_new_binder_is_retried_by_the_daily_run(
 
 
 # --- Täglicher Lauf ---
+
+
+@pytest.mark.django_db(transaction=True)
+def test_daily_run_erases_everyone_before_the_new_binder_fails(
+    make_part: MakePart, lender: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Das Löschen hängt nicht an Typst: Erst der letzte Schritt scheitert, sichtbar im Timer."""
+    several = [lent(make_part, lender, f"{NAME} {number}") for number in range(3)]
+    old = service.create_binder(actor=None)
+    for loans in several:
+        return_loans(loans, **return_kwargs(lender))
+    monkeypatch.setattr(service, "_render", broken)
+    out = StringIO()
+
+    with pytest.raises(RuntimeError, match="Typst"):
+        call_command("loeschfristen", f"--stichtag={DUE}", stdout=out)
+
+    assert Erasure.objects.count() == 3
+    assert all(f"Entleiher #{borrower_of(loans).pk}," in out.getvalue() for loans in several)
+    assert "3 Entleiher gelöscht." in out.getvalue()
+    assert "Anmeldeprotokolle vor dem" in out.getvalue()
+    assert files() == {old.pk}
 
 
 def test_daily_run_removes_binder_restored_from_backup(

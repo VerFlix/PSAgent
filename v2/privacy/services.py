@@ -111,7 +111,8 @@ def erase_borrower(borrower: Borrower, *, actor: User | None, by_deadline: bool 
         erasure = Erasure.objects.create(
             borrower=borrower, actor=actor, by_deadline=by_deadline, last_activity=activity
         )
-        transaction.on_commit(binder.remove_erased)
+        if not by_deadline:  # der tägliche Lauf räumt am Ende einmal auf
+            transaction.on_commit(binder.remove_erased)
         return erasure
 
 
@@ -127,7 +128,11 @@ def due_borrowers(on: date) -> list[Due]:
 
 
 def run_retention(on: date | None = None, *, dry_run: bool = False) -> list[Due]:
-    """Täglicher Lauf: löscht alle fälligen Entleiher; im Probelauf nur die Liste."""
+    """Täglicher Lauf: löscht alle fälligen Entleiher; im Probelauf nur die Liste.
+
+    Notfallmappen mit ihren Namen löscht der Aufrufer danach einmal (`binder.remove_erased`):
+    Scheitert die neue Mappe, sind trotzdem schon alle Entleiher gelöscht.
+    """
     due = due_borrowers(on or today())
     if dry_run:
         return due
