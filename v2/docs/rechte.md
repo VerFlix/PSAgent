@@ -79,7 +79,9 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   bearbeiten darf, richtet sich weiter nach „Kontaktdaten der Entleiher sehen“.
 - Entleihersuche: nur der Name, ab 3 Zeichen, höchstens 10 Treffer.
 - Teileliste (#289): Jede Rolle sieht, ob ein Teil frei, unterwegs oder reserviert ist und bis
-  wann, aber nie, wer es hat.
+  wann, aber nie, wer es hat. Die Einzelheiten rechts neben der Liste sind ein Ausschnitt der
+  Teileseite unter derselben Adresse und folgen denselben Regeln: Namen in der Zeitleiste und den
+  Link zum Vorgang sehen erst Rollen ab Verleiher, Dokumente und Knöpfe wie dort.
 - Export der Teileliste (CSV/PDF) enthält keine Personendaten und ist für jede Rolle erlaubt.
   Die vollständige Sicherung (ZIP mit allen Daten) nur für Admin (Felix, 16.10.2026), ohne
   Zugangsdaten (auch ohne PIN und QR-Code der Theke, #167); jeder Abruf wird protokolliert.

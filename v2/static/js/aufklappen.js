@@ -19,6 +19,7 @@
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") return;
     open().forEach(function (drop) {
+      event.preventDefault(); // Esc ist verbraucht, die Einzelheiten daneben bleiben offen.
       drop.open = false;
       drop.querySelector("summary").focus();
     });

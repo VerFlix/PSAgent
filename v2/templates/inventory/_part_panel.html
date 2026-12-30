@@ -1,0 +1,52 @@
+{# Einzelheiten neben der Teileliste (#289); Kontext: views._panel_context. Alles Weitere, auch jedes Formular, steht auf der Teileseite. #}
+<div class="panel-head">
+  <h2 tabindex="-1"><a href="{% url 'inventory:part_detail' part.pk %}">{{ part.name }}</a></h2>
+  <button type="button" class="panel-close" data-panel-close aria-label="Einzelheiten schließen">{% include "_icon.html" with name="cross" %}</button>
+</div>
+<div class="panel-top">
+  {% if request.user.show_photos %}{% include "inventory/_photo_thumb.html" %}{% endif %}
+  <div>
+    {% if part.kind != "system" %}<p class="ei">EI {% include "inventory/_eis.html" %}</p>{% endif %}
+    <p>{% for tag in row.tags %}<span class="status {{ tag.tone }}">{{ tag.text }}</span> {% endfor %}</p>
+    <p>{% if row.no_ppe %}keine PSA{% elif row.next_due %}Prüfung bis {{ row.next_due|date:"d.m.Y" }}{% else %}Nächste Prüfung: –{% endif %}</p>
+    {% if photo and not photo.part_id %}<p class="hint">Modellfoto: Die Farbe kann abweichen.</p>{% endif %}
+  </div>
+</div>
+{% if lock %}<p class="message warning">Gesperrt seit {{ lock.at|date:"d.m.Y" }}: {{ lock.comment }}</p>{% endif %}
+{% if may_lend or may_edit or may_lock or may_unlock %}<p class="actions">
+  {% if may_lend %}<a class="button" href="{% url 'lending:new_booking' %}?teil={{ part.pk }}">Reservieren oder ausgeben</a>{% endif %}
+  {% if may_edit %}<a class="button" href="{% url 'inventory:part_edit' part.pk %}">Bearbeiten</a>
+  <a class="button" href="{% url 'inventory:part_labels' %}?teil={{ part.pk }}">QR-Etikett (PDF)</a>{% endif %}
+  {% if may_lock %}<a class="button" href="{% url 'inventory:part_detail' part.pk %}#sperren">Sperren …</a>{% endif %}
+  {% if may_unlock %}<a class="button" href="{% url 'inventory:part_detail' part.pk %}#entsperren">Entsperren …</a>{% endif %}
+</p>{% endif %}
+
+<h3>{% if part.kind == "system" %}Bauteile{% else %}Angaben{% endif %}</h3>
+{% for component in part.components.all %}
+  {% if part.kind == "system" %}<details><summary>{{ component.ei }}{% if component.designation %} · {{ component.designation }}{% endif %}</summary>{% endif %}
+  <dl class="facts">
+    {% if component.designation and part.kind != "system" %}<dt>Bezeichnung</dt><dd>{{ component.designation }}</dd>{% endif %}
+    {% if component.size %}<dt>Größe</dt><dd>{{ component.get_size_display }}</dd>{% endif %}
+    {% if component.manufacturer %}<dt>Hersteller</dt><dd>{{ component.manufacturer }}</dd>{% endif %}
+    {% if component.model_name %}<dt>Produktname</dt><dd>{{ component.model_name }}</dd>{% endif %}
+    {% if component.standard %}<dt>gem. EN</dt><dd>{{ component.standard }}</dd>{% endif %}
+    {% if component.serial_number %}<dt>Seriennummer</dt><dd>{{ component.serial_number }}</dd>{% endif %}
+    {% if component.year_of_manufacture %}<dt>Herstellungsjahr</dt><dd>{{ component.year_of_manufacture }}</dd>{% endif %}
+    {% if component.purchase_date %}<dt>Kaufdatum</dt><dd>{{ component.purchase_date|date:"d.m.Y" }}</dd>{% endif %}
+    {% if component.first_use_date %}<dt>1. Einsatz</dt><dd>{{ component.first_use_date|date:"d.m.Y" }}</dd>{% endif %}
+  </dl>
+  {% if part.kind == "system" %}</details>{% endif %}
+{% endfor %}
+
+<h3>GAL</h3>
+{% include "inventory/_part_gal.html" %}
+
+{% if may_usage_log %}
+<h3>Dokumente</h3>
+{% include "inventory/_part_documents.html" %}
+{% endif %}
+
+<h3>Zeitleiste</h3>
+{% include "inventory/_timeline.html" with timeline=recent %}
+{% if timeline|length > recent|length %}<p><a href="{% url 'inventory:part_detail' part.pk %}#zeitleiste">Alle {{ timeline|length }} Einträge</a></p>{% endif %}
+<p><a href="{% url 'inventory:part_detail' part.pk %}">Zur ganzen Teileseite</a></p>
