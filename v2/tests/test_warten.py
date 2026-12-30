@@ -9,7 +9,6 @@ import configparser
 import os
 import shutil
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -37,6 +36,13 @@ fi
 FAKE_GETENT = """#!/bin/sh
 echo "getent $*" >>"$FAKE_LOG"
 [ "$(grep -c '^getent ' "$FAKE_LOG")" -ge "${FAKE_DNS_NACH:-1}" ]
+"""
+# Simulierte Uhr: Nur sleep stellt SECONDS weiter (nach unset zählt Bash nicht mehr selbst mit).
+# Mit der echten Uhr hinge die Zahl der Runden vom Rechner und vom Startzeitpunkt ab: SECONDS
+# zählt volle Uhrsekunden, eine Frist von 1 s dauert also irgendetwas zwischen 0 und 1 s.
+FAKE_CLOCK = """unset SECONDS
+SECONDS=0
+sleep() { SECONDS=$((SECONDS + $1)); }
 """
 
 
@@ -113,12 +119,17 @@ def host(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def wait(
-    base: Path, uptime: str = "42.17 80.00", **env: str
-) -> tuple[subprocess.CompletedProcess[str], float]:
+@pytest.fixture
+def fake_clock(tmp_path: Path) -> dict[str, str]:
+    """Umgebung für wait(): Bash lädt die simulierte Uhr vor warten.sh, Takt 5 s wie im Betrieb."""
+    path = tmp_path / "uhr.bash"
+    path.write_text(FAKE_CLOCK)
+    return {"BASH_ENV": str(path), "PSAGENT_WARTEN_TAKT": "5"}
+
+
+def wait(base: Path, uptime: str = "42.17 80.00", **env: str) -> subprocess.CompletedProcess[str]:
     (base / "uptime").write_text(uptime + "\n")
-    started = time.monotonic()
-    result = subprocess.run(  # noqa: S603
+    return subprocess.run(  # noqa: S603
         [BASH, str(SCRIPT)],
         env={
             "PATH": f"{base / 'bin'}:/usr/bin:/bin",
@@ -134,7 +145,6 @@ def wait(
         check=False,
         timeout=60,
     )
-    return result, time.monotonic() - started
 
 
 def calls(base: Path) -> list[str]:
@@ -143,7 +153,7 @@ def calls(base: Path) -> list[str]:
 
 def test_does_not_wait_at_long_uptime(host: Path) -> None:
     """Im Betrieb: gestoppte App sofort melden (monitoring.md, Abschnitt 4)."""
-    result, _ = wait(host, uptime="600.01 1000.00", FAKE_FEHLT="psagent-app-1")
+    result = wait(host, uptime="600.01 1000.00", FAKE_FEHLT="psagent-app-1")
 
     assert result.returncode == 0
     assert result.stdout == result.stderr == ""
@@ -151,14 +161,14 @@ def test_does_not_wait_at_long_uptime(host: Path) -> None:
 
 
 def test_unknown_uptime_counts_as_normal_operation(host: Path) -> None:
-    result, _ = wait(host, uptime="", FAKE_FEHLT="psagent-app-1")
+    result = wait(host, uptime="", FAKE_FEHLT="psagent-app-1")
 
     assert result.returncode == 0
     assert calls(host) == []
 
 
 def test_goes_on_at_once_when_everything_is_ready_after_boot(host: Path) -> None:
-    result, _ = wait(host)
+    result = wait(host)
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == result.stderr == ""
@@ -169,34 +179,45 @@ def test_goes_on_at_once_when_everything_is_ready_after_boot(host: Path) -> None
     ]
 
 
-def test_waits_after_boot_until_containers_and_dns_are_ready(host: Path) -> None:
-    result, elapsed = wait(host, FAKE_BEREIT_NACH="3", FAKE_DNS_NACH="4")
+def test_waits_after_boot_until_containers_and_dns_are_ready(
+    host: Path, fake_clock: dict[str, str]
+) -> None:
+    result = wait(host, FAKE_BEREIT_NACH="3", FAKE_DNS_NACH="4", **fake_clock)
 
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert "warte bis zu 300 s (app: starting, db: starting" in result.stdout
-    assert "bereit." in result.stdout
+    assert "nach 10 s bereit." in result.stdout
     assert sum(line.startswith("getent ") for line in calls(host)) == 4  # vierte Runde
-    assert elapsed < 30
 
 
-def test_gives_up_after_the_deadline_without_blocking_the_service(host: Path) -> None:
-    result, elapsed = wait(
-        host, PSAGENT_WARTEN_FRIST="1", FAKE_BEREIT_NACH="1000", FAKE_FEHLT="psagent-db-1"
+def test_gives_up_after_the_deadline_without_blocking_the_service(
+    host: Path, fake_clock: dict[str, str]
+) -> None:
+    result = wait(
+        host,
+        PSAGENT_WARTEN_FRIST="20",
+        FAKE_BEREIT_NACH="1000",
+        FAKE_FEHLT="psagent-db-1",
+        **fake_clock,
     )
 
     assert result.returncode == 0
+    assert "nach 20 s nicht bereit" in result.stderr
     assert "der Dienst läuft trotzdem" in result.stderr
     assert "app: starting" in result.stderr
     assert "db: läuft nicht" in result.stderr
     assert f"{HOST} nicht auflösbar" not in result.stderr  # erster getent-Aufruf löst auf
-    assert sum(line.endswith(" psagent-app-1") for line in calls(host)) > 2  # mehrere Runden
-    assert elapsed < 30  # Frist in ganzen Sekunden der Uhr (SECONDS), also höchstens 1 s
+    # erste Prüfung, dann nach 0, 5, 10, 15 und 20 s
+    assert sum(line.endswith(" psagent-app-1") for line in calls(host)) == 6
 
 
 def test_gives_up_when_the_backup_target_does_not_resolve(host: Path) -> None:
-    """Tailscale nicht verbunden: Die Container sind gesund, Unraid bleibt unbekannt."""
-    result, _ = wait(host, PSAGENT_WARTEN_FRIST="1", FAKE_DNS_NACH="1000")
+    """Tailscale nicht verbunden: Die Container sind gesund, Unraid bleibt unbekannt.
+
+    Läuft bewusst mit der echten Uhr und echtem sleep, daher ohne Annahme über die Zahl der Runden.
+    """
+    result = wait(host, PSAGENT_WARTEN_FRIST="1", FAKE_DNS_NACH="1000")
 
     assert result.returncode == 0
     assert f"({HOST} nicht auflösbar); der Dienst läuft trotzdem" in result.stderr
@@ -205,7 +226,7 @@ def test_gives_up_when_the_backup_target_does_not_resolve(host: Path) -> None:
 def test_waits_for_the_containers_alone_without_backup_target(host: Path) -> None:
     (host / "etc" / "psagent.env").write_text("POSTGRES_PASSWORD=nur-fuer-den-test\n")
 
-    result, _ = wait(host, FAKE_BEREIT_NACH="2")
+    result = wait(host, FAKE_BEREIT_NACH="2")
 
     assert result.returncode == 0, result.stderr
     assert not any(line.startswith("getent ") for line in calls(host))
