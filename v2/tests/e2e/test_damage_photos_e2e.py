@@ -204,6 +204,22 @@ def test_lock_with_photo_on_the_part_page(
     assert_on_part_page(page, site, belt, 1)
 
 
+def test_enter_locks_instead_of_removing_the_photo(
+    page: Page, site: str, pictures: list[Path]
+) -> None:
+    """#287: Enter löste sonst den ersten Knopf im Formular aus, und der hieß „Entfernen“."""
+    sign_in(page, site, Role.TRAINER)
+    belt = ready_part("DAV-HL-G-1", "Klettergurt")
+    page.goto(f"{site}/teile/{belt.pk}/")
+    add(page, pictures[0])
+
+    page.get_by_label("Grund der Sperre").fill("Naht aufgescheuert")
+    page.keyboard.press("Enter")
+
+    expect(page.get_by_text("Klettergurt gesperrt.")).to_be_visible()
+    assert_on_part_page(page, site, belt, 1)
+
+
 @SMALL_SCREENS
 def test_inspection_mode_shows_the_photo(device_page: Page, site: str) -> None:
     """Beim Hinweis „ist gesperrt seit …“ steht das Foto vom Schaden."""
