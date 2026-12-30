@@ -12,8 +12,10 @@ from django.core.exceptions import PermissionDenied
 from django.db import connection
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import Role, User
+from core import chain
 from lending.models import (
     Borrower,
     BorrowerContact,
@@ -24,7 +26,8 @@ from lending.models import (
     signature_digest,
 )
 from lending.services import create_borrower, lend, return_loans
-from privacy.services import erase_borrower
+from privacy.models import Erasure
+from privacy.services import erase_borrower, erasure_date, run_retention
 from tests.helpers import make_inspector
 from tests.lending.conftest import DAY, TODAY, MakePart, checkout_kwargs, return_kwargs
 
@@ -186,6 +189,38 @@ def test_erasing_touches_only_this_borrower(
     assert kept.signer_name == "Kim Beispiel"
 
 
+@pytest.mark.parametrize("by_deadline", [False, True])
+def test_erasing_unlinks_the_account(
+    by_deadline: bool, lender: User, make_part: MakePart, admin: User
+) -> None:
+    """#170: Sonst wäre „Entleiher #…“ über sein Konto weiter dieselbe Person."""
+    account = make_inspector(role=Role.LENDER, qualified=False)
+    person = create_borrower(NAME, address=ADDRESS, email=EMAIL, phone=PHONE, user=account)
+    signed(lender, make_part, person)
+
+    if by_deadline:
+        [due] = run_retention(erasure_date(timezone.localdate()))
+        assert due.borrower == person and due.borrower.user_id is None
+    else:
+        erase_borrower(person, actor=admin)
+        assert person.user is None
+
+    assert Borrower.objects.get(pk=person.pk).user_id is None
+    assert Erasure.objects.get(borrower=person).by_deadline is by_deadline
+    assert User.objects.filter(pk=account.pk).exists()  # das Konto selbst bleibt
+    assert chain.verify() == []
+
+
+def test_erasing_unlinks_an_account_linked_meanwhile(person: Borrower, admin: User) -> None:
+    """Maßgeblich ist die Datenbank, nicht das geladene Objekt."""
+    account = make_inspector(role=Role.LENDER, qualified=False)
+    Borrower.objects.filter(pk=person.pk).update(user=account)
+
+    erase_borrower(person, actor=admin)
+
+    assert Borrower.objects.get(pk=person.pk).user_id is None
+
+
 def test_erased_borrower_shows_placeholders(
     client: Client, lender: User, make_part: MakePart, person: Borrower, admin: User
 ) -> None:
@@ -209,12 +244,14 @@ def test_only_admin_erases_borrowers(
 ) -> None:
     """Verbotener Fall: Nur Admin (oder ein Befehl) löscht; dabei ändert sich nichts."""
     signed(lender, make_part, person)
+    Borrower.objects.filter(pk=person.pk).update(user=lender)
 
     with pytest.raises(PermissionDenied, match="ab der Rolle Admin"):
         erase_borrower(person, actor=make_inspector(role=role, qualified=False))
 
     assert BorrowerContact.objects.filter(borrower=person).exists()
     assert SignatureContent.objects.count() == 2
+    assert Borrower.objects.get(pk=person.pk).user == lender
 
 
 def test_command_may_erase(lender: User, make_part: MakePart, person: Borrower) -> None:

@@ -84,7 +84,8 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Die vollständige Sicherung (ZIP mit allen Daten) nur für Admin (Felix, 16.10.2026), ohne
   Zugangsdaten (auch ohne PIN und QR-Code der Theke, #167); jeder Abruf wird protokolliert.
 - Personendaten eines Entleihers nach Ablauf der Löschfrist löschen (Kontaktdaten, Name und
-  Unterschrift, Scans seiner Ausleihformulare, #63): nur Admin (oder ein Verwaltungsbefehl).
+  Unterschrift, Scans seiner Ausleihformulare, #63; Notfallmappen mit seinem Namen und die
+  Verknüpfung mit seinem Konto, #170): nur Admin (oder ein Verwaltungsbefehl).
   Nie bei offener Ausleihe, offenem Klärungsfall oder Löschsperre.
 - E-Mail (#72, Felix, 17.10.2026): Quittungen sendet bei Ausgabe und Rückgabe, wer den Vorgang
   erfasst. Nachsenden darf, wer die Kontaktdaten des Vorgangs sehen darf, oder wer den Vorgang
