@@ -1,15 +1,16 @@
 """Vollständige Sicherung als ZIP (Parität 11): alle Daten lesbar, ohne Werkzeug.
 
 Inhalt:
-- `daten.json`: alle Tabellen von PSAgent im JSON-Format von Django (wie `dumpdata`).
+- `daten.json`: die Tabellen von PSAgent im JSON-Format von Django (wie `dumpdata`), ohne die
+  Hash-Kette (`APPS_LEFT_OUT`).
 - `dateien/`: die GAL-PDFs; unter `dateien/fotos/` die Fotos der Ausrüstung (#216), unter
   `dateien/befundfotos/` die Fotos zu Prüfergebnissen (#219), auch aus offenen Runden.
 - `pruefsummen.sha256`: SHA-256 jeder Datei im ZIP, im Format von `sha256sum`.
 
 Ersetzt nicht das verschlüsselte Datenbank-Backup (#23). Zugangsdaten bleiben draußen:
-Passwort-Hashes, Passkeys, Einrichtungslinks und Vereinsgeräte; dazu Sitzungen, Fehlversuche
-und das Anmeldeprotokoll der Theke (#171). So verbreitet eine heruntergeladene Sicherung keine
-Anmeldedaten.
+Passwort-Hashes, Passkeys, Einrichtungslinks, Vereinsgeräte sowie PIN und QR-Code der Theke
+(#167); dazu Sitzungen, Fehlversuche und das Anmeldeprotokoll der Theke (#171). So verbreitet
+eine heruntergeladene Sicherung keine Anmeldedaten.
 """
 
 import hashlib
@@ -30,11 +31,24 @@ from inventory.models import DamagePhoto, DamagePhotoDraft, Document, Photo
 
 logger = logging.getLogger(__name__)
 
-APPS = ("accounts", "inventory", "inspections", "lending", "emergency", "legacy")
+APPS = (
+    "accounts",
+    "inventory",
+    "inspections",
+    "lending",
+    "counter",
+    "emergency",
+    "legacy",
+    "privacy",
+)
+# Mit Absicht nicht im ZIP: Hash-Kette und verschickte Kettenköpfe. Geprüft wird die Kette nur in
+# der Datenbank oder einer Datenbanksicherung (`docs/runbooks/pruefwerkzeug.md`, Abschnitt 4).
+APPS_LEFT_OUT = {"core"}
 LEFT_OUT = {
     "accounts.passkey",
     "accounts.enrollmenttoken",
     "accounts.clubdevice",
+    "accounts.countercredential",
     "accounts.counterloginattempt",
 }
 USER_FIELDS_LEFT_OUT = ("password", "session_epoch")

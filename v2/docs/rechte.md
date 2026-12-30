@@ -80,7 +80,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 - Entleihersuche: nur der Name, ab 3 Zeichen, höchstens 10 Treffer.
 - Export der Teileliste (CSV/PDF) enthält keine Personendaten und ist für jede Rolle erlaubt.
   Die vollständige Sicherung (ZIP mit allen Daten) nur für Admin (Felix, 16.10.2026), ohne
-  Zugangsdaten; jeder Abruf wird protokolliert.
+  Zugangsdaten (auch ohne PIN und QR-Code der Theke, #167); jeder Abruf wird protokolliert.
 - Personendaten eines Entleihers nach Ablauf der Löschfrist löschen (Kontaktdaten, Name und
   Unterschrift, Scans seiner Ausleihformulare, #63): nur Admin (oder ein Verwaltungsbefehl).
   Nie bei offener Ausleihe, offenem Klärungsfall oder Löschsperre.
