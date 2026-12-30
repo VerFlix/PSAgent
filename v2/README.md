@@ -49,6 +49,9 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
 - Neue Seite: Sie bekommt das Menü von selbst. Gehört sie zu einem anderen Punkt als die übrigen
   Seiten ihres Bereichs, den Namen der Ansicht dort unter `section` eintragen. Listen setzen in der
   Vorlage `{% block width %}wide{% endblock %}`; alles andere bleibt in lesbarer Breite.
+- Zeitachse (`core/axis.py`, `templates/axis/`, #288): Tage als Spalten, Balken von bis, Heute-Linie.
+  Gezeichnet mit SVG und Prozentangaben, weil die Content-Security-Policy Inline-Stile verbietet.
+  Sie ist nur ein Bild: Zeitraum und Status stehen immer auch als Text in der Zeile.
 - Einstellungen für den ganzen Verein stehen unter „Verwaltung“ (`/verwaltung/`).
 - Farben und Schrift: nur die Variablen oben in `static/css/app.css`; `tests/test_colors.py` prüft
   die Kontraste.
