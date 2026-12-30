@@ -361,11 +361,13 @@ table.calendar .day-list { font-size: 0.8rem; margin: 0.25rem 0 0; overflow-wrap
    nicht das Fenster: Mal steht links ein Menü, mal nicht. */
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; }
 .page-head h1, .page-head .hint { margin: 0; }
+.page-head > div + .actions { margin-block: 0.35rem; }
 .board { container-type: inline-size; margin-top: 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--card); }
 .board section > h2 { display: inline-block; margin: 0; padding: 0.25rem 0.75rem; font-size: 1rem; }
 .board section > .hint { display: inline-block; margin: 0; padding-right: 0.75rem; }
 .board section { background: var(--outside-bg); }
 .board section + section { border-top: 1px solid var(--border); }
+.board section:last-child { overflow: hidden; border-radius: 0 0 0.45rem 0.45rem; }
 .trips { margin: 0; padding: 0; list-style: none; background: var(--card); }
 .trip { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr) 15.25rem; gap: 0 0.75rem; align-items: center; padding: 0 0.75rem; }
 .trips .trip { border-top: 1px solid var(--border); }
@@ -406,6 +408,7 @@ table.calendar .day-list { font-size: 0.8rem; margin: 0.25rem 0 0; overflow-wrap
 }
 @container (max-width: 36rem) {
   .trip.board-head, .lane { display: none; }
+  .board section:first-of-type { overflow: hidden; border-radius: 0.45rem 0.45rem 0 0; }
   .trips .trip { display: block; padding: 0.6rem 0.75rem; }
   .trip-parts { white-space: normal; overflow-wrap: anywhere; }
   .trip-actions { justify-content: stretch; margin-top: 0.5rem; }
