@@ -1,6 +1,6 @@
 {# Kopf der Zeitachse (core.axis, #288): Wochen und das Raster, das jede Zeile mit <use> wiederholt. Einmal je Seite; braucht `axis`. #}
 <div class="axis-head" aria-hidden="true">
-  {% for week in axis.weeks %}<span><strong>KW {{ week.number }}</strong> <span class="axis-days">{{ week.first|date:"d.m." }}–{{ week.last|date:"d.m." }}</span></span>{% endfor %}
+  {% for week in axis.weeks %}<span><strong>KW {{ week.number }}</strong> <span class="axis-days">{{ week.first|date:"d.m." }}<span class="axis-until">–{{ week.last|date:"d.m." }}</span></span></span>{% endfor %}
   <svg class="axis-defs" focusable="false">
     <defs>
       <g id="axis-grid">

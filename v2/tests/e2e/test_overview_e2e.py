@@ -11,6 +11,7 @@ from playwright.sync_api import ConsoleMessage, Locator, Page, expect
 from accounts.models import Role, User
 from inventory.models import Part
 from lending import services
+from lending.extensions import extend
 from lending.models import Booking
 from tests.e2e.conftest import assert_fits_width, sign_in
 from tests.e2e.test_lending_e2e import ready_part
@@ -136,6 +137,44 @@ def test_overdue_bar_reaches_over_the_line_of_today(page: Page, site: str, lend:
     line = page.locator("#axis-now line")
     expect(line).to_have_count(1)
     assert line.evaluate("line => getComputedStyle(line).strokeWidth") == "2px"
+
+
+# Freier Platz in px: Knöpfe in ihrer Spalte, Zeitraum neben dem Balken, Daten unter der Woche.
+SPARE = """() => {
+  const text = element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().width;
+  };
+  const width = element => element.getBoundingClientRect().width;
+  const all = (selector, spare) => Math.min(...[...document.querySelectorAll(selector)].map(spare));
+  return {
+    buttons: all(".trip-actions", box => {
+      const gap = parseFloat(getComputedStyle(box).columnGap);
+      return width(box) + gap - [...box.children].reduce((sum, item) => sum + width(item) + gap, 0);
+    }),
+    period: all(".phase p", box => width(box) - text(box)),
+    weeks: all(".axis-days", box => width(box) - text(box)),
+  };
+}"""
+
+
+def test_rows_leave_room_for_other_font_rendering(page: Page, site: str, lend: Lend) -> None:
+    """Je nach Schriftglättung ist derselbe Text einige Pixel breiter, wie zuerst in der CI."""
+    lender = sign_in(page, site, Role.LENDER)
+    today = timezone.localdate()
+    booking = lend(lender, "Kim Beispiel", [ready_part(f"TST-F{n}") for n in range(11)], -5, 2)
+    extend(list(booking.loans.all())[1:], today + 6 * DAY, actor=lender, reason="phone")
+
+    for width in (1220, 1280, 1366, 1920):
+        page.set_viewport_size({"width": width, "height": 768})
+        page.goto(f"{site}/verleih/")
+        page.evaluate("document.fonts.ready")
+        expect(row(page, "Kim Beispiel")).to_contain_text("10 Teile")
+
+        spare = page.evaluate(SPARE)
+
+        assert min(spare.values()) >= 8, (width, spare)
 
 
 @pytest.mark.browser_context_args(viewport={"width": 1366, "height": 768})
