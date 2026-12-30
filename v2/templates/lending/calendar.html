@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Kalender{% endblock %}
+{% block width %}wide{% endblock %}
 {% block content %}
 <h1>Kalender</h1>
-<form method="get" class="card search">
-  {% for field in form %}{% if field.name != "von" and field.name != "bis" %}{% if field.name != "name" or with_names %}{% include "inventory/_field.html" %}{% endif %}{% endif %}{% endfor %}
+<form method="get" class="card search filters">
+  {% for field in form %}{% if field.name != "von" and field.name != "bis" %}{% if field.name != "name" or with_names %}<div class="field">{% include "inventory/_field.html" %}</div>{% endif %}{% endif %}{% endfor %}
   <button type="submit">Anzeigen</button>
 </form>
 

@@ -36,7 +36,7 @@ def test_overview_and_calendar_fit_on_devices(device_page: Page, site: str) -> N
     expect(page.get_by_role("heading", name="Ausgeliehen (1)")).to_be_visible()
     assert_fits_width(page)
 
-    page.get_by_role("link", name="Kalender").first.click()
+    page.get_by_role("main").get_by_role("link", name="Kalender").first.click()
     expect(page.get_by_role("heading", name="Kalender", exact=True)).to_be_visible()
     assert_fits_width(page)
     page.get_by_label(f"{today:%d.%m.%Y}: 1 belegt").click()

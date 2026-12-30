@@ -15,7 +15,8 @@ from accounts.models import Role, User
 from accounts.rights import Right, has_right, public, requires
 from counter.views import is_counter
 from legacy import seal
-from psagent import backup
+from lending import reminders
+from psagent import backup, menu
 
 
 @requires(Right.ACCOUNT)
@@ -37,6 +38,21 @@ def home(request: HttpRequest) -> HttpResponse:
             "seal_open": has_right(request.user, Right.IMPORT_SEAL) and seal.awaiting_signature(),
             "own_expiry": expiry.expiry(user) if user else None,
             "expiring": expiry.overview(user) if user and user.has_role(Role.ADMIN) else [],
+        },
+    )
+
+
+@requires(Right.ADMINISTRATION)
+@require_GET
+def administration(request: HttpRequest) -> HttpResponse:
+    """Einstellungen und Verwaltung an einer Stelle (#286); jede Person sieht nur ihre Punkte."""
+    return render(
+        request,
+        "administration.html",
+        {
+            "areas": menu.administration_areas(request.user),
+            "may_switch_reminders": has_right(request.user, Right.REMINDERS),
+            "reminders_on": reminders.enabled(),
         },
     )
 

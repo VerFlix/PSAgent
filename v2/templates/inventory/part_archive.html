@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Archiv ausgesonderter Teile{% endblock %}
+{% block width %}wide{% endblock %}
 {% block content %}
 <h1>Archiv ausgesonderter Teile</h1>
 <p class="hint">Ausgesonderte Teile bleiben mit ihrer Historie erhalten. Historie und Haftungsausschluss stehen auf der Teileseite. <a href="{% url 'inventory:part_list' %}">Zur Teileliste</a></p>
-<form method="get" class="card search">
-  <label for="q">Suche (Bezeichnung, EI, Hersteller, Seriennummer)</label>
-  <input id="q" name="q" value="{{ query }}" type="search">
+<form method="get" class="card search filters">
+  <div class="field"><label for="q">Suche (Bezeichnung, EI, Hersteller, Seriennummer)</label>
+  <input id="q" name="q" value="{{ query }}" type="search"></div>
   <button type="submit">Suchen</button>
 </form>
 {% if rows %}

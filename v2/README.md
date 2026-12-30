@@ -40,6 +40,19 @@ Formatierung, Linter und der Schutz gegen eingecheckte Schlüssel vor jedem Comm
 Dieselben Prüfungen laufen in GitHub Actions für jeden Pull Request nach `v2`, dazu ein
 Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
 
+## Aufbau der Oberfläche
+
+- Das Hauptmenü (`psagent/menu.py`, #286) steht auf jeder Seite links, unter 1.400 px nur mit
+  Symbol und kurzem Wort, am Handy hinter „Menü“. Es zeigt nur, was die Person darf; Anmeldung,
+  Theke und Theke-Geräte haben keines. Die Zahlen an „Ausleihen“ und „Nächste Prüfungen“ sind
+  die überfälligen Einträge der Liste dahinter.
+- Neue Seite: Sie bekommt das Menü von selbst. Gehört sie zu einem anderen Punkt als die übrigen
+  Seiten ihres Bereichs, den Namen der Ansicht dort unter `section` eintragen. Listen setzen in der
+  Vorlage `{% block width %}wide{% endblock %}`; alles andere bleibt in lesbarer Breite.
+- Einstellungen für den ganzen Verein stehen unter „Verwaltung“ (`/verwaltung/`).
+- Farben und Schrift: nur die Variablen oben in `static/css/app.css`; `tests/test_colors.py` prüft
+  die Kontraste.
+
 ## Anmeldung
 
 - Passkey (FIDO2/WebAuthn, z. B. YubiKey) für alle Rollen; Admin und PSA-Sachkundige melden
@@ -152,7 +165,7 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   in „Gesendete Elemente“), sonst in die Konsole. Einrichtung: `docs/runbooks/mail-m365.md`.
   Erinnerung bei Überfälligkeit: Befehl `erinnerungen` täglich per Timer (am Tag nach der
   geplanten Rückgabe, dann nach 7 und 14 Tagen, höchstens 3); abschaltbar für alle
-  (Admin, Seite „Anstehende Ausleihen“) und je Vorgang (Detailansicht).
+  (Admin, Seite „Verwaltung“) und je Vorgang (Detailansicht).
   Sammelmail (#128): Derselbe Befehl schickt täglich eine Liste aller überfälligen Vorgänge an
   Vereinsadressen (Name des Entleihers, Teile, Tage, Link; ohne Kontaktdaten), je Adresse eine
   Mail. Schalter, Empfänger und Testmail: Admin unter `/verleih/sammelmail/`, Änderungen mit

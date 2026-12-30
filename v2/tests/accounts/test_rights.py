@@ -59,6 +59,7 @@ EXPECTED: dict[Right, str] = {
     Right.COUNTER_LOGIN: "- - + + -",
     Right.COUNTER_CREDENTIALS: "- - + + -",
     Right.COUNTER_SETTINGS: "+ - - - -",
+    Right.ADMINISTRATION: "+ + - - -",
     Right.MANAGE_USERS: "+ - - - -",
     Right.MODIFY_SIGNED: "- - - - -",
 }

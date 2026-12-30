@@ -36,7 +36,7 @@ def test_admin_downloads_backup(page: Page, site: str, tmp_path: Path) -> None:
     add_yubikey(page, sign_in(page, site, Role.ADMIN))
     create_product({"designation": "Helm", "ei": "TST-E3"})
 
-    page.goto(f"{site}/verwaltung/nutzer/")
+    page.goto(f"{site}/verwaltung/")
     page.get_by_role("link", name="Vollständige Sicherung").click()
     expect(page.get_by_text("Enthält Personendaten")).to_be_visible()
     with page.expect_download() as download:
