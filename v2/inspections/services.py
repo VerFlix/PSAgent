@@ -228,6 +228,19 @@ def collect(round_: InspectionRound, part: Part, *, actor: User | None) -> Round
     return entry
 
 
+@transaction.atomic
+def collect_all(parts: Iterable[Part], *, actor: User) -> int:
+    """Legt mehrere Teile in die offene Runde der Person, alle oder keins; sonst beginnt eine neue.
+
+    Gibt zurück, wie viele neu dazukamen.
+    """
+    round_ = open_round(actor) or start_round(actor=actor)
+    before = round_.collected.count()
+    for part in parts:
+        collect(round_, part, actor=actor)
+    return round_.collected.count() - before
+
+
 def collect_by_ei(round_: InspectionRound, ei: str, *, actor: User | None) -> Part:
     part = find_part(ei)
     collect(round_, part, actor=actor)

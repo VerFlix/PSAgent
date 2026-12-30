@@ -19,6 +19,7 @@ urlpatterns = [
     ),
     path("runde/", round_views.round_mode, name="round_mode"),
     path("runde/beginnen/", round_views.round_start, name="round_start"),
+    path("runde/teile/", round_views.parts_to_round, name="parts_to_round"),
     path("runde/teil/<int:part_pk>/", round_views.part_to_round, name="part_to_round"),
     path("runde/<int:pk>/scan/", round_views.round_scan, name="round_scan"),
     path(

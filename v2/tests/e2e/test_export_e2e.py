@@ -21,7 +21,7 @@ def test_export_marked_and_all(page: Page, site: str, tmp_path: Path) -> None:
     page.goto(f"{site}/teile/")
     page.get_by_label("Helm markieren").check()
     with page.expect_download() as marked:
-        page.get_by_role("button", name="Markierte als CSV").click()
+        page.get_by_role("button", name="Als CSV").click()
     path = tmp_path / "markiert.csv"
     marked.value.save_as(path)
     text = path.read_text(encoding="utf-8-sig")

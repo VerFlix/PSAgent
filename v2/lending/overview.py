@@ -16,7 +16,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from accounts.rights import Right, has_right, requires
-from core.axis import EARLIEST, LATEST, WEEK, Axis
+from core.axis import EARLIEST, LATEST, WEEK, Axis, parse_day
 from core.widgets import IsoDateInput
 from inventory.models import Part
 from inventory.services import search_parts
@@ -33,15 +33,6 @@ AXIS_WEEKS = 5
 
 def _loans() -> Any:
     return Loan.objects.select_related("part", "booking__borrower__contact")
-
-
-def _day(value: str) -> date | None:
-    """Datum aus der Adresse; None bei allem, was kein sinnvolles Datum ist."""
-    try:
-        day = date.fromisoformat(value)
-    except ValueError:
-        return None
-    return day if EARLIEST <= day <= LATEST else None
 
 
 def _month(anchor: date, axis: Axis) -> dict[str, Any]:
@@ -70,8 +61,8 @@ def _month(anchor: date, axis: Axis) -> dict[str, Any]:
 @require_GET
 def overview(request: HttpRequest) -> HttpResponse:
     """Parität 18: was überfällig, unterwegs und reserviert ist, eine Zeile je Vorgang (#288)."""
-    day = _day(request.GET.get("datum", ""))
-    month = _day(request.GET.get("monat", ""))
+    day = parse_day(request.GET.get("datum", ""))
+    month = parse_day(request.GET.get("monat", ""))
     axis = Axis.around(services.today(), AXIS_WEEKS, day)
     found = board.build(axis, extend=has_right(request.user, Right.EXTEND))
     context = {

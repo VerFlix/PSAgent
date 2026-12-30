@@ -135,5 +135,5 @@ def test_export_needs_login(client: Client) -> None:
 def test_list_offers_export_and_marking_to_viewers(viewer_client: Client, stock: Stock) -> None:
     html = viewer_client.get(reverse("inventory:part_list")).content.decode()
 
-    assert 'name="teil"' in html and "Markierte als CSV" in html
-    assert "GAL an markierte Teile" not in html
+    assert 'name="teil"' in html and "Als CSV" in html
+    assert "GAL anhängen" not in html
