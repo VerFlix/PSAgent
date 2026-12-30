@@ -82,23 +82,36 @@ stehen die Entleihersuche (Name oder Nummer vom Mitgliedsausweis, an PC und Thek
 mit „?…“. Eingestellt ist das in `psagent/gunicorn_conf.py`; `tests/test_access_log.py` prüft es.
 Nummern im Pfad (z. B. `/verleih/entleiher/12/`) bleiben.
 
+**Einrichtungslinks** stehen nur als `/einrichten/…/` darin, auch in Meldungen von Django zu
+abgelehnten Anfragen (`psagent/log_privacy.py`, `tests/test_setup_link_log.py`). Wer das Token
+liest, könnte sich sonst mit einem noch gültigen Link den Zugang einrichten.
+
+**Größe und Dauer:** `deploy/compose.yaml` begrenzt das Log jedes Containers auf 3 Dateien mit je
+10 MB; Docker löscht die älteste Datei von selbst. Bei der App bleibt eine Zeile damit höchstens
+gut zwei Monate, solange der Server läuft: Schon die Selbstprüfung alle 30 Sekunden füllt etwa
+0,5 MB am Tag. Mit mehr Nutzung geht es schneller. Eine Frist in Tagen kennt Docker nicht.
+
 `tailscale serve` schreibt keine Zeile je Anfrage (Quelltext von Version 1.106.8 geprüft); einen
 weiteren Proxy gibt es nicht. In den Sicherungen steht das Container-Log nicht.
 
-**Alte Protokolle leeren:** Images vor dieser Änderung schrieben Namen und Ausweisnummern mit. Das
-Log gehört zum Container; Docker löscht es, wenn der Container neu erstellt wird. Das erledigt
-`update.sh` beim Einspielen der neuen Version (`server-einrichten.md`, Schritt 8). Danach einmal
-prüfen:
+**Alte Protokolle leeren:** Ältere Images schrieben Namen, Ausweisnummern und Einrichtungslinks
+mit. Das Log gehört zum Container; Docker löscht es, wenn der Container neu erstellt wird. Das
+erledigt `update.sh` beim Einspielen der neuen Version (`server-einrichten.md`, Schritt 8). Danach
+einmal prüfen:
 
 ```bash
 cd /opt/psagent/v2/deploy
-sudo docker inspect --format '{{.HostConfig.LogConfig.Type}}' psagent-app-1
-sudo docker compose --env-file /etc/psagent/image.env logs app | grep -cE '\?[a-z]+='
+sudo docker info --format '{{.LoggingDriver}}'
+sudo docker inspect --format '{{json .HostConfig.LogConfig}}' psagent-app-1
+sudo docker compose --env-file /etc/psagent/image.env logs app |
+    grep -cE '\?[a-z]+=|/einrichten/[A-Za-z0-9_-]+'
 ```
 
 - Die erste Ausgabe muss `json-file` sein (Standard von Docker). Bei `journald` stehen die alten
   Zeilen noch im Journal des Servers und müssen dort gelöscht werden.
-- Die zweite Ausgabe muss `0` sein. Sonst läuft noch ein altes Image, etwa nach einem Zurück auf
+- Die zweite Ausgabe muss `"max-file":"3"` und `"max-size":"10m"` nennen. Sonst ist
+  `deploy/compose.yaml` auf dem Server veraltet.
+- Die dritte Ausgabe muss `0` sein. Sonst läuft noch ein altes Image, etwa nach einem Zurück auf
   die vorige Version.
 - Von Hand gespeicherte Auszüge (`logs app > datei`) selbst löschen.
 
@@ -108,8 +121,6 @@ Ohne neue Version leert das Neuerstellen das Log ebenso (die App ist kurz weg, d
 cd /opt/psagent/v2/deploy
 sudo docker compose --env-file /etc/psagent/image.env up -d --force-recreate app
 ```
-
-Eine Größengrenze oder Frist hat das Container-Log nicht; es wächst bis zum nächsten Neuerstellen.
 
 ## Löschen auf Antrag (Art. 17 DSGVO)
 

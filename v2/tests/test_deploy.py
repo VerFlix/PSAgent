@@ -68,6 +68,16 @@ def test_app_runs_as_user_and_group_10001() -> None:
     assert "-g 10001 -m 640" in probe  # graph.pem wie in mail-m365.md
 
 
+def test_container_logs_are_limited() -> None:
+    """Docker begrenzt Logs sonst nicht: Das Zugriffsprotokoll wüchse, bis die SSD voll ist, und
+    seine Zeilen blieben beliebig lange stehen (loeschfristen.md)."""
+    for name, service in compose()["services"].items():
+        assert service["logging"] == {
+            "driver": "json-file",
+            "options": {"max-size": "10m", "max-file": "3"},
+        }, name
+
+
 def test_containers_resolve_names_through_tailscale_only() -> None:
     """#194: Docker übernimmt den Nameserver des Hosts nur beim Start eines Containers; nach einem
     Neustart des Servers trug Tailscale ihn zu spät ein. Kein öffentlicher Ersatz: Er kennt die
