@@ -218,6 +218,8 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   speichert. Ein Handscanner tippt wie eine Tastatur: Schnelle Zeichenfolgen mit Enter am Ende
   gelten überall im Prüfmodus als Scan, nie als Auswahl (Schwellen in `static/js/pruefmodus.js`).
   Nicht gespeicherte Eingaben bleiben beim Teil, bis die Seite verlassen wird (#269).
+  Ein Befundfoto geht immer an das Teil, bei dem es gewählt wurde, auch wenn inzwischen ein anderes
+  zu sehen ist; eine Zeile oben meldet dann, ob es gespeichert ist.
 - Signatur (Parität 8, #38): Beim Abschluss entsteht das Prüfprotokoll als PDF. Der Prüfer
   signiert es am PC mit dem YubiKey (Signier-Tool `signiertool/`, Befehl `signieren`) und lädt es
   im Prüfmodus hoch; der Server prüft Datei, Zertifikatsliste und Sachkunde, ergänzt den

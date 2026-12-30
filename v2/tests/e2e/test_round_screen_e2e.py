@@ -4,6 +4,7 @@ Ein Handscanner ist für den Browser eine Tastatur: Er tippt die EI ohne Pause u
 Statt der Kamera liefert ein Bild mit QR-Code den Videostrom.
 """
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -14,7 +15,13 @@ from django.utils import timezone
 from playwright.sync_api import Browser, Locator, Page, Route, expect
 
 from inspections import services
-from inspections.models import InspectionResult, InspectionRound, Outcome, RoundState
+from inspections.models import (
+    InspectionResult,
+    InspectionRound,
+    Outcome,
+    RoundPhoto,
+    RoundState,
+)
 from inventory import damage_photos
 from inventory.models import EventKind, Part
 from inventory.photos import save_photo
@@ -351,6 +358,165 @@ def test_camera_opens_the_part_and_keeps_running(device_page: Page, site: str) -
     expect(title(page)).to_contain_text(FIRST)
     page.get_by_role("button", name="Kamera beenden").click()
     expect(page.locator("#camera")).to_be_hidden()
+
+
+# --- Befundfotos beim Wechsel des Teils ---
+# Wechselt das Teil, während die Fotoauswahl offen ist oder ein Foto noch hochlädt, gehört das Foto
+# weiter zu seinem Teil. Es darf nie still verschwinden.
+
+SAVED = f"Foto zu Teil {FIRST} EI {FIRST} gespeichert."
+
+
+@pytest.fixture
+def finding(tmp_path: Path) -> Path:
+    path = tmp_path / "befund.jpg"
+    path.write_bytes(make_photo("red", (900, 1200)))
+    return path
+
+
+def photo_status(page: Page) -> Locator:
+    return page.locator("#photo-status")
+
+
+def photo_parts() -> list[str]:
+    return [photo.entry.part.name for photo in RoundPhoto.objects.select_related("entry__part")]
+
+
+@pytest.mark.parametrize("trigger", ["Speichern", "Scan", "Kamera"])
+def test_photo_chosen_after_the_part_changed(
+    device_page: Page, site: str, finding: Path, trigger: str
+) -> None:
+    """Die Auswahl ist offen, das Teil wechselt, dann erst kommt das Foto."""
+    page = device_page
+    page.add_init_script(CAMERA)
+    start_with(page, site, FIRST, SECOND)
+    held: list[Route] = []
+    if trigger == "Kamera":
+        page.get_by_role("button", name="Kamera starten").click()
+        expect(page.get_by_text("Kamera läuft")).to_be_visible()
+    else:
+        page.route(re.compile("/(ergebnis|scan)/$"), lambda route: held.append(route))
+    if trigger == "Speichern":
+        outcome(page, "in Ordnung").check()
+        page.get_by_role("button", name="Speichern und weiter").click()
+    elif trigger == "Scan":
+        scan(page, SECOND)
+    with page.expect_file_chooser() as chooser:
+        box(page).get_by_text("Foto auswählen").click()
+    if trigger == "Kamera":
+        hold_up(page, SECOND)
+    else:
+        page.wait_for_timeout(200)
+        held.pop().continue_()
+        page.unroute_all()
+    expect(title(page)).to_contain_text(SECOND)
+
+    chooser.value.set_files(finding)
+
+    expect(photo_status(page)).to_have_text(SAVED)
+    expect(thumbs(page)).to_have_count(0)
+    assert_fits_width(page)
+    assert photo_parts() == [f"Teil {FIRST}"]
+    open_part(page, FIRST)
+    expect(thumbs(page)).to_have_count(1)
+    expect(photo_status(page)).to_be_empty()
+
+
+def test_scan_during_an_upload_keeps_the_photo(page: Page, site: str, finding: Path) -> None:
+    """Das laufende Hochladen geht weiter, ohne ein zweites Mal zu senden."""
+    start_with(page, site, FIRST, SECOND)
+    held: list[Route] = []
+    page.route("**/teil/*/foto/", lambda route: held.append(route))
+    box(page).get_by_label("Foto auswählen").set_input_files(finding)
+    expect(page.get_by_text("Foto wird hochgeladen …")).to_be_visible()
+
+    scan(page, SECOND)
+    expect(title(page)).to_contain_text(SECOND)
+    expect(photo_status(page)).to_have_text(f"Foto zu Teil {FIRST} EI {FIRST} wird gespeichert …")
+    # Zurück beim Teil, bevor die Antwort da ist: Das Foto erscheint dann im Kasten.
+    scan(page, FIRST)
+    expect(title(page)).to_contain_text(FIRST)
+    expect(thumbs(page)).to_have_count(0)
+    held.pop().continue_()
+
+    expect(photo_status(page)).to_have_text(SAVED)
+    expect(thumbs(page)).to_have_count(1)
+    assert photo_parts() == [f"Teil {FIRST}"] and not held
+    box(page).get_by_role("button", name="Entfernen: Foto 1").click()  # htmx kennt den Kasten
+    expect(thumbs(page)).to_have_count(0)
+
+
+def test_failed_upload_is_sent_again_or_reported(page: Page, site: str, finding: Path) -> None:
+    start_with(page, site, FIRST, SECOND, "DAV-HL-G-40")
+    held: list[Route] = []
+    page.route("**/teil/*/foto/", lambda route: held.append(route))
+
+    def upload() -> None:
+        box(page).get_by_label("Foto auswählen").set_input_files(finding)
+        expect(page.get_by_text("Foto wird hochgeladen …")).to_be_visible()
+
+    # Abgebrochen, während das nächste Teil schon zu sehen ist: Die Meldung bleibt, auch beim
+    # übernächsten Teil, bis das Teil wieder offen ist.
+    upload()
+    scan(page, SECOND)
+    expect(title(page)).to_contain_text(SECOND)
+    held.pop().abort()
+    failed = f"Foto zu Teil {FIRST} EI {FIRST} nicht gespeichert. Bitte dort noch einmal auswählen."
+    expect(photo_status(page)).to_have_text(failed)
+    scan(page, "DAV-HL-G-40")
+    expect(title(page)).to_contain_text("DAV-HL-G-40")
+    expect(photo_status(page)).to_have_text(failed)
+    scan(page, FIRST)
+    expect(title(page)).to_contain_text(FIRST)
+    expect(photo_status(page)).to_be_empty()
+
+    # Vor dem Scan gescheitert: Das Foto steht noch im Feld und geht beim Wechsel noch einmal los.
+    upload()
+    held.pop().abort()
+    expect(page.get_by_text("Foto wird hochgeladen …")).to_be_hidden()
+    scan(page, SECOND)
+    expect(title(page)).to_contain_text(SECOND)
+    page.wait_for_timeout(200)
+    held.pop().continue_()
+    expect(photo_status(page)).to_have_text(SAVED)
+    assert photo_parts() == [f"Teil {FIRST}"]
+
+
+def test_saving_brings_the_photo_only_once(page: Page, site: str, finding: Path) -> None:
+    """Ein gescheitertes Foto geht mit „Speichern“ mit, danach nicht noch einmal."""
+    start_with(page, site, FIRST, SECOND)
+    sent: list[Route] = []
+
+    def refuse(route: Route) -> None:
+        sent.append(route)
+        route.abort()
+
+    page.route("**/teil/*/foto/", refuse)
+    box(page).get_by_label("Foto auswählen").set_input_files(finding)
+    expect(page.get_by_text("Foto wird hochgeladen …")).to_be_hidden()
+    outcome(page, "in Ordnung").check()
+    page.get_by_role("button", name="Speichern und weiter").click()
+
+    expect(title(page)).to_contain_text(SECOND)
+    page.wait_for_timeout(200)
+    expect(photo_status(page)).to_be_empty()
+    assert len(sent) == 1 and photo_parts() == [f"Teil {FIRST}"]
+
+
+def test_refused_photo_is_explained(page: Page, site: str, tmp_path: Path) -> None:
+    start_with(page, site, FIRST, SECOND)
+    (tmp_path / "notiz.pdf").write_bytes(b"%PDF-1.7")
+    with page.expect_file_chooser() as chooser:
+        box(page).get_by_text("Foto auswählen").click()
+    scan(page, SECOND)
+    expect(title(page)).to_contain_text(SECOND)
+
+    chooser.value.set_files(tmp_path / "notiz.pdf")
+
+    expect(photo_status(page)).to_have_text(
+        f"Foto zu Teil {FIRST} EI {FIRST} nicht gespeichert: notiz.pdf ist kein Foto (JPEG, PNG)."
+    )
+    assert photo_parts() == []
 
 
 # --- Ohne JavaScript ---

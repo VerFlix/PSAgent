@@ -1,6 +1,6 @@
 // Prüfmodus (Parität 7, ein Teil je Bildschirm: #287). Ohne dieses Skript geht alles über
 // Formulare und Links; hier kommen dazu:
-// 1. Eingaben behalten, wenn ein Scan ein anderes Teil öffnet (#269),
+// 1. Eingaben und Fotos behalten, wenn ein Scan ein anderes Teil öffnet (#269),
 // 2. Handscanner und die Tasten 1, 2, 3 und Enter unterscheiden,
 // 3. QR-Codes mit der Kamera lesen: mit dem eingebauten BarcodeDetector, sonst mit jsQR (lokal,
 //    ohne Netz). Der QR-Code enthält „…/q/<EI>“; der Server nimmt die EI daraus.
@@ -120,10 +120,128 @@
     if (back) back.value = section.dataset.url;
   }
 
+  // Fotos gehören zu dem Teil, bei dem sie gewählt wurden, auch wenn inzwischen ein anderes zu sehen
+  // ist. Dann gehen sie ohne den Fotokasten an den Server, und eine Zeile oben sagt, was daraus
+  // wurde. Drei Fälle: Die Auswahl war beim Wechsel noch offen, das Hochladen lief noch, oder es
+  // war gescheitert und das Foto stand noch im Feld.
+  var photoStatus = document.getElementById("photo-status");
+  var owners = new WeakMap(); // Dateifeld → Teil, gemerkt beim Öffnen der Auswahl
+  var chooser = null; // hält das Feld fest, solange die Auswahl offen ist
+  var uploads = new WeakMap(); // Dateifeld → laufende Anfrage
+  var carried = []; // Fotos, die „Speichern“ selbst mitgenommen hat
+
+  function files(form) {
+    return Array.from(form.querySelectorAll('input[type="file"]')).flatMap(function (field) {
+      return Array.from(field.files);
+    });
+  }
+
+  function ownerOf(field) {
+    return {
+      part: field.form.dataset.part,
+      name: round().querySelector("[data-focus]").textContent.trim().replace(/\s+/g, " "),
+      url: field.getAttribute("hx-post"),
+    };
+  }
+
+  function photoLines(state) {
+    return Array.from(photoStatus.querySelectorAll('[data-state="' + state + '"]'));
+  }
+
+  function tell(owner, state, text) {
+    var line = photoStatus.querySelector('[data-part="' + owner.part + '"]');
+    if (!line) {
+      line = document.createElement("p");
+      line.dataset.part = owner.part;
+      photoStatus.append(line);
+    }
+    line.dataset.state = state;
+    line.className = state === "error" ? "message error" : "message";
+    line.textContent = "Foto zu " + owner.name + " " + text;
+  }
+
+  // Erfolge verschwinden mit dem nächsten Teil, Fehler erst, wenn ihr Teil wieder zu sehen ist.
+  function clearPhotoStatus(part) {
+    photoLines("done").concat(photoLines("error").filter(function (line) {
+      return line.dataset.part === part;
+    })).forEach(function (line) { line.remove(); });
+  }
+
+  function watch(request, owner) {
+    tell(owner, "busy", "wird gespeichert …");
+    request.addEventListener("loadend", function () {
+      var answer = new DOMParser().parseFromString(request.responseText, "text/html");
+      var box = answer.querySelector(".photo-box"); // fehlt etwa nach dem Abmelden
+      if (!box) {
+        tell(owner, "error", "nicht gespeichert. Bitte dort noch einmal auswählen.");
+        return;
+      }
+      var errors = Array.from(box.querySelectorAll(".message.error")).map(function (error) {
+        return error.textContent;
+      });
+      if (errors.length) tell(owner, "error", "nicht gespeichert: " + errors.join(" "));
+      else tell(owner, "done", "gespeichert.");
+      // Ist das Teil schon wieder zu sehen, erscheint das Foto auch im Kasten.
+      var shown = document.getElementById(box.id);
+      if (!shown || shown.matches(".htmx-request") || shown.querySelector(".htmx-request")) return;
+      window.htmx.swap(shown, box.outerHTML, { swapStyle: "outerHTML" });
+    });
+  }
+
+  function deliver(owner, photos) {
+    var data = new FormData();
+    data.append("csrfmiddlewaretoken", scanForm.elements.csrfmiddlewaretoken.value);
+    photos.forEach(function (photo) { data.append("foto", photo); });
+    var request = new XMLHttpRequest();
+    request.open("POST", owner.url);
+    request.setRequestHeader("HX-Request", "true");
+    watch(request, owner);
+    request.send(data);
+  }
+
+  // Vor dem Austausch: was in den Dateifeldern steht und noch nicht beim Server ist.
+  function rescue(form) {
+    form.querySelectorAll('input[type="file"]').forEach(function (field) {
+      var request = uploads.get(field);
+      var left = Array.from(field.files).filter(function (file) { return !carried.includes(file); });
+      if (request && request.readyState !== 4) watch(request, ownerOf(field));
+      else if (left.length) deliver(ownerOf(field), left);
+    });
+  }
+
+  function chosenLate(event) {
+    var field = event.target;
+    if (field.isConnected || !field.files.length) return; // sonst lädt htmx das Foto hoch
+    deliver(owners.get(field), Array.from(field.files));
+  }
+
+  document.addEventListener("click", function (event) {
+    var field = event.target;
+    if (event.defaultPrevented || !field.matches('#runde input[type="file"]')) return;
+    chooser = field;
+    owners.set(chooser, ownerOf(chooser));
+    chooser.addEventListener("change", chosenLate);
+  });
+
+  document.addEventListener("htmx:beforeSend", function (event) {
+    var source = event.detail.elt;
+    if (source === resultForm()) carried = files(source);
+    if (!source.matches('#runde input[type="file"]')) return;
+    uploads.set(source, event.detail.xhr);
+    clearPhotoStatus(source.form.dataset.part);
+  });
+
+  window.addEventListener("beforeunload", function (event) {
+    if (photoLines("busy").length) event.preventDefault();
+  });
+
   document.addEventListener("htmx:beforeSwap", function (event) {
     if (event.detail.target.id !== "runde" || !event.detail.shouldSwap) return;
     var form = resultForm();
-    if (form) keep(form);
+    if (form) {
+      keep(form);
+      rescue(form);
+    }
     window.clearTimeout(timer); // eine Ziffer gilt nicht mehr für das nächste Teil
     swap = {
       part: round().dataset.part,
@@ -140,6 +258,7 @@
     var changed = section.dataset.part !== before.part;
     if (changed) picked = false;
     delete drafts[section.dataset.saved];
+    if (changed) clearPhotoStatus(section.dataset.part);
     follow();
     var form = resultForm();
     if (form) {

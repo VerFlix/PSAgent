@@ -347,6 +347,7 @@ ol.timeline li.timeline-verleih { border-left: 3px solid var(--warn-line); margi
 .camera[hidden] { display: none; }
 .camera:not([hidden]) ~ #runde { scroll-margin-top: 12rem; }
 #runde > .messages { margin: 0.5rem 0 0; }
+#photo-status .message { margin: 0.5rem 0 0; padding: 0.35rem 0.75rem; }
 #runde > .hint { margin-bottom: 0.5rem; }
 
 .round-progress { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; margin: 0.5rem 0; }
