@@ -302,8 +302,8 @@ def _period(params: Mapping[str, str]) -> tuple[Period | None, str]:
     start, end = (parse_day(value) for value in given)
     if start is None or end is None:
         return None, "Für einen Zeitraum bitte „von“ und „bis“ angeben."
-    if end < start:
-        return None, "„bis“ liegt vor „von“."
+    if problem := lending.period_problem(start, end):
+        return None, problem
     return Period(start, end), ""
 
 

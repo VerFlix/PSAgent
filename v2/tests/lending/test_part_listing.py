@@ -334,7 +334,6 @@ PERIODS = [
     (TODAY + DAY, TODAY + 3 * DAY),
     (TODAY + 4 * DAY, TODAY + 5 * DAY),
     (TODAY + 30 * DAY, TODAY + 400 * DAY),  # über die nächste Prüfung hinaus
-    (TODAY - 5 * DAY, TODAY - 3 * DAY),
 ]
 
 
@@ -390,6 +389,8 @@ def test_axis_starts_with_the_period(stock: Stock) -> None:
     ("params", "message"),
     [
         ({"von": "2026-10-20", "bis": "2026-10-19"}, "„bis“ liegt vor „von“."),
+        (span(TODAY - 5 * DAY, TODAY - 3 * DAY), "Der Zeitraum beginnt in der Vergangenheit."),
+        (span(TODAY - DAY, TODAY + DAY), "Der Zeitraum beginnt in der Vergangenheit."),
         ({"von": "2026-10-20"}, "bitte „von“ und „bis“ angeben"),
         ({"bis": "2026-10-20"}, "bitte „von“ und „bis“ angeben"),
         ({"von": "20.10.2026", "bis": "2026-10-21"}, "bitte „von“ und „bis“ angeben"),

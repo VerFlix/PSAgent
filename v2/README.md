@@ -115,6 +115,8 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   (`core/axis.py`), ab 1088 px Breite für die Liste. Mit `von=JJJJ-MM-TT&bis=JJJJ-MM-TT` (Filter
   „Zeitraum“) gelten „Frei“ und die Statusspalte für diesen Zeitraum, wie die Suche im Kalender:
   Nicht freie Teile nennen den Grund. Die übrigen Filter meinen weiter heute.
+  Vergangene Zeiträume weisen beide ab, wie das Reservieren (`period_problem()` in
+  `lending/services.py`).
   Sind Teile markiert, erscheint unten eine Leiste: Export als CSV oder PDF, ab Trainer/Materialwart
   GAL anhängen und QR-Etiketten, mit gültiger Sachkunde „In Prüfungsrunde legen“. Das setzt die
   Teile auf die Liste der offenen Runde (sonst beginnt eine), alle oder keins, noch ohne Ergebnis.
