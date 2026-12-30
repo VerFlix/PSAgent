@@ -1,0 +1,29 @@
+{# Ein Teil im Prüfmodus (#287): Foto und Angaben, Vorgeschichte, Ergebnis. Kontext: round_views._part_context. #}
+<article class="card round-part">
+  {% if request.user.show_photos %}<div class="round-photo">
+    {% include "inventory/_photo_thumb.html" %}
+    {% if photo %}<p class="hint">{% if photo.part_id %}Eigenes Foto dieses Teils.{% else %}Modellfoto: Die Farbe kann abweichen.{% endif %} Es zählt die EI.</p>{% endif %}
+  </div>{% endif %}
+  <div class="round-facts">
+    <h2 tabindex="-1" data-focus>{{ part.name }} <span class="ei">EI {% include "inventory/_eis.html" %}</span></h2>
+    <p>{% if last %}Letzte Prüfung: {{ last_at|date:"d.m.Y" }}, {{ last.get_outcome_display }}{% if last.next_due %} · {% if last.next_due < today %}<span class="status status-new">überfällig seit {{ last.next_due|date:"d.m.Y" }}</span>{% else %}nächste Prüfung bis {{ last.next_due|date:"d.m.Y" }}{% endif %}{% endif %}{% else %}Noch keine Prüfung in PSAgent.{% endif %}</p>
+    {% if result %}<p class="message">Schon erfasst: <strong>{{ result.get_outcome_display }}</strong>. Speichern ändert das Ergebnis.</p>{% endif %}
+  </div>
+  {% if lock %}<div class="round-lock">
+    <p class="message warning">{{ part.name }} ist gesperrt seit {{ lock.at|date:"d.m.Y H:i" }}: {{ lock.comment }}<br>Bei „in Ordnung“ bitte im Kommentar angeben, warum das Teil wieder benutzt werden darf.</p>
+    {% include "photos/_proof_photos.html" with photos=damage_photos %}
+  </div>{% endif %}
+  <div class="round-more">
+    <details>
+      <summary>Vorgeschichte ({{ timeline|length }})</summary>
+      <div class="scroll" tabindex="0" role="region" aria-label="Vorgeschichte">{% include "inventory/_timeline.html" with new_tab=True %}</div>
+    </details>
+    {% if done %}<details><summary>Papierformulare aus dem Notbetrieb</summary>{% include "inspections/_papers.html" %}</details>{% endif %}
+    <p class="actions">
+      <a href="{% url 'inventory:part_detail' part.pk %}" target="_blank" rel="noopener">Teileseite öffnen</a>
+      {% if result %}{% if next_part %}<a href="{% url 'inspections:round_mode' %}?teil={{ next_part.pk }}" hx-get="{% url 'inspections:round_mode' %}?teil={{ next_part.pk }}">Weiter ohne Änderung</a>{% endif %}
+      {% else %}{% include "inspections/_drop_form.html" %}{% endif %}
+    </p>
+  </div>
+</article>
+{% include "inspections/_result_form.html" %}

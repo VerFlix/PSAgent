@@ -1,28 +1,39 @@
-// Prüfmodus (Parität 7): QR-Codes mit der Kamera lesen und die EI ohne Seitenwechsel in die
-// Runde geben. Erkennung mit dem eingebauten BarcodeDetector, sonst mit jsQR (lokal, ohne Netz).
-// Der QR-Code enthält „…/q/<EI>“; der Server nimmt die EI daraus. Ohne Kamera bleibt das Feld.
+// Prüfmodus (Parität 7, ein Teil je Bildschirm: #287). Ohne dieses Skript geht alles über
+// Formulare und Links; hier kommen dazu:
+// 1. Eingaben behalten, wenn ein Scan ein anderes Teil öffnet (#269),
+// 2. Handscanner und die Tasten 1, 2, 3 und Enter unterscheiden,
+// 3. QR-Codes mit der Kamera lesen: mit dem eingebauten BarcodeDetector, sonst mit jsQR (lokal,
+//    ohne Netz). Der QR-Code enthält „…/q/<EI>“; der Server nimmt die EI daraus.
 (function () {
   "use strict";
+
+  var mode = document.getElementById("pruefmodus");
+  if (!mode) return;
+  var scanForm = document.getElementById("scan-form");
+  var scanInput = document.getElementById("scan-ei");
+
+  function round() { return document.getElementById("runde"); }
+  function resultForm() { return document.querySelector("#runde form.result-form"); }
 
   // Schnellwahl für „nächste Prüfung“: setzt das Datumsfeld im selben Formular.
   document.addEventListener("click", function (event) {
     var button = event.target.closest("[data-set-date]");
     if (!button || !button.form) return;
-    var input = button.form.querySelector('input[type="date"]');
-    if (input) input.value = button.dataset.setDate;
+    button.form.querySelector('input[type="date"]').value = button.dataset.setDate;
   });
 
-  // Scannen und Speichern tauschen die ganze Runde aus. Was in den Ergebnissen anderer Teile schon
-  // eingetragen, aber nicht gespeichert ist, zieht mit um (#269): Sonst stünde bei „+6 Monate“
-  // unbemerkt wieder der Vorschlag in einem Jahr. Alles andere kommt frisch vom Server. Dabei gilt:
+  // --- 1. Eingaben behalten ---
+  // Auf dem Bildschirm steht nur ein Teil. Was dort eingetragen, aber nicht gespeichert ist,
+  // bleibt hier im Speicher der Seite, bis das Teil wieder zu sehen ist. Dabei gilt:
   // - Ist das Teil inzwischen gesperrt, muss das Ergebnis neu gewählt werden; „in Ordnung“ höbe
   //   die Sperre sonst mit einem Kommentar auf, der nichts mit ihr zu tun hat.
-  // - Hat ein anderes Gerät dasselbe Ergebnis geändert, gilt dessen Stand, nicht eine Mischung.
-  var kept = [];
-
-  function commentField(form) {
-    return form.querySelector('input[name="comment"]');
-  }
+  // - Hat ein anderes Gerät ein Ergebnis gespeichert, gilt dessen Stand, nicht eine Mischung.
+  var drafts = {};
+  var picked = false; // Ergebnis auf diesem Bildschirm von Hand gewählt, nicht wiederhergestellt
+  var swap = null; // was vor dem laufenden Austausch zu sehen war
+  var run = null; // schnelle Zeichenfolge (Teil 2)
+  var timer = null;
+  var seen = null; // zuletzt gelesener QR-Code und sein Teil (Teil 3)
 
   function unsaved(form) {
     return Array.from(form.elements).filter(function (field) {
@@ -33,105 +44,259 @@
     });
   }
 
-  function lockText(form) {
-    var lock = form.querySelector("[data-lock]");
-    return lock ? lock.textContent : "";
+  function keep(form) {
+    var fields = unsaved(form);
+    delete drafts[form.dataset.part];
+    if (fields.length) {
+      drafts[form.dataset.part] = {
+        fields: fields, lock: form.dataset.lock, result: form.dataset.result,
+      };
+    }
   }
 
-  // Der gespeicherte Stand eines Ergebnisses unter „Ändern“; ohne Ergebnis gibt es keinen.
-  function stored(form) {
-    if (!form.closest("details")) return "";
-    return JSON.stringify(Array.from(form.elements).filter(function (field) {
-      return /^(radio|date|text)$/.test(field.type);
-    }).map(function (field) {
-      return field.type === "radio" ? field.defaultChecked : field.defaultValue;
-    }));
+  function note(form, text, role) {
+    var line = document.createElement("p");
+    line.className = "message warning";
+    line.setAttribute("role", role);
+    line.textContent = text;
+    form.prepend(line);
   }
 
-  function restore(entry) {
-    // Die id nennt Teil und Formular („Ändern“ endet auf „-c“); fehlt sie, ist das Teil erledigt.
-    var field = document.getElementById(entry.id);
-    if (!field) return;
-    var form = field.form;
-    var details = form.closest("details");
-    if (details) details.open = true;
-    if (stored(form) !== entry.stored) {
-      var note = document.createElement("p");
-      note.className = "message warning";
-      note.setAttribute("role", "alert");
-      note.textContent = "Dieses Ergebnis wurde inzwischen an anderer Stelle geändert. Hier steht der "
-        + "neue Stand; nicht gespeicherte Eingaben bitte neu eintragen.";
-      form.prepend(note);
+  function restore(form, returning) {
+    var draft = drafts[form.dataset.part];
+    if (!draft) return;
+    delete drafts[form.dataset.part];
+    if (draft.result !== form.dataset.result) {
+      note(form, "Dieses Ergebnis wurde inzwischen an anderer Stelle geändert. Hier steht der neue "
+        + "Stand; nicht gespeicherte Eingaben bitte neu eintragen.", "alert");
       return;
     }
-    var newLock = lockText(form) && lockText(form) !== entry.lock;
-    entry.fields.forEach(function (old) {
+    var newLock = form.dataset.lock && form.dataset.lock !== draft.lock;
+    draft.fields.forEach(function (old) {
       if (old.radio && newLock) return;
-      var radio = '[value="' + old.value + '"]';
-      var target = form.querySelector('[name="' + old.name + '"]' + (old.radio ? radio : ""));
-      if (!target) return;
-      if (old.radio) target.checked = true;
-      else target.value = old.value;
+      var radio = old.radio ? '[value="' + old.value + '"]' : "";
+      var field = form.querySelector('[name="' + old.name + '"]' + radio);
+      if (old.radio) field.checked = true;
+      else field.value = old.value;
     });
+    if (returning) note(form, "Eingaben von vorhin, noch nicht gespeichert.", "status");
+  }
+
+  // Mangel und Aussondern brauchen einen Kommentar, ein gesperrtes Teil immer; der Browser hält
+  // dann schon vor dem Abschicken an. Maßgeblich prüft der Server.
+  function requireComment(form) {
+    var choice = form.querySelector('input[name="outcome"]:checked');
+    form.querySelector('input[name="comment"]').required =
+      Boolean(form.dataset.lock || (choice && "needsComment" in choice.dataset));
+  }
+
+  document.addEventListener("change", function (event) {
+    if (event.target.name !== "outcome") return;
+    picked = true;
+    requireComment(event.target.form);
+  });
+
+  function markDrafts() {
+    Object.keys(drafts).forEach(function (part) {
+      var row = round().querySelector('[data-row="' + part + '"]');
+      if (!row) {
+        delete drafts[part]; // von der Liste genommen
+        return;
+      }
+      var mark = document.createElement("span");
+      mark.className = "status status-new";
+      mark.textContent = "Eingaben nicht gespeichert";
+      if (row.cells) row.cells[1].append(" ", mark);
+      else row.querySelector("a").after(mark);
+    });
+  }
+
+  // Adresse, Scanfeld und Schalter „Fotos anzeigen“ zeigen auf das Teil, das zu sehen ist.
+  function follow() {
+    var section = round();
+    window.history.replaceState(window.history.state, "", section.dataset.url);
+    scanForm.elements.teil.value = section.dataset.part;
+    var back = mode.querySelector('.switch-form input[name="next"]');
+    if (back) back.value = section.dataset.url;
   }
 
   document.addEventListener("htmx:beforeSwap", function (event) {
-    kept = [];
-    var round = event.detail.target;
-    if (round.id !== "runde" || !event.detail.shouldSwap) return;
-    var sent = event.detail.requestConfig.elt;
-    round.querySelectorAll("form.result-form").forEach(function (form) {
-      var fields = unsaved(form);
-      if (!fields.length) return;
-      kept.push({
-        id: commentField(form).id,
-        fields: fields,
-        sent: form === sent,
-        lock: lockText(form),
-        stored: stored(form),
-      });
-    });
+    if (event.detail.target.id !== "runde" || !event.detail.shouldSwap) return;
+    var form = resultForm();
+    if (form) keep(form);
+    window.clearTimeout(timer); // eine Ziffer gilt nicht mehr für das nächste Teil
+    swap = {
+      part: round().dataset.part,
+      scan: event.detail.requestConfig.elt === scanForm,
+      typing: document.activeElement === scanInput,
+    };
   });
 
   document.addEventListener("htmx:afterSwap", function () {
-    var entries = kept;
-    kept = [];
-    if (!entries.length) return;
-    var saved = document.querySelector("#runde .messages .success") !== null;
-    entries.forEach(function (entry) {
-      if (!(entry.sent && saved)) restore(entry);
-    });
+    if (!swap) return; // etwa nur der Fotokasten
+    var before = swap;
+    swap = null;
+    var section = round();
+    var changed = section.dataset.part !== before.part;
+    if (changed) picked = false;
+    delete drafts[section.dataset.saved];
+    follow();
+    var form = resultForm();
+    if (form) {
+      restore(form, changed);
+      requireComment(form);
+    } else {
+      markDrafts();
+    }
+    if (before.scan) {
+      if (seen && seen.part === null) seen.part = section.dataset.part;
+      if (before.typing && section.querySelector(".message.error")) {
+        scanInput.select(); // vertippt: verbessern oder überschreiben
+        return;
+      }
+      scanInput.value = "";
+    }
+    // Der Fokus geht auf die Überschrift: Vorleseprogramme nennen das Teil, und die Tasten gelten.
+    if (changed || !section.contains(document.activeElement)) {
+      section.querySelector("[data-focus]").focus({ preventScroll: true });
+    }
+    var top = section.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight / 2) section.scrollIntoView();
   });
 
-  var form = document.getElementById("scan-form");
-  if (!form) return;
-  var input = form.querySelector('input[name="ei"]');
+  follow();
+  if (resultForm()) {
+    requireComment(resultForm());
+    round().querySelector("[data-focus]").focus({ preventScroll: true });
+  }
+
+  // --- 2. Handscanner und Tasten ---
+  // Ein Handscanner tippt die EI wie eine Tastatur, sehr schnell und mit Enter am Ende. Steht der
+  // Cursor nicht im Scanfeld, dürfen Ziffern der EI kein Ergebnis wählen und Enter nichts speichern.
+  // Deshalb zählt eine schnelle Folge von Zeichen mit Enter immer als Scan. Eine einzelne 1, 2 oder
+  // 3 wählt erst, wenn kein weiteres Zeichen folgt; gespeichert wird mit einem eigenen Enter danach.
+  var GAP = 150; // ms bis zum nächsten Zeichen derselben Folge
+  var TYPED = 50; // ms je Zeichen: Schneller schreibt niemand von Hand.
+  var QUIET = 500; // ms Ruhe nach einer Folge ohne Enter (Rest eines stockenden Scans)
+
+  mode.classList.add("with-keys");
+
+  function textField(target) {
+    var field = target.closest("input, select, textarea");
+    return field && !/^(radio|checkbox|file)$/.test(field.type) ? field : null;
+  }
+
+  function isScan(typed, at) {
+    var count = typed.text.length;
+    if (!typed.field) return count >= 2;
+    return count >= 4 && (at - typed.startedAt) / count < TYPED;
+  }
+
+  // Der Rest einer Folge, die ohne Enter abriss: Was gleich danach kommt, zählt nicht.
+  function isTorn(typed, pause) {
+    return Boolean(typed && !typed.field && !typed.digit && pause < QUIET);
+  }
+
+  function choose(digit) {
+    var form = resultForm();
+    var radio = form && form.querySelectorAll('input[name="outcome"]')[digit - 1];
+    if (!radio) return;
+    radio.checked = true;
+    radio.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function openPart(code) {
+    scanInput.value = code;
+    scanForm.requestSubmit();
+  }
+
+  function stop(event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function onEnter(event) {
+    var typed = run;
+    var pause = typed ? event.timeStamp - typed.lastAt : Infinity;
+    run = null;
+    window.clearTimeout(timer);
+    if (typed && pause < GAP && isScan(typed, event.timeStamp)) {
+      stop(event);
+      if (typed.field) typed.field.value = typed.before; // sonst stünde die EI im Kommentar
+      openPart(typed.text);
+      return;
+    }
+    if (pause < TYPED || isTorn(typed, pause)) {
+      stop(event);
+      return;
+    }
+    if (typed && typed.digit && pause < GAP) choose(typed.digit);
+    // In Feldern und auf Knöpfen macht Enter, was es dort immer macht. Sonst speichert es, aber nur
+    // ein Ergebnis, das auf diesem Bildschirm gewählt wurde.
+    if (event.repeat || event.target.closest("a, button, input, select, textarea, summary")) return;
+    var form = resultForm();
+    var save = form && form.querySelector("[data-after-photos]");
+    if (!save || !picked || save.disabled) return;
+    event.preventDefault();
+    form.requestSubmit(save);
+  }
+
+  function onCharacter(event) {
+    var field = textField(event.target);
+    var pause = run ? event.timeStamp - run.lastAt : Infinity;
+    window.clearTimeout(timer);
+    if (run && run.field === field && pause < GAP) {
+      run.text += event.key;
+      run.digit = 0;
+    } else {
+      // Die Leertaste allein bedient Knöpfe und blättert; nur in einer Folge gehört sie zur EI.
+      if (event.key === " " && !field) return;
+      var choice = !field && !isTorn(run, pause) && /^[1-3]$/.test(event.key);
+      run = {
+        text: event.key, digit: choice ? Number(event.key) : 0, field: field,
+        before: field && field.value, startedAt: event.timeStamp,
+      };
+    }
+    run.lastAt = event.timeStamp;
+    if (field) return;
+    event.preventDefault();
+    if (run.digit) timer = window.setTimeout(choose, GAP, run.digit);
+  }
+
+  document.addEventListener("keydown", function (event) {
+    if (!event.key || event.isComposing || event.target === scanInput) {
+      run = null;
+    } else if (event.key === "Enter") {
+      onEnter(event);
+    } else if (event.key.length === 1 && !event.repeat && (event.getModifierState("AltGraph")
+      || !(event.ctrlKey || event.metaKey || event.altKey))) {
+      onCharacter(event);
+    }
+  }, true);
+
+  // --- 3. Kamera ---
   var video = document.getElementById("camera");
   var start = document.getElementById("camera-start");
-  var stop = document.getElementById("camera-stop");
+  var end = document.getElementById("camera-stop");
   var status = document.getElementById("camera-status");
   var canvas = document.createElement("canvas");
   var context = canvas.getContext("2d", { willReadFrequently: true });
   var stream = null;
-  var timer = null;
+  var ticker = null;
   var detector = null;
-  var last = "";
-  var lastAt = 0;
-
-  // Nach jedem Hinzufügen: Feld leeren, bereit für das nächste Teil.
-  form.addEventListener("htmx:afterRequest", function () {
-    input.value = "";
-    input.focus();
-  });
 
   function found(value) {
     if (!value) return;
     var now = Date.now();
-    if (value === last && now - lastAt < 3000) return; // derselbe Code noch im Bild
-    last = value;
-    lastAt = now;
-    input.value = value;
-    form.requestSubmit();
+    // Derselbe Code ist noch im Bild, oder sein Teil steht noch auf dem Bildschirm: nicht neu
+    // öffnen. Sonst spränge die Ansicht nach „Speichern und weiter“ zurück.
+    if (seen && value === seen.code
+      && (now - seen.at < 3000 || round().dataset.part === seen.part)) {
+      seen.at = now;
+      return;
+    }
+    seen = { code: value, at: now, part: null };
+    openPart(value);
   }
 
   function scan() {
@@ -151,12 +316,12 @@
   }
 
   function halt() {
-    if (timer) window.clearInterval(timer);
-    timer = null;
+    if (ticker) window.clearInterval(ticker);
+    ticker = null;
     if (stream) stream.getTracks().forEach(function (track) { track.stop(); });
     stream = null;
     video.hidden = true;
-    stop.hidden = true;
+    end.hidden = true;
     start.hidden = false;
     status.textContent = "";
   }
@@ -172,19 +337,19 @@
         video.srcObject = media;
         video.hidden = false;
         start.hidden = true;
-        stop.hidden = false;
+        end.hidden = false;
         status.textContent = "Kamera läuft: QR-Etikett ins Bild halten.";
         if ("BarcodeDetector" in window) {
           detector = new window.BarcodeDetector({ formats: ["qr_code"] });
         }
         return video.play();
       })
-      .then(function () { timer = window.setInterval(scan, 250); })
+      .then(function () { ticker = window.setInterval(scan, 250); })
       .catch(function () {
         halt();
         status.textContent = "Kamera nicht freigegeben. Bitte die EI eingeben.";
       });
   });
-  stop.addEventListener("click", halt);
+  end.addEventListener("click", halt);
   window.addEventListener("pagehide", halt);
 })();

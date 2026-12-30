@@ -6,6 +6,10 @@ eigenem Ergebnis bestätigt, ohne Sammelbestätigung und ohne vorausgewähltes E
 gescannt wird mit der Kamera (`static/js/pruefmodus.js`) oder über das Eingabefeld (auch für
 Handscanner). Abgeschlossene Runden wirken erst mit der Signatur (#38).
 
+Ein Teil je Bildschirm (#287): Die Seite zeigt ein Teil (`?teil=<ID>`, sonst das erste ohne
+Ergebnis) oder „Alle Teile“ (`?ansicht=liste`). Ein Scan öffnet immer das gescannte Teil; nach dem
+Speichern kommt das nächste ohne Ergebnis, nach dem letzten die Liste.
+
 Alle Aktionen in der Runde antworten auf htmx-Anfragen mit dem Abschnitt der Runde, damit die
 Kamera beim Scannen weiterläuft; ohne JavaScript leiten sie zur Seite zurück.
 
@@ -22,16 +26,20 @@ from django.contrib import messages
 from django.db.models import Exists, OuterRef
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.cache import add_never_cache_headers
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.cache import add_never_cache_headers, patch_vary_headers
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import User
-from accounts.rights import Right, requires
+from accounts.rights import Right, has_right, requires
 from core import photo_views
 from core.photo_files import MAX_PHOTOS
 from core.widgets import IsoDateInput
 from inspections import protocol, services
 from inspections.models import (
+    OUTCOMES_WITH_COMMENT,
+    InspectionResult,
     InspectionRound,
     Outcome,
     RoundEvent,
@@ -46,6 +54,7 @@ from inventory import damage_photos
 from inventory.models import Part
 from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, InventoryError
+from inventory.timeline import timeline
 
 
 class ResultForm(forms.Form):
@@ -79,51 +88,96 @@ def _comment_photos(round_: InspectionRound) -> dict[int, list[RoundPhoto]]:
     return found
 
 
-def _context(round_: InspectionRound, actor: User) -> dict[str, Any]:
-    suggestion = services.suggest_next_due(12)
-    pending = services.pending_parts(round_)
-    results = list(round_.current_results())
-    locks = {
-        part.pk: part.current_lock() for part in (*pending, *(result.part for result in results))
-    }
-    damaged = damage_photos.for_events(locks.values())  # Fotos vom Schaden (#220)
+type Rows = list[tuple[Part, InspectionResult | None]]
 
-    def lock_of(part: Part) -> dict[str, Any]:
-        lock = locks[part.pk]
-        return {"lock": lock, "damage_photos": damaged.get(lock.pk, []) if lock else []}
 
-    photos = photos_for(pending) if actor.show_photos else {}  # abschaltbar (#221)
-    comment_photos = _comment_photos(round_)
+def _next_pending(rows: Rows, after: Part | None = None) -> Part | None:
+    """Das nächste Teil ohne Ergebnis: ab `after` in der Reihenfolge des Scans, dann von vorn."""
+    pending = [(index, part) for index, (part, result) in enumerate(rows) if result is None]
+    start = next((index for index, (part, _) in enumerate(rows) if part == after), -1)
+    return next(
+        (part for index, part in pending if index > start), pending[0][1] if pending else None
+    )
+
+
+def _chosen(rows: Rows, value: str | None) -> Part | None:
+    """Das Teil zur ID aus der Adresse oder dem Formular, wenn es zur Runde gehört."""
+    return next((part for part, _ in rows if str(part.pk) == value), None)
+
+
+def _part_context(
+    round_: InspectionRound, actor: User, part: Part, result: InspectionResult | None
+) -> dict[str, Any]:
+    """Alles zu dem einen Teil auf dem Bildschirm."""
+    lock = part.current_lock()
+    last = services.effective_result(part)
     return {
-        "round": round_,
-        "pending": [
-            {
-                "part": part,
-                "photo": photos.get(part.pk),
-                "comment_photos": comment_photos.get(part.pk, []),
-                **lock_of(part),
-            }
-            for part in pending
-        ],
-        "results": [
-            {
-                "result": result,
-                "comment_photos": comment_photos.get(result.part_id, []),
-                **lock_of(result.part),
-            }
-            for result in results
-        ],
+        "part": part,
+        "result": result,
+        # abschaltbar (#221)
+        "photo": photos_for([part]).get(part.pk) if actor.show_photos else None,
+        "lock": lock,
+        # Fotos vom Schaden (#220)
+        "damage_photos": damage_photos.for_events([lock]).get(lock.pk, []) if lock else [],
+        "comment_photos": _comment_photos(round_).get(part.pk, []),
         "max_photos": MAX_PHOTOS,
-        "outcomes": Outcome.choices,
-        "suggestion": suggestion,
+        "last": last,
+        "last_at": last and (last.round.performed_at or last.recorded_at),
+        "today": timezone.localdate(),
+        "timeline": timeline(part, with_names=has_right(actor, Right.LEND)),
+        "outcomes": [
+            (value, label, value in OUTCOMES_WITH_COMMENT) for value, label in Outcome.choices
+        ],
+        "suggestion": services.suggest_next_due(12),
         "suggestion_short": services.suggest_next_due(6),
     }
 
 
-def _answer(request: HttpRequest, round_: InspectionRound) -> HttpResponse:
-    if request.headers.get("HX-Request") == "true":
-        return render(request, "inspections/_round.html", _context(round_, _actor(request)))
-    return redirect("inspections:round_mode")
+def _list_context(round_: InspectionRound, rows: Rows) -> dict[str, Any]:
+    photos = _comment_photos(round_)
+    listed = [
+        {"part": part, "result": result, "lock": part.current_lock(), "photos": photos.get(part.pk)}
+        for part, result in rows
+    ]
+    return {
+        "pending": [row for row in listed if row["result"] is None],
+        "results": [row for row in listed if row["result"] is not None],
+    }
+
+
+def _context(
+    round_: InspectionRound, actor: User, rows: Rows, part: Part | None, saved: Part | None = None
+) -> dict[str, Any]:
+    """Der Abschnitt der Runde: ein Teil oder, ohne `part`, die Liste aller Teile."""
+    result = next((result for row, result in rows if row == part), None)
+    return {
+        "round": round_,
+        "url": _url(part),
+        "saved": saved,
+        "steps": [(row == part, result is not None) for row, result in rows],
+        "position": next((i for i, (row, _) in enumerate(rows, 1) if row == part), None),
+        "total": len(rows),
+        "done": sum(result is not None for _, result in rows),
+        "next_part": _next_pending(rows),
+        **(_part_context(round_, actor, part, result) if part else _list_context(round_, rows)),
+    }
+
+
+def _url(part: Part | None) -> str:
+    query = f"teil={part.pk}" if part else "ansicht=liste"
+    return f"{reverse('inspections:round_mode')}?{query}"
+
+
+def _answer(
+    request: HttpRequest, round_: InspectionRound, part: Part | None, *, saved: Part | None = None
+) -> HttpResponse:
+    """Zeigt nach einer Aktion dieses Teil, ohne `part` die Liste."""
+    if request.headers.get("HX-Request") != "true":
+        return redirect(_url(part))
+    rows = services.collected(round_)
+    shown = _chosen(rows, str(part.pk)) if part else None
+    context = _context(round_, _actor(request), rows, shown, saved)
+    return render(request, "inspections/_round.html", context)
 
 
 def _run(request: HttpRequest, action: Any, success: str | None = None) -> bool:
@@ -175,16 +229,25 @@ def round_mode(request: HttpRequest) -> HttpResponse:
     """Prüfmodus: die offene Runde, sonst der Knopf zum Beginnen und die letzten Runden."""
     actor = _actor(request)
     round_ = services.open_round(actor)
+    if round_ is not None:
+        rows = services.collected(round_)
+        part = None
+        if request.GET.get("ansicht") != "liste":
+            part = _chosen(rows, request.GET.get("teil")) or _next_pending(rows)
+        # Für „Alle Teile“ und „Ändern“ kommt per htmx nur der Abschnitt; Kamera und Eingaben
+        # bleiben erhalten. `Vary`: Mit „Zurück“ zeigt der Browser ihn nicht als ganze Seite.
+        partial = request.headers.get("HX-Request") == "true"
+        template = "inspections/_round.html" if partial else "inspections/round.html"
+        response = render(request, template, _context(round_, actor, rows, part))
+        patch_vary_headers(response, ["HX-Request"])
+        return response
     closed = (
         InspectionRound.objects.filter(inspector=actor, events__kind=RoundEventKind.CLOSED)
         .exclude(events__kind__in=[RoundEventKind.SIGNED, RoundEventKind.CANCELLED])
         .annotate(has_protocol=Exists(RoundProtocol.objects.filter(round=OuterRef("pk"))))
         .order_by("-started_at")[:10]
     )
-    context: dict[str, Any] = {"round": None, "unsigned": closed}
-    if round_ is not None:
-        context.update(_context(round_, actor))
-    return render(request, "inspections/round.html", context)
+    return render(request, "inspections/round.html", {"round": None, "unsigned": closed})
 
 
 @requires(Right.INSPECT)
@@ -197,15 +260,18 @@ def round_start(request: HttpRequest) -> HttpResponse:
 @requires(Right.INSPECT)
 @require_POST
 def round_scan(request: HttpRequest, pk: int) -> HttpResponse:
+    """Öffnet das gescannte Teil und setzt es auf die Liste; bei Fehlern bleibt das Teil stehen."""
     round_ = _own_round(request, pk)
     ei = scanned_ei(request.POST.get("ei", ""))
     if ei:
-        _run(
-            request,
-            lambda: services.collect_by_ei(round_, ei, actor=_actor(request)),
-            "{result} hinzugefügt.",
-        )
-    return _answer(request, round_)
+        try:
+            part = services.collect_by_ei(round_, ei, actor=_actor(request))
+        except InspectionError as error:
+            messages.error(request, str(error))
+        else:
+            return _answer(request, round_, part)
+    shown = _chosen(services.collected(round_), request.POST.get("teil"))
+    return _answer(request, round_, shown)
 
 
 @requires(Right.INSPECT)
@@ -220,8 +286,8 @@ def part_to_round(request: HttpRequest, part_pk: int) -> HttpResponse:
         services.collect(round_, part, actor=actor)
         return part
 
-    _run(request, add, "{result} zur Prüfungsrunde hinzugefügt.")
-    return redirect("inspections:round_mode")
+    added = _run(request, add, "{result} zur Prüfungsrunde hinzugefügt.")
+    return redirect(_url(part) if added else "inspections:round_mode")
 
 
 @requires(Right.INSPECT)
@@ -229,8 +295,13 @@ def part_to_round(request: HttpRequest, part_pk: int) -> HttpResponse:
 def round_drop(request: HttpRequest, pk: int, part_pk: int) -> HttpResponse:
     round_ = _own_round(request, pk)
     part = get_object_or_404(Part, pk=part_pk)
-    _run(request, lambda: services.drop(round_, part, actor=_actor(request)))
-    return _answer(request, round_)
+    follower = _next_pending(services.collected(round_), after=part)
+    dropped = _run(request, lambda: services.drop(round_, part, actor=_actor(request)))
+    if request.POST.get("ansicht") == "liste":
+        return _answer(request, round_, None)
+    if dropped:
+        return _answer(request, round_, follower if follower != part else None)
+    return _answer(request, round_, part)
 
 
 # --- Fotos zum Kommentar (#219) ---
@@ -253,16 +324,15 @@ def _photos_answer(
     if request.headers.get("HX-Request") != "true":
         for error in errors:
             messages.error(request, error)
-        return redirect("inspections:round_mode")
+        return redirect(_url(part))
     context = {
         "round": round_,
         "part": part,
         "comment_photos": _comment_photos(round_).get(part.pk, []),
         "max_photos": MAX_PHOTOS,
         "errors": errors,
-        "recorded": round_.results.filter(part=part).exists(),
     }
-    return render(request, "inspections/_comment_photos_answer.html", context)
+    return render(request, "inspections/_comment_photos.html", context)
 
 
 @requires(Right.INSPECT)
@@ -293,26 +363,31 @@ def round_photo_remove(request: HttpRequest, pk: int, photo_pk: int) -> HttpResp
 @requires(Right.INSPECT)
 @require_POST
 def round_result(request: HttpRequest, pk: int, part_pk: int) -> HttpResponse:
+    """Speichert das Ergebnis; danach kommt das nächste Teil ohne Ergebnis, sonst die Liste."""
     round_ = _own_round(request, pk)
     part = get_object_or_404(Part, pk=part_pk)
+    changes = round_.results.filter(part=part).exists()
     # Fotos zuerst: Fehlt noch der Kommentar, sind sie beim nächsten Versuch schon da.
     for error in _store_photos(request, round_, part):
         messages.error(request, error)
     form = ResultForm(request.POST)
     if not form.is_valid():
         messages.error(request, f"{part}: Bitte Ergebnis und gültiges Datum angeben.")
-        return _answer(request, round_)
+        return _answer(request, round_, part)
     data = form.cleaned_data
     outcome = data["outcome"]
     next_due = None if outcome == Outcome.RETIRE else data["next_due"]
-    _run(
+    if not _run(
         request,
         lambda: services.set_result(
             round_, part, outcome, actor=_actor(request), comment=data["comment"], next_due=next_due
         ),
         f"{part}: {Outcome(outcome).label}.",
-    )
-    return _answer(request, round_)
+    ):
+        return _answer(request, round_, part)
+    # Nach einer Änderung zurück zur Liste, von der man meistens kommt.
+    follower = None if changes else _next_pending(services.collected(round_), after=part)
+    return _answer(request, round_, follower, saved=part)
 
 
 @requires(Right.INSPECT)
@@ -323,12 +398,12 @@ def round_close(request: HttpRequest, pk: int) -> HttpResponse:
     def close() -> RoundEvent:
         return services.close_round(round_, actor=_actor(request))
 
-    _run(
+    closed = _run(
         request,
         close,
         f"{round_} abgeschlossen. Sie wirkt auf die Teile, sobald sie signiert ist.",
     )
-    return redirect("inspections:round_mode")
+    return redirect("inspections:round_mode" if closed else _url(None))
 
 
 @requires(Right.INSPECT)
@@ -367,9 +442,9 @@ def round_sign(request: HttpRequest, pk: int) -> HttpResponse:
 def round_cancel(request: HttpRequest, pk: int) -> HttpResponse:
     round_ = _own_round(request, pk)
     comment = request.POST.get("comment", "")
-    _run(
+    cancelled = _run(
         request,
         lambda: services.cancel_round(round_, actor=_actor(request), comment=comment),
         f"{round_} abgebrochen.",
     )
-    return redirect("inspections:round_mode")
+    return redirect("inspections:round_mode" if cancelled else _url(None))

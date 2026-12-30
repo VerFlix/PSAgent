@@ -1,0 +1,43 @@
+{# „Alle Teile“ der Runde (#287). Haben alle ein Ergebnis, steht Abschließen oben. Kontext: round_views._list_context. #}
+{% if total and not pending %}{% include "inspections/_round_close.html" with title="Alle Teile haben ein Ergebnis" %}{% endif %}
+<div class="card">
+  <h2 tabindex="-1" data-focus>Alle Teile</h2>
+  {% if next_part %}<p><a class="button primary" href="{% url 'inspections:round_mode' %}?teil={{ next_part.pk }}" hx-get="{% url 'inspections:round_mode' %}?teil={{ next_part.pk }}">Weiter prüfen</a></p>{% endif %}
+
+  <h3>Noch ohne Ergebnis ({{ pending|length }})</h3>
+  {% if pending %}
+  <ul class="plain round-list">
+    {% for row in pending %}{% with part=row.part %}
+    <li data-row="{{ part.pk }}">
+      <a href="{% url 'inspections:round_mode' %}?teil={{ part.pk }}" hx-get="{% url 'inspections:round_mode' %}?teil={{ part.pk }}"><strong>{{ part.name }}</strong> <span class="hint">EI {% include "inventory/_eis.html" %}</span></a>
+      {% if row.lock %}<span class="status status-locked">gesperrt</span>{% endif %}
+      {% include "inspections/_drop_form.html" with view="liste" %}
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint">{% if total %}Keine Teile ohne Ergebnis. Weitere Teile scannen oder die Runde abschließen.{% else %}Noch keine Teile. Das erste Teil scannen oder die EI eingeben.{% endif %}</p>
+  {% endif %}
+
+  <h3>Erfasst ({{ results|length }})</h3>
+  {% if results %}
+  <div class="table-scroll"><table class="list">
+    <thead><tr><th>Teil</th><th>Ergebnis</th><th>Nächste Prüfung</th><th>Kommentar</th><th></th></tr></thead>
+    <tbody>
+    {% for row in results %}{% with result=row.result part=row.part %}
+      <tr data-row="{{ part.pk }}">
+        <td>{{ part.name }}<br><span class="hint">EI {% include "inventory/_eis.html" %}</span></td>
+        <td><span class="status status-{{ result.outcome }}">{{ result.get_outcome_display }}</span>{% if result.corrects_id %} <span class="hint">(geändert)</span>{% endif %}</td>
+        <td>{{ result.next_due|date:"d.m.Y"|default:"–" }}</td>
+        <td>{{ result.comment|default:"–" }}{% if row.photos %} <span class="hint photo-count">· {{ row.photos|length }} Foto{{ row.photos|length|pluralize:"s" }}</span>{% endif %}</td>
+        <td><a href="{% url 'inspections:round_mode' %}?teil={{ part.pk }}" hx-get="{% url 'inspections:round_mode' %}?teil={{ part.pk }}" aria-label="Ändern: {{ part.name }}, EI {% include "inventory/_eis.html" %}">Ändern</a></td>
+      </tr>
+    {% endwith %}{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="hint">Noch keine Ergebnisse.</p>
+  {% endif %}
+</div>
+{% if done %}<details class="card"><summary>Papierformulare aus dem Notbetrieb</summary>{% include "inspections/_papers.html" %}</details>{% endif %}
+{% if pending or not total %}{% include "inspections/_round_close.html" with title="Abschließen" %}{% endif %}

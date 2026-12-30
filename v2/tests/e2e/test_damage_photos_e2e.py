@@ -235,5 +235,6 @@ def test_inspection_mode_shows_the_photo(device_page: Page, site: str) -> None:
     page.goto(f"{site}/pruefung/runde/")
 
     expect(page.get_by_text("ist gesperrt seit")).to_be_visible()
-    assert_loaded(page.get_by_role("link", name="Schadensfoto zu Klettergurt").get_by_role("img"))
+    lock = page.locator(".round-lock")
+    assert_loaded(lock.get_by_role("link", name="Schadensfoto zu Klettergurt").get_by_role("img"))
     assert_fits_width(page)

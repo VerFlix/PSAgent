@@ -254,6 +254,15 @@ def pending_parts(round_: InspectionRound) -> list[Part]:
     ]
 
 
+def collected(round_: InspectionRound) -> list[tuple[Part, InspectionResult | None]]:
+    """Alle Teile der Runde in der Reihenfolge des Scans, je mit ihrem geltenden Ergebnis (#287)."""
+    results = {result.part_id: result for result in round_.current_results()}
+    entries = round_.collected.select_related("part").prefetch_related(
+        "part__components", "part__events"
+    )
+    return [(entry.part, results.get(entry.part_id)) for entry in entries]
+
+
 # --- Fotos zum Kommentar (#219) ---
 
 

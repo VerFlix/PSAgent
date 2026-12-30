@@ -557,20 +557,14 @@ def test_inspection_mode_shows_the_photos_of_the_lock(
     round_ = inspections.start_round(actor=actor)
     client.force_login(actor)
     url = reverse("inspections:round_mode")
-    inspections.collect(round_, parts[0], actor=actor)
-    client.get(url)
-    with CaptureQueriesContext(connection) as before:
-        text = client.get(url).content.decode()
-    assert shown[0].small_url in text and "ist gesperrt seit" in text
+    for part in parts:
+        inspections.collect(round_, part, actor=actor)
 
-    inspections.collect(round_, parts[1], actor=actor)
-    with CaptureQueriesContext(connection) as after:
-        text = client.get(url).content.decode()
-
-    assert shown[1].small_url in text
-    table = DamagePhoto._meta.db_table
-    for queries in (before, after):
-        assert sum(f'FROM "{table}"' in query["sql"] for query in queries) == 1
+    for index, part in enumerate(parts):
+        text = client.get(f"{url}?teil={part.pk}").content.decode()
+        lock = text.split('<div class="round-lock">')[1].split("</article>")[0]
+        assert shown[index].small_url in lock and "ist gesperrt seit" in lock
+        assert shown[1 - index].small_url not in text
 
 
 # --- Sammelmail (#141) ---

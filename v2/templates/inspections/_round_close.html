@@ -1,0 +1,19 @@
+{# Runde abschließen oder abbrechen; braucht `round` und `title`. #}
+<section class="card">
+  <h2 tabindex="-1" data-focus>{{ title }}</h2>
+  <p class="hint">Nach dem Abschluss ändert sich die Runde nicht mehr. Auf die Teile (Freigabe, Sperre, Aussonderung, nächste Prüfung) wirkt sie erst mit der Signatur.</p>
+  <form method="post" action="{% url 'inspections:round_close' round.pk %}">
+    {% csrf_token %}
+    <button type="submit" class="primary">Runde abschließen</button>
+  </form>
+  <details>
+    <summary>Runde abbrechen</summary>
+    <form method="post" action="{% url 'inspections:round_cancel' round.pk %}">
+      {% csrf_token %}
+      <p class="hint">Die Ergebnisse wirken dann nie. Fotos zum Kommentar werden dabei gelöscht.</p>
+      <label for="cancel-comment">Grund</label>
+      <input id="cancel-comment" name="comment" maxlength="1000" required>
+      <button type="submit" class="danger">Abbrechen</button>
+    </form>
+  </details>
+</section>

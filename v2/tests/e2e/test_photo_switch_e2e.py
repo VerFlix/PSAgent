@@ -64,7 +64,7 @@ def test_switched_off_everywhere_and_after_signing_in_again(page: Page, site: st
     parts = stock_with_photos()
     start_round(expert, parts)
     pages = {
-        f"{site}/pruefung/runde/": 2,
+        f"{site}/pruefung/runde/": 1,
         f"{site}/teile/{parts[0].pk}/": 1,
         f"{site}/teile/": 2,
     }
@@ -110,30 +110,35 @@ def test_round_on_devices(device_page: Page, site: str) -> None:
 
     page.goto(f"{site}/pruefung/runde/")
 
-    model, own, none = (page.locator("article.round-part").nth(i) for i in range(3))
-    for article, hint in ((model, "Modellfoto: Die Farbe kann abweichen."), (own, "Eigenes Foto")):
-        assert_loaded(article.get_by_role("img", name="Foto von"))
-        expect(article.locator(".round-photo")).to_contain_text(hint)
-    expect(none.get_by_role("img")).to_have_count(0)
+    shown = page.locator("article.round-part")
+    assert_loaded(shown.get_by_role("img", name="Foto von"))
+    expect(shown.locator(".round-photo")).to_contain_text("Modellfoto: Die Farbe kann abweichen.")
     assert_fits_width(page)
-
-    model.get_by_role("button", name="groß ansehen").click()
+    shown.get_by_role("button", name="groß ansehen").click()
     dialog = page.get_by_role("dialog")
     assert_loaded(dialog.get_by_role("img", name="Foto von"))
     assert_fits_width(page)
     dialog.get_by_role("button", name="Schließen").click()
     expect(dialog).to_have_count(0)
 
-    # Nach dem Speichern lädt htmx den Abschnitt neu; die übrigen Fotos bleiben.
-    model.get_by_label("in Ordnung").check()
-    model.get_by_role("button", name="Speichern").click()
-    expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
-    assert_loaded(page.locator("article.round-part").first.get_by_role("img", name="Foto von"))
+    # Nach dem Speichern lädt htmx das nächste Teil mit seinem Foto.
+    page.get_by_role("radio", name="in Ordnung").check()
+    page.get_by_role("button", name="Speichern und weiter").click()
+    expect(shown.locator(".round-photo")).to_contain_text("Eigenes Foto")
+    assert_loaded(shown.get_by_role("img", name="Foto von"))
 
+    # Der Schalter bleibt bei dem Teil, das zu sehen ist.
+    page.get_by_role("radio", name="in Ordnung").check()
+    page.get_by_role("button", name="Speichern und weiter").click()
+    expect(shown).to_contain_text("DAV-HL-KS-7")
+    expect(shown.get_by_role("img")).to_have_count(0)
+    page.get_by_role("link", name="Alle Teile").click()
+    page.get_by_role("row").filter(has_text="DAV-HL-G-102").get_by_role("link").click()
+    expect(shown).to_contain_text("DAV-HL-G-102")
     switch(page).click()
     expect(switch(page)).not_to_be_checked()
+    expect(shown).to_contain_text("DAV-HL-G-102")
     expect(page.locator("main img")).to_have_count(0)
-    expect(page.get_by_role("heading", name="Noch ohne Ergebnis (2)")).to_be_visible()
     assert_fits_width(page)
 
 

@@ -1,20 +1,37 @@
-<form method="post" action="{% url 'inspections:round_result' round.pk part.pk %}" hx-post="{% url 'inspections:round_result' round.pk part.pk %}" hx-target="#runde" hx-swap="outerHTML" enctype="multipart/form-data" hx-encoding="multipart/form-data" class="result-form">
+{# Ergebnis eines Teils: drei große Knöpfe, keiner vorausgewählt (Festlegung vom 19.10.2026). #}
+{# `hx-disinherit`: Das Hochladen von Fotos (eigener Kasten) hält Speichern und Scannen nicht auf. #}
+{# `data-lock` und `data-result` zeigen dem Skript, ob sich der Stand seit den Eingaben geändert hat (#269). #}
+<form method="post" action="{% url 'inspections:round_result' round.pk part.pk %}" hx-post="{% url 'inspections:round_result' round.pk part.pk %}" hx-disinherit="hx-sync" enctype="multipart/form-data" hx-encoding="multipart/form-data" class="card result-form" data-part="{{ part.pk }}" data-lock="{{ lock.pk|default:'' }}" data-result="{{ result.pk|default:'' }}">
   {% csrf_token %}
-  <fieldset>
+  <fieldset class="choices">
     <legend>Ergebnis für {{ part.name }}</legend>
-    {% for value, label in outcomes %}
-    <label class="check"><input type="radio" name="outcome" value="{{ value }}" required{% if result and result.outcome == value %} checked{% endif %}> {{ label }}</label>
+    {% for value, label, needs_comment in outcomes %}
+    <label class="choice choice-{{ value }}">
+      <input type="radio" name="outcome" value="{{ value }}" aria-labelledby="wahl-{{ value }}" required{% if needs_comment %} data-needs-comment{% endif %}{% if result.outcome == value %} checked{% endif %}>
+      {% if value == "passed" %}{% include "_icon.html" with name="check" %}{% elif value == "defect" %}{% include "_icon.html" with name="warning" %}{% else %}{% include "_icon.html" with name="cross" %}{% endif %}
+      <span id="wahl-{{ value }}">{{ label }}</span>
+      <kbd aria-hidden="true">{{ forloop.counter }}</kbd>
+    </label>
     {% endfor %}
   </fieldset>
-  <label for="due-{{ part.pk }}{% if result %}-c{% endif %}">Nächste Prüfung (nicht bei „aussondern“)</label>
-  <input id="due-{{ part.pk }}{% if result %}-c{% endif %}" type="date" name="next_due" value="{% if result %}{{ result.next_due|date:'Y-m-d' }}{% else %}{{ suggestion|date:'Y-m-d' }}{% endif %}">
-  <button type="button" data-set-date="{{ suggestion_short|date:'Y-m-d' }}">+6 Monate</button>
-  <button type="button" data-set-date="{{ suggestion|date:'Y-m-d' }}">+1 Jahr</button>
-  {% if lock %}<p class="message warning" data-lock>{{ part.name }} ist gesperrt seit {{ lock.at|date:"d.m.Y H:i" }}: {{ lock.comment }}<br>Bei „in Ordnung“ bitte im Kommentar angeben, warum das Teil wieder benutzt werden darf.</p>
-  {% include "photos/_proof_photos.html" with photos=damage_photos %}{% endif %}
-  <label for="comment-{{ part.pk }}{% if result %}-c{% endif %}">Kommentar (Pflicht bei Mangel und Aussondern{% if lock %}, bei diesem gesperrten Teil auch bei „in Ordnung“{% endif %})</label>
-  <input id="comment-{{ part.pk }}{% if result %}-c{% endif %}" name="comment" maxlength="2000" value="{{ result.comment|default:'' }}"{% if lock %} required{% endif %}>
-  <p class="hint">{{ no_names }}</p>
-  {% include "inspections/_comment_photos.html" %}
-  <button type="submit" class="primary" data-after-photos>Speichern</button>
+  <div class="result-fields">
+    <div class="result-comment">
+      <label for="comment-{{ part.pk }}">Kommentar (Pflicht bei Mangel und Aussondern{% if lock %}, hier auch bei „in Ordnung“{% endif %})</label>
+      <input id="comment-{{ part.pk }}" name="comment" maxlength="2000" value="{{ result.comment|default:'' }}"{% if lock %} required{% endif %}>
+      <p class="hint">{{ no_names }}</p>
+    </div>
+    <div class="result-due">
+      <label for="due-{{ part.pk }}">Nächste Prüfung (nicht bei „aussondern“)</label>
+      <div class="due">
+        <input id="due-{{ part.pk }}" type="date" name="next_due" value="{% if result %}{{ result.next_due|date:'Y-m-d' }}{% else %}{{ suggestion|date:'Y-m-d' }}{% endif %}">
+        <button type="button" data-set-date="{{ suggestion_short|date:'Y-m-d' }}">+6 Monate</button>
+        <button type="button" data-set-date="{{ suggestion|date:'Y-m-d' }}">+1 Jahr</button>
+      </div>
+    </div>
+    {% include "inspections/_comment_photos.html" %}
+  </div>
+  <div class="save-bar">
+    <button type="submit" class="primary" data-after-photos>{% if result %}Änderung speichern{% else %}Speichern und weiter{% endif %}</button>
+    <p class="hint keys">Tasten <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> wählen das Ergebnis, danach speichert <kbd>Enter</kbd>.</p>
+  </div>
 </form>

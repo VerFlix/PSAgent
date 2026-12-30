@@ -12,6 +12,8 @@ COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(")
 PAIRS = [
     *((text, ground) for text in ("fg", "muted", "accent", "danger") for ground in ("bg", "card")),
     ("on-accent", "accent"),
+    # Gewähltes Ergebnis im Prüfmodus (#287)
+    *(("on-accent", ground) for ground in ("ok", "warn", "danger")),
     ("fg", "ok-bg"),
     ("fg", "danger-bg"),
     ("fg", "warn-bg"),

@@ -1,12 +1,18 @@
 """Prüfmodus im Browser (Parität 7): Seite, Scan, Ergebnisse, Abschluss, Rechte."""
 
-import pytest
-from django.test import Client
-from django.urls import reverse
+import re
+from datetime import timedelta
 
-from accounts.models import Role, User
+import pytest
+from django.db import connection
+from django.test import Client
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.models import Qualification, Role, User
 from inspections import services
-from inspections.models import Outcome, RoundState
+from inspections.models import InspectionRound, Outcome, RoundPart, RoundState
 from inspections.round_views import scanned_ei
 from tests.helpers import make_inspector
 from tests.html_forms import form_data
@@ -18,6 +24,18 @@ HTMX = {"HX-Request": "true"}
 
 def ei(part: object) -> str:
     return str(part.components.get().ei)  # type: ignore[attr-defined]
+
+
+def shown(text: str) -> str:
+    """ID des Teils, das zu sehen ist; leer bei „Alle Teile“."""
+    [part] = re.findall(r'<section id="runde"[^>]* data-part="(\d*)"', text)
+    return str(part)
+
+
+def view(client: Client, query: str = "", **headers: str) -> str:
+    response = client.get(reverse("inspections:round_mode") + query, headers=headers)
+    assert response.status_code == 200
+    return response.content.decode()
 
 
 @pytest.fixture
@@ -51,10 +69,11 @@ def test_parity_7_start_and_continue(expert_client: Client, inspector: User) -> 
     assert 'id="scan-form"' in page and "jsQR-1.4.0.js" in page
 
 
-def test_parity_7_scan_adds_part_without_page_change(
+def test_parity_7_scan_adds_and_opens_the_part_without_page_change(
     expert_client: Client, inspector: User, make_part: MakePart
 ) -> None:
     round_ = services.start_round(actor=inspector)
+    services.collect(round_, make_part(), actor=inspector)
     part = make_part()
 
     response = expert_client.post(
@@ -64,9 +83,9 @@ def test_parity_7_scan_adds_part_without_page_change(
     )
 
     text = response.content.decode()
-    assert response.status_code == 200 and text.startswith('<section id="runde"')
-    assert f"{part} hinzugefügt." in text and "Noch ohne Ergebnis (1)" in text
-    assert services.pending_parts(round_) == [part]
+    assert response.status_code == 200 and text.lstrip().startswith('<section id="runde"')
+    assert shown(text) == str(part.pk) and "Teil 2 von 2 · 0 von 2 erfasst" in text
+    assert services.pending_parts(round_)[1] == part
 
 
 def test_unknown_ei_is_reported(expert_client: Client, inspector: User) -> None:
@@ -123,7 +142,7 @@ def test_parity_7_each_part_needs_its_own_choice(
     )
 
     assert "übrigen" not in page and " checked" not in page
-    assert page.count('name="outcome"') == 2 * len(Outcome.choices)
+    assert page.count('name="outcome"') == len(Outcome.choices)  # ein Teil je Bildschirm (#287)
     assert "Bitte Ergebnis und gültiges Datum angeben" in response.content.decode()
     assert not round_.results.exists()
 
@@ -143,15 +162,16 @@ def test_retire_ignores_next_due(
     assert result.outcome == Outcome.RETIRE and result.next_due is None
 
 
+@pytest.mark.parametrize("outcome", [Outcome.DEFECT, Outcome.RETIRE])
 def test_missing_comment_is_reported(
-    expert_client: Client, inspector: User, make_part: MakePart
+    outcome: Outcome, expert_client: Client, inspector: User, make_part: MakePart
 ) -> None:
     round_ = services.start_round(actor=inspector)
     part = make_part()
 
     response = expert_client.post(
         reverse("inspections:round_result", args=[round_.pk, part.pk]),
-        {"outcome": Outcome.DEFECT, "comment": " "},
+        {"outcome": outcome, "comment": " "},
         headers=HTMX,
     )
 
@@ -186,7 +206,230 @@ def test_home_links_round_mode(expert_client: Client) -> None:
     assert "Prüfmodus" in expert_client.get(reverse("home")).content.decode()
 
 
+# --- Ein Teil je Bildschirm (#287) ---
+
+
+def test_shows_the_first_part_without_result_or_the_chosen_one(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    round_ = services.start_round(actor=inspector)
+    assert shown(view(expert_client)) == ""  # noch keine Teile: Liste mit Scanfeld
+    first, second, third = parts = [make_part() for _ in range(3)]
+    for part in parts:
+        services.collect(round_, part, actor=inspector)
+    services.record_result(round_, first, Outcome.DEFECT, actor=inspector, comment="Riss")
+
+    assert shown(view(expert_client)) == str(second.pk)
+    assert shown(view(expert_client, f"?teil={third.pk}")) == str(third.pk)
+    assert "Schon erfasst" in view(expert_client, f"?teil={first.pk}")
+    # Ein Teil, das nicht zur Runde gehört, kommt durch Aufrufen der Adresse nicht auf die Liste.
+    for value in (make_part().pk, "", "abc", "0"):
+        assert shown(view(expert_client, f"?teil={value}")) == str(second.pk)
+    assert len(services.collected(round_)) == 3
+
+
+def test_list_shows_all_parts_and_closing(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    round_ = services.start_round(actor=inspector)
+    recorded, pending = make_part(), make_part()
+    for part in (recorded, pending):
+        services.collect(round_, part, actor=inspector)
+    services.record_result(round_, recorded, Outcome.DEFECT, actor=inspector, comment="Riss")
+
+    text = view(expert_client, "?ansicht=liste")
+
+    assert shown(text) == ""
+    assert ei(recorded) in text and ei(pending) in text
+    assert "Noch ohne Ergebnis (1)" in text and "Erfasst (1)" in text
+    assert "Runde abschließen" in text and "Runde abschließen" not in view(expert_client)
+
+
+@pytest.mark.parametrize("headers", [{}, HTMX], ids=["ohne JavaScript", "htmx"])
+def test_saving_leads_to_the_next_part_without_result(
+    headers: dict[str, str], expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    """In der Reihenfolge des Scans ab dem gespeicherten Teil, dann von vorn; zuletzt die Liste."""
+    round_ = services.start_round(actor=inspector)
+    parts = [make_part() for _ in range(4)]
+    for part in parts:
+        services.collect(round_, part, actor=inspector)
+
+    def save(index: int) -> str:
+        response = expert_client.post(
+            reverse("inspections:round_result", args=[round_.pk, parts[index].pk]),
+            {"outcome": Outcome.PASSED, "next_due": in_days(365).isoformat()},
+            headers=headers,
+            follow=True,
+        )
+        return response.content.decode()
+
+    assert shown(save(1)) == str(parts[2].pk)
+    assert shown(save(2)) == str(parts[3].pk)
+    assert shown(save(3)) == str(parts[0].pk)
+    text = save(0)
+    assert shown(text) == "" and "Alle Teile haben ein Ergebnis" in text
+
+
+def test_changing_a_result_leads_back_to_the_list(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    round_ = services.start_round(actor=inspector)
+    recorded, pending = make_part(), make_part()
+    for part in (recorded, pending):
+        services.collect(round_, part, actor=inspector)
+    services.record_result(round_, recorded, Outcome.DEFECT, actor=inspector, comment="Riss")
+
+    response = expert_client.post(
+        reverse("inspections:round_result", args=[round_.pk, recorded.pk]),
+        {"outcome": Outcome.DEFECT, "comment": "Riss, 3 cm"},
+        follow=True,
+    )
+
+    text = response.content.decode()
+    assert shown(text) == "" and "(geändert)" in text and "Riss, 3 cm" in text
+
+
+def test_refused_scan_and_result_stay_on_the_part(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    round_ = services.start_round(actor=inspector)
+    parts = [make_part(), make_part()]
+    for part in parts:
+        services.collect(round_, part, actor=inspector)
+    here = str(parts[1].pk)
+
+    scan = expert_client.post(
+        reverse("inspections:round_scan", args=[round_.pk]),
+        {"ei": "TST-NIX", "teil": here},
+        headers=HTMX,
+    )
+    result = expert_client.post(
+        reverse("inspections:round_result", args=[round_.pk, here]),
+        {"outcome": Outcome.DEFECT, "comment": ""},
+        headers=HTMX,
+    )
+
+    assert shown(scan.content.decode()) == shown(result.content.decode()) == here
+
+
+def test_dropping_leads_to_the_next_part_or_stays_on_the_list(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    round_ = services.start_round(actor=inspector)
+    parts = [make_part() for _ in range(3)]
+    for part in parts:
+        services.collect(round_, part, actor=inspector)
+
+    def drop(index: int, **data: str) -> str:
+        url = reverse("inspections:round_drop", args=[round_.pk, parts[index].pk])
+        return expert_client.post(url, data, headers=HTMX).content.decode()
+
+    assert shown(drop(1)) == str(parts[2].pk)
+    text = drop(0, ansicht="liste")
+    assert shown(text) == "" and "Noch ohne Ergebnis (1)" in text
+    text = drop(2)
+    assert shown(text) == "" and "Noch keine Teile." in text
+
+
+def test_closing_too_early_shows_the_list(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    round_ = services.start_round(actor=inspector)
+    first, second = make_part(), make_part()
+    services.record_result(round_, first, Outcome.DEFECT, actor=inspector, comment="Riss")
+    services.collect(round_, second, actor=inspector)
+
+    response = expert_client.post(reverse("inspections:round_close", args=[round_.pk]), follow=True)
+
+    text = response.content.decode()
+    assert shown(text) == "" and "1 Teil(e) ohne Ergebnis" in text
+    assert round_.state() == RoundState.OPEN
+
+
+def test_htmx_gets_only_the_section(expert_client: Client, inspector: User) -> None:
+    """`Vary`, damit der Browser den Abschnitt bei „Zurück“ nicht als ganze Seite zeigt."""
+    services.start_round(actor=inspector)
+    url = reverse("inspections:round_mode") + "?ansicht=liste"
+
+    part, page = expert_client.get(url, headers=HTMX), expert_client.get(url)
+
+    assert part.content.decode().lstrip().startswith("<section") and b"<html" in page.content
+    assert "HX-Request" in part["Vary"] and "HX-Request" in page["Vary"]
+
+
+def test_paper_hint_stands_before_the_first_part_and_stays_reachable(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    """#206: offen, bis das erste Ergebnis steht, danach zum Aufklappen."""
+    round_ = services.start_round(actor=inspector)
+    first, second = make_part(), make_part()
+    for part in (first, second):
+        services.collect(round_, part, actor=inspector)
+    summary = "<summary>Papierformulare aus dem Notbetrieb</summary>"
+
+    text = view(expert_client)
+    assert text.index("Vor dem Prüfen: Papierformulare") < text.index("<article")
+    assert summary not in text
+
+    services.record_result(round_, first, Outcome.DEFECT, actor=inspector, comment="Riss")
+    for query in ("", "?ansicht=liste"):
+        text = view(expert_client, query)
+        assert summary in text and text.count("Vor dem Prüfen: Papierformulare") == 1
+
+
+@pytest.mark.parametrize("query", ["", "?ansicht=liste"])
+def test_same_number_of_queries_for_10_and_60_parts(
+    query: str, expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    round_ = services.start_round(actor=inspector)
+
+    def fill(count: int) -> int:
+        while len(services.collected(round_)) < count:
+            part = make_part()
+            services.collect(round_, part, actor=inspector)
+            if part.pk % 2:
+                services.record_result(
+                    round_, part, Outcome.DEFECT, actor=inspector, comment="Riss"
+                )
+        with CaptureQueriesContext(connection) as queries:
+            view(expert_client, query)
+        return len(queries)
+
+    view(expert_client, query)
+    assert fill(10) == fill(60)
+
+
 # --- Rechte ---
+
+
+def test_expired_qualification_is_refused_everywhere(client: Client, make_part: MakePart) -> None:
+    """Verbotener Fall: Läuft die Sachkunde während der Runde ab, geht nichts mehr."""
+    expert = make_inspector(qualified=False)
+    today = timezone.localdate()
+    Qualification.objects.create(
+        user=expert,
+        valid_from=today - timedelta(days=30),
+        valid_until=today - timedelta(days=1),
+        evidence="Lehrgang PSA-Sachkunde (Testdaten)",
+    )
+    client.force_login(expert)
+    part = make_part()
+    # Die Runde gab es schon vor dem Ablauf, deshalb hier nicht über die Fachlogik.
+    round_ = InspectionRound.objects.create(inspector=expert)
+    RoundPart.objects.create(round=round_, part=part)
+
+    for query in ("", f"?teil={part.pk}", "?ansicht=liste"):
+        assert client.get(reverse("inspections:round_mode") + query).status_code == 403
+    for name, args, data in (
+        ("round_scan", [round_.pk], {"ei": ei(part)}),
+        ("round_drop", [round_.pk, part.pk], {}),
+        ("round_result", [round_.pk, part.pk], {"outcome": Outcome.DEFECT, "comment": "Riss"}),
+        ("round_close", [round_.pk], {}),
+    ):
+        url = reverse(f"inspections:{name}", args=args)
+        assert client.post(url, data, headers=HTMX).status_code == 403
+    assert services.pending_parts(round_) == [part] and not round_.results.exists()
 
 
 def test_foreign_round_is_not_found(client: Client, inspector: User, make_part: MakePart) -> None:
@@ -233,7 +476,8 @@ def test_change_shows_a_missing_date_as_missing(
     page = expert_client.get(reverse("inspections:round_mode")).content.decode()
     assert form_data(page, "next_due")["next_due"] == [services.suggest_next_due(12).isoformat()]
     data = {"outcome": Outcome.DEFECT, "comment": "Naht offen", "next_due": ""}
-    page = expert_client.post(url, data, headers=HTMX).content.decode()
+    expert_client.post(url, data, headers=HTMX)
+    page = view(expert_client, f"?teil={part.pk}")
 
     change = form_data(page, "next_due")
     expert_client.post(url, {**change, "comment": "Naht offen, 3 cm"}, headers=HTMX)

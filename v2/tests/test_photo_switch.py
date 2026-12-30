@@ -247,13 +247,11 @@ def test_round_shows_photos_next_to_the_part(
 ) -> None:
     in_round(expert, *parts[:3])
 
-    text = page(expert_client, ROUND)
-
-    model, own, none = text.split('<article class="round-part')[1:]
+    model, own, none = (page(expert_client, f"{ROUND}?teil={part.pk}") for part in parts[:3])
     small = [reverse("inventory:photo_small", args=[pk]) for pk in photo_ids(parts)]
     assert small[0] in model and "Modellfoto: Die Farbe kann abweichen. Es zählt die EI." in model
     assert small[1] in own and "Eigenes Foto dieses Teils. Es zählt die EI." in own
-    assert images(none) == [] and "with-photo" not in none
+    assert images(none) == []
 
 
 def test_round_without_photos(expert_client: Client, expert: User, parts: list[Part]) -> None:
@@ -262,8 +260,8 @@ def test_round_without_photos(expert_client: Client, expert: User, parts: list[P
 
     text = page(expert_client, ROUND)
 
-    assert images(text) == [] and "<dialog" not in text and "with-photo" not in text
-    assert text.count("Ergebnis für Klettergurt") == 2
+    assert images(text) == [] and "<dialog" not in text and "round-photo" not in text
+    assert "Ergebnis für Klettergurt" in text
 
 
 @pytest.mark.parametrize(("value", "count"), [("an", 1), ("aus", 0)])

@@ -1,2 +1,2 @@
-{# Fotos zum Kommentar in der offenen Runde (#219). Braucht `round`, `part`, `comment_photos`, `max_photos`. #}
+{# Fotos zum Kommentar in der offenen Runde (#219), zugleich die Antwort auf Hochladen und Entfernen. Braucht `round`, `part`, `comment_photos`, `max_photos`. #}
 {% url 'inspections:round_photo_add' round.pk part.pk as add_url %}{% include "photos/_box.html" with title="Foto zum Kommentar" text="Wird mit dem Ergebnis am Teil gespeichert und mitsigniert. Es ersetzt den Kommentar nicht." photos=comment_photos field="foto" show=request.user.show_photos %}
