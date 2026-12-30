@@ -1,8 +1,9 @@
-"""Protokoll von gunicorn ohne Namen und Ausweisnummern von Entleihern.
+"""Protokoll von gunicorn ohne Namen und Ausweisnummern von Entleihern und ohne Einrichtungslinks.
 
 Die Entleihersuche und das Feld „Entleiher (Name)“ im Kalender stehen als Query-String in der
-Adresse, der Kalender danach auch im Referer. Beides darf nicht ins Container-Log. Geprüft wird
-das echte Verhalten: gunicorn startet mit dem Startkommando aus dem Dockerfile, nur mit einer
+Adresse, der Kalender danach auch im Referer. Einrichtungslinks tragen ihr Token im Pfad. Nichts
+davon darf ins Container-Log (Protokoll von Django: test_setup_link_log.py). Geprüft wird das
+echte Verhalten: gunicorn startet mit dem Startkommando aus dem Dockerfile, nur mit einer
 kleinen Ersatz-Anwendung, und der Test liest alles, was es schreibt, auch das Fehlerprotokoll.
 """
 
@@ -23,6 +24,7 @@ V2 = Path(__file__).resolve().parents[1]
 
 NAME = "Kunstname"
 CARD = "999/00/004711"
+TOKEN = "kuenstliches-Token_4711"  # wie secrets.token_urlsafe: Buchstaben, Ziffern, - und _
 
 # Antwortet auf alles; unter /langsam/ erst nach Ablauf der Frist von gunicorn.
 APPLICATION = """
@@ -96,6 +98,10 @@ def log(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
             )
             ask(address, f"/anmelden/?next={quote(calendar)}")
             ask(address, "/pfad%0Agefaelschte-zeile")
+            ask(address, f"/einrichten/{TOKEN}/")
+            ask(address, f"/einrichten/{TOKEN}/passwort/")
+            ask(address, f"/einrichten/{TOKEN}")  # beim Kopieren abgeschnitten
+            assert b" 400 " in ask(address, f"/einrichten/{TOKEN}/ü")
             # Kein Browser schickt Umlaute roh; gunicorn lehnt ab und meldet die Anfragezeile.
             assert b" 400 " in ask(address, f"/verleih/kalender/?name=Müller {NAME}")
             ask(address, f"/langsam/?suche={NAME}")
@@ -125,6 +131,14 @@ def test_errors_are_logged_without_the_query_string(log: str) -> None:
     assert "Error handling request GET /langsam/?…" in log
     assert "Invalid HTTP request line: 'GET /verleih/kalender/?…" in log
     assert "Müller" not in log
+
+
+def test_setup_links_are_logged_without_their_token(log: str) -> None:
+    """Der Link gilt wie ein Passwort; die Datenbank kennt darum nur die Prüfsumme des Tokens."""
+    for path in ("/einrichten/…/", "/einrichten/…/passwort/", "/einrichten/…"):
+        assert f'"GET {path} HTTP/1.1" 200' in log
+    assert "Invalid HTTP request line: 'GET /einrichten/…/" in log
+    assert TOKEN not in log
 
 
 def test_a_path_cannot_forge_a_log_line(log: str) -> None:

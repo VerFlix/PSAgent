@@ -587,7 +587,7 @@ Kuma, ein Fehler sofort (`deploy/melden.sh`, `docs/runbooks/monitoring.md`).
 6. Einmalig beim ersten Image mit #169 (eigener Datenbankbenutzer der App): statt Punkt 3 der
    Umstieg in `datenbankbenutzer.md`. `update.sh` bricht ohne `/etc/psagent/db.env` ab, bevor
    es etwas ändert.
-7. Einmalig beim ersten Image, dessen Zugriffsprotokoll keine Namen und Ausweisnummern mehr
+7. Einmalig beim ersten Image, dessen Log keine Namen, Ausweisnummern und Einrichtungslinks mehr
    enthält: prüfen, dass das alte Log weg ist (`loeschfristen.md`, „Zugriffsprotokoll der App“).
 
 ### Wenn die neue Version Fehler hat

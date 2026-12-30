@@ -11,11 +11,20 @@
 # - Sicherung nach Unraid: docs/runbooks/sicherung.md; Schlüssel in /etc/psagent/sicherung/.
 name: psagent
 
+# Docker begrenzt Container-Logs sonst nicht: höchstens 3 Dateien mit je 10 MB pro Container, wie
+# beim SFTP-Ziel auf Unraid. Was darin steht und wie lange: docs/runbooks/loeschfristen.md.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   db:
     # PostgreSQL 17 mit WAL-G (db/Dockerfile), dieselbe Version wie die App.
     image: ghcr.io/verflix/psagent-db:${PSAGENT_IMAGE_TAG:?PSAGENT_IMAGE_TAG fehlt (/etc/psagent/image.env)}
     restart: unless-stopped
+    logging: *logging
     # Jeder WAL-Abschnitt geht verschlüsselt nach Unraid, spätestens nach 60 Sekunden (#23). Im
     # Probebetrieb (Datei /etc/psagent/sicherung/probe, siehe wiederherstellen.sh) verwirft
     # PostgreSQL die Abschnitte, damit eine Probe nie in die echte Sicherung schreibt.
@@ -62,6 +71,7 @@ services:
   app:
     image: ghcr.io/verflix/psagent:${PSAGENT_IMAGE_TAG:?PSAGENT_IMAGE_TAG fehlt (/etc/psagent/image.env)}
     restart: unless-stopped
+    logging: *logging
     env_file: [/etc/psagent/psagent.env] # nie db.env (#169)
     dns: [100.100.100.100] # wie bei db (#194): Zeitstempeldienst, Mail über Microsoft 365
     environment:
@@ -104,6 +114,7 @@ services:
   migrate:
     image: ghcr.io/verflix/psagent:${PSAGENT_IMAGE_TAG:?PSAGENT_IMAGE_TAG fehlt (/etc/psagent/image.env)}
     profiles: [migrate]
+    logging: *logging
     env_file: [/etc/psagent/psagent.env, /etc/psagent/db.env]
     environment:
       DJANGO_SETTINGS_MODULE: psagent.settings.prod
