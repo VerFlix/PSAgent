@@ -144,6 +144,28 @@ def test_club_device_replaces_copy_with_erased_borrower(
     wait_for_copy(page, new)
 
 
+def test_page_tells_that_a_new_binder_follows(
+    device_page: Page, site: str, tmp_path: Path, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nach einer Änderung kommt die neue Mappe von selbst (#246); bleibt sie aus, steht es da."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    page = device_page
+    sign_in(page, site, Role.LENDER)
+    create_binder(actor=None)
+    page.goto(f"{site}/notbetrieb/")
+    expect(page.get_by_text("automatisch erzeugt")).to_be_visible()
+    expect(page.get_by_text("Seitdem hat sich etwas geändert")).to_have_count(0)
+
+    create_product({"designation": "Helm neu", "ei": "TST-NEU-1"})
+    page.reload()
+    expect(page.get_by_text("eine neue folgt automatisch")).to_be_visible()
+
+    monkeypatch.setattr("emergency.binder.OVERDUE", timedelta(0))
+    page.reload()
+    expect(page.get_by_text("ist überfällig")).to_be_visible()
+    assert_fits_width(page)
+
+
 # --- Offline-Kopie entfernen (#173) ---
 
 LATEST = "/notbetrieb/mappe/neueste.pdf"

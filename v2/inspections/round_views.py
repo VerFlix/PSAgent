@@ -29,6 +29,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import add_never_cache_headers, patch_vary_headers
+from django.utils.html import format_html
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import User
@@ -221,6 +222,15 @@ def _report_signed(request: HttpRequest, round_: InspectionRound) -> None:
             f"Nicht übernommen – {part} (EI {eis}): {entry.reason} "
             "Der Fall steht auf der Klärungsliste.",
         )
+
+
+def _announce_binder(request: HttpRequest) -> None:
+    """Die neue Notfallmappe erzeugt der Timer (#246); das Signieren hängt nie an ihr."""
+    text = (
+        "Die Notfallmappe wird in etwa einer halben Stunde neu erzeugt. Bitte danach unter "
+        '<a href="{}">Notbetrieb</a> ausdrucken und im Verein austauschen.'
+    )
+    messages.info(request, format_html(text, reverse("emergency:index")))
 
 
 @requires(Right.INSPECT)
@@ -459,6 +469,7 @@ def round_sign(request: HttpRequest, pk: int) -> HttpResponse:
             request, lambda: services.sign_round(round_, actor=_actor(request), signed_pdf=data)
         ):
             _report_signed(request, round_)
+            _announce_binder(request)
     return redirect("inspections:round_mode")
 
 

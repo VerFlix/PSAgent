@@ -93,8 +93,10 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   `PSAGENT_CLUB_NAME` (siehe `.env.example`).
 - Notbetrieb (`/notbetrieb/`, ab Verleiher): Notfallmappe als PDF mit allen Teilen, anstehenden
   Ausleihen (Entleiher nur mit Namen) und leeren Formularen mit fortlaufender Formularnummer.
-  Die wöchentliche Fassung erzeugt im Betrieb der Timer `psagent-notfallmappe.timer` (montags
-  06:00, `docs/runbooks/server-einrichten.md`, Schritt 7). Gespeichert bleiben die letzten 5 Mappen.
+  Im Betrieb erneuert sie der Timer `psagent-notfallmappe.timer` (#246): etwa eine Viertelstunde
+  nach der letzten Änderung, bei dauerndem Betrieb nach gut einer Stunde, ohne Änderung nach
+  6 Tagen (`docs/runbooks/server-einrichten.md`, Schritt 7). Gespeichert bleiben die letzten 5
+  Mappen.
   Offline-Kopie: Auf Vereinsgeräten hält ein Service Worker die neueste Mappe bereit; ohne
   Verbindung öffnet sie sich unter `/notbetrieb/mappe/neueste.pdf` (Lesezeichen anlegen). Andere
   Geräte richten das auf der Seite „Notbetrieb“ von Hand ein. Service Worker brauchen HTTPS

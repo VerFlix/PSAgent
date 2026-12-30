@@ -154,7 +154,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   (Besitzer: Verein aus `PSAGENT_CLUB_NAME`) bleibt bei „Teile anlegen …“ ab Trainer.
 - Notfallmappe (#52): Sie nennt Entleiher (nur mit Namen) und gehört darum zu „Reservieren,
   ausgeben, zurücknehmen“ (ab Verleiher). Erzeugen vergibt neue Formularnummern; der
-  Verwaltungsbefehl `notfallmappe` (wöchentlicher Timer) läuft ohne Konto.
+  Verwaltungsbefehl `notfallmappe` (Timer) läuft ohne Konto.
 - Offline-Kopie der Notfallmappe (#52): Auf Vereinsgeräten lädt der Service Worker die neueste
   Mappe, solange jemand ab Verleiher angemeldet ist, und zeigt sie ohne Verbindung auch ohne
   Anmeldung an (Konzept: offline auf Vereins-Tablet und -PC). Auf anderen Geräten richtet man

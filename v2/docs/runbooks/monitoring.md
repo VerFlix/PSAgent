@@ -56,7 +56,7 @@ zufälliges Thema wählen (unten) oder ntfy selbst auf Unraid betreiben.
 | Kette prüfen | Push | 90000 s |
 | Löschfristen | Push | 90000 s |
 | Erinnerungen | Push | 90000 s |
-| Notfallmappe | Push | 608400 s (7 Tage plus 1 Stunde) |
+| Notfallmappe | Push | 3900 s (alle 10 Minuten; Alarm, wenn gut eine Stunde nichts kommt) |
 | Versionsstände | Push | 90000 s; die Push-Adresse kommt nicht auf den Server, sondern in das User Script auf Unraid (`sicherung.md`, Abschnitt 2) |
 
 Bei jedem Push-Monitor zeigt Uptime Kuma eine „Push URL“. Für den Server wird nur der Teil vor dem
@@ -126,7 +126,7 @@ App und Datenbank (`warten.sh`, #195), und „sofort rot“ gilt nicht.
 | Sicherung | `journalctl -u psagent-sicherung`; `sicherung.md` |
 | Kettenkopf | Zeitstempeldienst und Mail prüfen; `kettenkopf.md` |
 | Kette prüfen | **Sicherheitsvorfall:** nichts ändern; `vorfall-kette.md`. Ausnahme: „nicht prüfbar“ (dort Abschnitt 0), nach dem Import der Altdaten etwa, solange das Import-Siegel nicht signiert ist (`docs/altsystem-import.md`) |
-| Löschfristen, Erinnerungen, Notfallmappe | `journalctl -u 'psagent-befehl@<befehl>.service'` |
+| Löschfristen, Erinnerungen, Notfallmappe | `journalctl -u 'psagent-befehl@<befehl>.service'`. „Notfallmappe“ läuft alle 10 Minuten: Eine einzelne Meldung während eines Updates ist harmlos, wenn der nächste Lauf wieder grün ist. |
 
 ## Ergebnisse der Abnahme
 
