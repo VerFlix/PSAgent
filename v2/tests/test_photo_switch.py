@@ -171,7 +171,7 @@ def test_page_names_itself_as_target(expert_client: Client, parts: list[Part]) -
 
 def without_photo_column(text: str) -> str:
     """Die Liste ohne Fotospalte und ohne den Schalter samt CSRF-Feldern."""
-    text = re.sub(r'<td><span class="thumb.*?</td>', "", text, flags=re.S)
+    text = re.sub(r'<td class="part-photo">.*?</td>', "", text, flags=re.S)
     text = text.replace('<th><span class="visually-hidden">Foto</span></th>', "")
     text = re.sub(r'<form method="post" action="/konto/fotos/".*?</form>', "", text, flags=re.S)
     text = re.sub(r'(csrf-token" content|X-CSRFToken": |csrfmiddlewaretoken" value)[^>]*', "", text)

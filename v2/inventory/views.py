@@ -24,8 +24,8 @@ from accounts.confirm import requires_yubikey
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from core.photo_files import MAX_PHOTOS
-from inspections.services import next_inspection_due, next_inspections_due
-from inventory import damage_photos, documents, export, labels, lock_digest, photos, sizes
+from inspections.services import next_inspection_due
+from inventory import damage_photos, documents, export, labels, listing, lock_digest, photos
 from inventory.damage_photo_views import take_uploads
 from inventory.forms import (
     CommentForm,
@@ -87,31 +87,15 @@ def _parts() -> QuerySet[Part]:
 @requires(Right.VIEW_AVAILABILITY)
 @require_GET
 def part_list(request: HttpRequest) -> HttpResponse:
-    query = request.GET.get("q", "").strip()
-    wanted = request.GET.get("status", "")
-    size = request.GET.get("groesse", "")
-    parts = search_parts(_parts(), query)
-    if size in sizes.SIZES:
-        parts = parts.filter(components__size__in=sizes.sizes_covering(size)).distinct()
-    rows: list[dict[str, Any]] = []
-    for part in parts:
-        status = part.status()
-        if (wanted and status != wanted) or (not wanted and status == PartStatus.RETIRED):
-            continue
-        rows.append({"part": part, "status": status})
-    due = next_inspections_due(row["part"] for row in rows)
+    """Dichte Tabelle mit Filtern (#289); Rechenweg und Zählung in `inventory.listing`."""
+    found = listing.build(request.GET.dict())
     show_photos = _actor(request).show_photos
-    found = photos.photos_for(row["part"] for row in rows) if show_photos else {}
-    for row in rows:
-        row["next_due"] = due[row["part"].pk]
-        row["photo"] = found.get(row["part"].pk)
+    by_part = photos.photos_for(row.part for row in found.rows) if show_photos else {}
     context = {
-        "rows": rows,
-        "query": query,
-        "wanted": wanted,
-        "statuses": PartStatus.choices,
-        "size": size,
-        "size_filters": [(value, label) for value, label in sizes.SIZE_CHOICES if "-" not in value],
+        "listing": found,
+        "rows": [
+            {"row": row, "part": row.part, "photo": by_part.get(row.part.pk)} for row in found.rows
+        ],
         "may_create": has_right(request.user, Right.MANAGE_PARTS),
     }
     return render(request, "inventory/part_list.html", context)

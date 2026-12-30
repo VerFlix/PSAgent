@@ -1,0 +1,10 @@
+{# Filter zum Aufklappen (#289): jeder Wert ist ein Link mit Anzahl; braucht `label` und `filter`. #}
+<details class="drop" name="aufklappen">
+  <summary class="button{% if not filter.options.0.selected %} chosen{% endif %}">{{ label }}: {{ filter.chosen }}</summary>
+  <div class="drop-box">
+    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+    <ul>
+      {% for option in filter.options %}<li><a href="{{ option.url }}"{% if option.selected %} aria-current="true"{% endif %}>{{ option.label }} <b>{{ option.count }}</b></a></li>{% endfor %}
+    </ul>
+  </div>
+</details>

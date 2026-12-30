@@ -20,6 +20,7 @@ def test_trainer_creates_product(page: Page, site: str) -> None:
     sign_in(page, site, Role.TRAINER)
 
     page.goto(f"{site}/teile/")
+    page.get_by_text("Anlegen", exact=True).click()
     page.get_by_role("link", name="Produkt anlegen").click()
     page.get_by_label("Produktbezeichnung").fill("Klettergurt")
     page.get_by_label("Produktname").fill("Testmodell A1")
