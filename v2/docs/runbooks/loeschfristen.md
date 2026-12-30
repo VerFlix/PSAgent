@@ -18,6 +18,9 @@ Der Befehl `loeschfristen` löscht je fälligem Entleiher:
 - Name und Strichliste aller Unterschriften zu seinen Ausleihen
 - die Scans seiner Ausleihformulare aus dem Notbetrieb. Ein Scan, auf dem noch andere Entleiher
   stehen, bleibt, bis auch diese gelöscht sind.
+- gespeicherte Notfallmappen, in denen er stehen kann (#170). War die neueste dabei, erzeugt
+  PSAgent gleich eine neue mit neuen Formularnummern.
+- die Verknüpfung mit seinem Nutzerkonto, falls es eine gibt (#170). Das Konto selbst bleibt.
 
 Es bleibt:
 
@@ -128,6 +131,16 @@ sudo docker compose --env-file /etc/psagent/image.env up -d --force-recreate app
 bei offener Ausleihe, offenem Klärungsfall oder Löschsperre. Die Nummer steht in der
 Detailansicht des Ausleihvorgangs.
 
+Stand der Entleiher in einer Notfallmappe, bleibt danach von Hand zu tun:
+
+1. Die ausgedruckte Mappe im Fach durch die neueste ersetzen und die alte vernichten.
+2. Auf jedem Vereinsgerät PSAgent einmal angemeldet öffnen. Erst dann ersetzt es seine
+   Offline-Kopie. Auf anderen Geräten „Auf diesem Gerät offline bereithalten“ erneut antippen und
+   gespeicherte PDFs löschen.
+
+Bricht der Befehl mit einem Fehler beim Erzeugen der neuen Mappe ab, ist der Entleiher trotzdem
+gelöscht. Die alte Mappe bleibt dann liegen, bis der nächste tägliche Lauf sie ersetzt.
+
 ## Löschsperre (Art. 17 Abs. 3 lit. e, Art. 18 DSGVO)
 
 Nur für einen konkreten Schadensfall oder Rechtsstreit, z. B. einen Unfall mit Anfrage der
@@ -142,9 +155,12 @@ Versicherung.
 
 - **Papier der Notfallmappe:** Ausgefüllte Formulare aufbewahren, bis die Frist für alle
   Entleiher darauf abgelaufen ist. Danach mit dem Aktenvernichter vernichten.
+- **Ausgedruckte Notfallmappen:** Sie nennen die Entleiher laufender Ausleihen. Alte Ausdrucke
+  vernichten (`notbetrieb.md`, Abschnitt 1).
 - **Sicherungen:** Gelöschte Daten stehen weiter in älteren Sicherungen, bis diese rotiert sind.
   - Rotationsdauer festlegen und hier eintragen: ______
-  - Nach einer **Wiederherstellung** sofort `loeschfristen` laufen lassen.
+  - Nach einer **Wiederherstellung** sofort `loeschfristen` laufen lassen. Der Lauf löscht auch
+    Notfallmappen mit gelöschten Entleihern, die aus der Sicherung zurückgekommen sind.
   - Entleiher, die seit dem Stand der Sicherung auf Antrag gelöscht wurden, mit
     `--entleiher` erneut löschen. Die Liste steht unter „Datenschutz und Löschfristen“, „Zuletzt
     gelöscht“; vor der Wiederherstellung notieren.

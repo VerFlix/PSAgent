@@ -1,9 +1,10 @@
 """Personendaten eines Entleihers löschen (#63, Konzept Abschnitte 4 und 7).
 
 Gelöscht werden Kontaktdaten, Name und Strichliste aller Unterschriften zu seinen Ausleihen,
-die Scans seiner Ausleihformulare aus dem Notbetrieb und der Zufallswert zu seinem Prüfwert im
-Import-Siegel (#223). Die Ausleihhistorie bleibt mit den Prüfsummen vollständig; der Entleiher
-erscheint danach als „Entleiher #<Nummer>“.
+die Scans seiner Ausleihformulare aus dem Notbetrieb, gespeicherte Notfallmappen, in denen er
+stehen kann, die Verknüpfung mit seinem Nutzerkonto (beides #170) und der Zufallswert zu seinem
+Prüfwert im Import-Siegel (#223). Die Ausleihhistorie bleibt mit den Prüfsummen vollständig; der
+Entleiher erscheint danach als „Entleiher #<Nummer>“.
 
 Löschfrist (Festlegung Felix, 17.10.2026, Vorschlag an den Vorstand): `PSAGENT_RETENTION_YEARS`
 Jahre nach Ende des Jahres der letzten Aktivität, also der letzten Reservierung, Ausgabe,
@@ -29,6 +30,7 @@ from django.utils import timezone
 
 from accounts.models import CounterLoginAttempt, User
 from accounts.rights import Right, require
+from emergency import binder
 from emergency.backfill import borrowers_of, erase_scans, open_cases
 from legacy.models import SealSalt
 from lending.models import ACTIVE_STATUSES, Borrower, Loan
@@ -106,9 +108,11 @@ def erase_borrower(borrower: Borrower, *, actor: User | None, by_deadline: bool 
         erase_personal_data(borrower, actor=actor)
         erase_scans(borrower, actor=actor)
         SealSalt.objects.filter(borrower=borrower).delete()
-        return Erasure.objects.create(
+        erasure = Erasure.objects.create(
             borrower=borrower, actor=actor, by_deadline=by_deadline, last_activity=activity
         )
+        transaction.on_commit(binder.remove_erased)
+        return erasure
 
 
 def due_borrowers(on: date) -> list[Due]:

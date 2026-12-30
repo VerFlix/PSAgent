@@ -151,12 +151,15 @@ def search_borrowers(query: str, *, actor: User | None) -> list[Borrower]:
 def erase_personal_data(borrower: Borrower, *, actor: User | None) -> None:
     """Löscht Kontaktdaten sowie Name und Strichliste aller Unterschriften zu seinen Ausleihen.
 
-    Die Ausleihhistorie mit den Prüfsummen der Unterschriften bleibt. Aufruf über
-    `privacy.services.erase_borrower`, das auch die Scans aus dem Notbetrieb löscht.
+    Trennt auch die Verknüpfung mit seinem Nutzerkonto (#170); das Konto selbst bleibt. Die
+    Ausleihhistorie mit den Prüfsummen der Unterschriften bleibt. Aufruf über
+    `privacy.services.erase_borrower`, das auch die Scans und Mappen aus dem Notbetrieb löscht.
     """
     require(actor, Right.MANAGE_USERS)
     BorrowerContact.objects.filter(borrower=borrower).delete()
     SignatureContent.objects.filter(signature__events__loan__booking__borrower=borrower).delete()
+    Borrower.objects.filter(pk=borrower.pk).update(user=None)
+    borrower.user = None
 
 
 # --- Verfügbarkeit ---
