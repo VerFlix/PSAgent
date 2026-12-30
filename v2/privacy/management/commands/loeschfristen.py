@@ -2,9 +2,9 @@
 
 Nennt Entleiher nur mit Nummer, damit im Protokoll des Timers keine Namen stehen. Löscht im
 selben Lauf alte Anmeldeprotokolle (Theke und Passwort-Anmeldung, #171), Bilddateien gelöschter
-Befund- und Schadensfotos, die eine eingespielte Sicherung zurückgebracht hat (#219, #220), und
-Schadensfotos, die nie abgeschickt wurden. Nennt nur Anzahlen. `--entleiher` löscht nur diesen
-einen Entleiher.
+Befund- und Schadensfotos sowie Notfallmappen mit gelöschten Entleihern, die eine eingespielte
+Sicherung zurückgebracht hat (#219, #220, #170), und Schadensfotos, die nie abgeschickt wurden.
+Nennt nur Anzahlen. `--entleiher` löscht nur diesen einen Entleiher.
 """
 
 from collections.abc import Iterable
@@ -15,6 +15,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from core import photo_files
 from core.photo_files import PhotoFiles
+from emergency import binder
 from inspections.models import ResultPhoto
 from inventory import damage_photos
 from inventory.models import DamagePhoto
@@ -63,6 +64,7 @@ class Command(BaseCommand):
             f"Fehlversuche {'würden gelöscht' if dry_run else 'gelöscht'}."
         )
         self._photos(dry_run=dry_run)
+        self._binders(dry_run=dry_run)
 
     def _photos(self, *, dry_run: bool) -> None:
         """Gelöschte Bilddateien, die wieder da sind, und liegengebliebene Schadensfotos."""
@@ -78,6 +80,15 @@ class Command(BaseCommand):
         if stale := damage_photos.discard_stale(dry_run=dry_run):
             what = "abgeschicktes Schadensfoto" if stale == 1 else "abgeschickte Schadensfotos"
             self.stdout.write(f"{prefix}{stale} nicht {what}: {done}.")
+
+    def _binders(self, *, dry_run: bool) -> None:
+        """Notfallmappen mit gelöschten Entleihern, die wieder da oder liegengeblieben sind."""
+        if left := binder.remove_erased(dry_run=dry_run):
+            prefix, done = "", "gelöscht"
+            if dry_run:
+                prefix, done = "Probelauf: ", f"{'würde' if left == 1 else 'würden'} gelöscht"
+            what = f"Notfallmappe{'' if left == 1 else 'n'} mit gelöschten Entleihern"
+            self.stdout.write(f"{prefix}{left} {what}: {done}.")
 
     def _erase_one(self, number: int) -> None:
         borrower = Borrower.objects.filter(pk=number).first()

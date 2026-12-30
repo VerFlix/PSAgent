@@ -8,29 +8,33 @@ Inhalt:
 - je Formular eine feste Zahl leerer Blätter mit neuen, fortlaufenden Nummern.
 
 Jede erzeugte Mappe wird mit Prüfsumme gespeichert. Weil sie Namen enthält, bleiben nur die
-letzten `KEEP_FILES` Dateien liegen; die Einträge mit den Formularnummern bleiben immer.
+letzten `KEEP_FILES` Dateien liegen; die Einträge mit den Formularnummern bleiben immer. Wird ein
+Entleiher gelöscht, gehen auch jüngere Dateien, in denen er stehen kann (#170).
 """
 
 import hashlib
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import typst
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Max, Prefetch
+from django.db.models import CharField, Max, Prefetch
+from django.db.models.functions import Cast
 from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
+from core import chain
+from core.models import ChainLink
 from emergency.models import Binder, FormKind, FormSheet
 from inspections.services import next_inspections_due
 from inventory.export import as_text
 from inventory.models import Component, Part, PartStatus
 from lending import services as lending
-from lending.models import Loan, LoanStatus
+from lending.models import Loan, LoanEvent, LoanStatus
 from privacy.notice import retention_notice
 
 TEMPLATE = Path(settings.BASE_DIR) / "templates" / "typst" / "notfallmappe.typ"
@@ -126,14 +130,24 @@ def _prune() -> None:
 def create_binder(*, actor: User | None) -> Binder:
     """Erzeugt und speichert eine neue Notfallmappe. `actor=None`: Verwaltungsbefehl."""
     require(actor, Right.LEND)
-    binder = _create(actor)
+    binder = _create(actor, _stamp())
     _prune()
     return binder
 
 
+def _stamp() -> datetime:
+    """Zeitpunkt der Mappe; was davor in die Hash-Kette kam, ist danach auch lesbar.
+
+    Wartet dafür kurz auf laufende Vorgänge. Eine Rückgabe steht sonst schon mit früherer Zeit in
+    der Kette, während die Mappe die Ausleihe noch als laufend liest (`_with_erased_borrowers`).
+    """
+    with transaction.atomic():
+        chain.lock()
+        return timezone.now()
+
+
 @transaction.atomic
-def _create(actor: User | None) -> Binder:
-    created_at = timezone.now()
+def _create(actor: User | None, created_at: datetime) -> Binder:
     numbers = _allocate()
     sheets = [
         {"kind": kind.value, "title": kind.label, "label": f"{kind.value}-{number:05d}"}
@@ -173,6 +187,41 @@ def latest_binder() -> Binder | None:
         if path_of(binder).exists():
             return binder
     return None
+
+
+def _with_erased_borrowers() -> list[Binder]:
+    """Mappen mit Datei, in denen ein gelöschter Entleiher stehen kann.
+
+    Eine Mappe nennt nur laufende Ausleihen und Reservierungen, einen Entleiher also höchstens bis
+    zu seinem letzten Vorgang. Maßgeblich ist, wann dieser erfasst wurde (Hash-Kette): Eine
+    nacherfasste Rückgabe trägt das Datum vom Papier und läge sonst vor der Mappe.
+    """
+    events = LoanEvent.objects.filter(loan__booking__borrower__erasure__isnull=False)
+    keys = events.annotate(key=Cast("pk", CharField())).values("key")
+    links = ChainLink.objects.filter(table=LoanEvent._meta.label, row_pk__in=keys)
+    last = links.aggregate(last=Max("at"))["last"]
+    if last is None:
+        return []
+    binders = Binder.objects.filter(created_at__lte=last)
+    return [binder for binder in binders if path_of(binder).exists()]
+
+
+def remove_erased(*, dry_run: bool = False) -> int:
+    """Löscht Mappen, in denen ein gelöschter Entleiher stehen kann (#170); gibt die Zahl zurück.
+
+    Nur die Dateien gehen; Einträge, Prüfsummen und Formularnummern bleiben. War die neueste Mappe
+    dabei, entsteht zuerst eine neue: Nur dann ersetzen die Vereinsgeräte ihre Offline-Kopie, und
+    im Notfall fehlt keine Mappe. Scheitert das, bleibt alles liegen, und der nächste tägliche Lauf
+    (`loeschfristen`) versucht es wieder.
+    """
+    affected = _with_erased_borrowers()
+    if dry_run or not affected:
+        return len(affected)
+    if latest_binder() in affected:
+        create_binder(actor=None)
+    for binder in affected:
+        path_of(binder).unlink(missing_ok=True)
+    return len(affected)
 
 
 def ranges(binder: Binder) -> list[tuple[str, str]]:
