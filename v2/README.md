@@ -104,6 +104,13 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   und die mit dem Datum vom Papier wirkt, #80); fehlende Nummern, Doppelbuchungen und Ausgaben
   gegen die Regeln stehen auf der Klärungsliste für PSA-Sachkundige und Admin.
   Ablauf für den Ernstfall: `docs/runbooks/notbetrieb.md`.
+- Teileliste (#289, `/teile/`, jede Rolle): eine flache Zeile je Teil mit Foto, EI, Größe, Status von
+  heute und Prüfdatum; „Anlegen“ bündelt Produkt, System und Serie. Die Filter stehen in der Adresse
+  (`?status=free|lent|locked|due|new|retired`, `art=<Art-Kürzel>`, `groesse=…`, `q=…`), andere Seiten
+  können also darauf verlinken. Gerechnet wird in `inventory/listing.py`: Die Zahl am Filter zählt
+  genau die Liste, die er öffnet, zusammen mit den übrigen Filtern. „Frei“ ist, was die Verleihregel
+  für heute nicht beanstandet; ein gesperrtes Teil mit fälliger Prüfung steht unter beiden Filtern.
+  Von einer Ausleihe zeigt die Liste nur den Tag, nie die Person.
 - Archiv ausgesonderter Teile (Parität 10, `/teile/archiv/`, jede Rolle): ausgesonderte Teile,
   neueste zuerst, mit Datum, Grund und Suche; wer ausgesondert hat, sehen Rollen ab Verleiher.
   Historie und Haftungsausschluss stehen auf der Teileseite; gelöscht wird nichts.

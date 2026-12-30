@@ -78,6 +78,8 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   seit TT.MM.JJJJ unverändert (nachgefragt)“ oder neue Angaben. Wer die Werte sehen und frei
   bearbeiten darf, richtet sich weiter nach „Kontaktdaten der Entleiher sehen“.
 - Entleihersuche: nur der Name, ab 3 Zeichen, höchstens 10 Treffer.
+- Teileliste (#289): Jede Rolle sieht, ob ein Teil frei, unterwegs oder reserviert ist und bis
+  wann, aber nie, wer es hat.
 - Export der Teileliste (CSV/PDF) enthält keine Personendaten und ist für jede Rolle erlaubt.
   Die vollständige Sicherung (ZIP mit allen Daten) nur für Admin (Felix, 16.10.2026), ohne
   Zugangsdaten (auch ohne PIN und QR-Code der Theke, #167); jeder Abruf wird protokolliert.
