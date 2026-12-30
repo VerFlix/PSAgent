@@ -3,16 +3,23 @@
 import hashlib
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
+from django.apps import apps
+from django.conf import settings
+from django.http import HttpResponse
 from django.test import Client, override_settings
 from django.urls import reverse
 
+from accounts.counter import issue_qr, set_pin
+from accounts.devices import register_device
 from accounts.enrollment import create_token
-from accounts.models import Passkey, Role
+from accounts.models import ClubDevice, CounterCredential, EnrollmentToken, Passkey, Role
+from counter.config import DEFAULT_KINDS, configure
 from inspections import services
 from inspections.models import Outcome, ResultPhoto, RoundPhoto
 from inventory import damage_photos
@@ -20,6 +27,8 @@ from inventory.models import DamagePhoto, DamagePhotoDraft, EventKind
 from inventory.photos import save_photo
 from inventory.services import create_product, record_event, store_document_file
 from lending.services import create_borrower
+from privacy.services import erase_borrower, set_hold
+from psagent import backup
 from tests.helpers import make_inspector, make_photo
 from tests.yubikey_client import login_with_yubikey
 
@@ -168,21 +177,84 @@ def test_backup_contains_damage_photos(
 
 
 def test_backup_leaves_out_credentials(client: Client) -> None:
+    """Geprüft wird gegen die wirklich gespeicherten Werte, nicht gegen den Namen eines Hashers."""
     admin = make_inspector(role=Role.ADMIN)
     admin.set_password(PASSWORD)
     admin.save()
     login_with_yubikey(client, admin)
     Passkey.objects.create(user=admin, name="YubiKey", credential_id=b"k1", public_key=b"\x01")
     create_token(admin)
+    register_device("Tablet", actor=admin, response=HttpResponse(), counter=True)
+    lender = make_inspector(role=Role.LENDER)
+    set_pin(lender, "482915", actor=lender)
+    issue_qr(lender, actor=lender)
+    counter = CounterCredential.objects.get(user=lender)
+    stored = [
+        admin.password,
+        counter.pin_hash,
+        counter.qr_hash,
+        EnrollmentToken.objects.get().token_hash,
+        ClubDevice.objects.get().token_hash,
+    ]
 
     archive = download(client)
 
-    records = json.loads(archive.read("daten.json"))
-    models = {record["model"] for record in records}
-    assert not models & {"accounts.passkey", "accounts.enrollmenttoken", "accounts.clubdevice"}
+    content = archive.read("daten.json").decode()
+    assert all(stored)
+    assert [value for value in stored if value in content] == []
+    records = json.loads(content)
+    assert not {record["model"] for record in records} & backup.LEFT_OUT
     users = [r for r in records if r["model"] == "accounts.user"]
     assert users and all("password" not in r["fields"] for r in users)
-    assert b"pbkdf2" not in archive.read("daten.json")
+
+
+def test_left_out_models_exist() -> None:
+    """Ein Tippfehler oder ein umbenanntes Modell ließe Zugangsdaten sonst wieder hinein."""
+    known = {model._meta.label_lower for model in apps.get_models()}
+
+    assert known >= backup.LEFT_OUT
+
+
+def test_no_exported_field_is_named_like_a_credential() -> None:
+    """Neue Zugangsdaten müssen bewusst ausgeschlossen werden (#167: Die Theken-PIN fehlte)."""
+    suspicious = re.compile(r"password|passwd|token|secret|(^|_)(pin|qr|otp)(_|$)")
+    found = {
+        f"{model._meta.label_lower}.{field.name}"
+        for model in backup._models()
+        for field in model._meta.concrete_fields
+        if suspicious.search(field.name)
+    }
+
+    assert found == {"accounts.user.password"}  # nimmt `USER_FIELDS_LEFT_OUT` heraus
+
+
+def test_every_project_app_is_exported_or_left_out_on_purpose() -> None:
+    project = {
+        config.label
+        for config in apps.get_app_configs()
+        if Path(config.path).parent == settings.BASE_DIR and any(config.get_models())
+    }
+
+    assert project == set(backup.APPS) | backup.APPS_LEFT_OUT
+    assert not set(backup.APPS) & backup.APPS_LEFT_OUT
+
+
+def test_backup_contains_erasures_and_counter_settings(client: Client) -> None:
+    """Löschprotokoll, Löschsperren (#63) und Einstellungen der Theke (#127) gehören dazu."""
+    admin = make_inspector(role=Role.ADMIN)
+    login_with_yubikey(client, admin)
+    held, erased = create_borrower("Kim Beispiel"), create_borrower("Alex Muster")
+    set_hold(held, "Schadensfall 7", actor=admin)
+    erase_borrower(erased, actor=admin)
+    configure(DEFAULT_KINDS, 3, actor=admin)
+
+    content = download(client).read("daten.json").decode()
+
+    fields = {r["model"]: r["fields"] for r in json.loads(content)}
+    assert fields["privacy.erasurehold"]["borrower"] == held.pk
+    assert fields["privacy.erasure"]["borrower"] == erased.pk
+    assert fields["counter.countersetting"]["default_days"] == 3
+    assert "Alex Muster" not in content
 
 
 @pytest.mark.parametrize("role", [Role.PPE_EXPERT, Role.TRAINER, Role.LENDER, Role.VIEWER])
@@ -208,6 +280,7 @@ def test_backup_page_explains_content(client: Client) -> None:
     html = client.get(reverse("backup")).content.decode()
 
     assert "Enthält Personendaten" in html and "Ohne Zugangsdaten" in html
+    assert "PIN und QR-Code der Theke" in html and "Hash-Kette" in html
 
 
 def test_backup_contains_form_numbers(client: Client) -> None:
