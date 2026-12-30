@@ -317,6 +317,83 @@ def test_last_of_several_scans_wins(page: Page, site: str, focus: str) -> None:
     expect_no_choice(page)
 
 
+@pytest.mark.parametrize("click", ["Doppelklick", "Speichern", "Alle Teile"])
+def test_scan_wins_over_a_click_while_waiting(page: Page, site: str, click: str) -> None:
+    """Ein Klick, während die Antwort noch aussteht, hält den Scan dahinter nicht auf: Sein Knopf
+    ist nach der Antwort nicht mehr auf der Seite, und htmx bliebe an ihm hängen."""
+    start_with(page, site, FIRST, SECOND, THIRD, FOURTH)
+    save = page.get_by_role("button", name="Speichern und weiter")
+    held: list[Route] = []
+    page.route(re.compile(r"/(ergebnis|scan)/$|ansicht=liste"), lambda route: held.append(route))
+    outcome(page, "in Ordnung").check()
+    page.get_by_label("Kommentar").fill("Etikett neu")
+    if click == "Doppelklick":
+        save.dblclick()
+    else:
+        scan(page, SECOND)
+        page.wait_for_timeout(200)
+        (save if click == "Speichern" else page.get_by_role("link", name=click)).click()
+    scan(page, THIRD)
+    answer_one_by_one(page, held)
+    expect(title(page)).to_contain_text(THIRD)
+
+    page.unroute_all()
+    scan(page, FOURTH)
+    expect(title(page)).to_contain_text(FOURTH)
+    scan(page, FIRST)
+    expect(title(page)).to_contain_text(FIRST)
+    if click == "Doppelklick":
+        expect(page.get_by_text("Schon erfasst")).to_be_visible()
+        assert InspectionResult.objects.get().part == part_of(FIRST)
+    else:
+        # Nicht gespeichert, aber auch nicht verloren.
+        expect(page.get_by_text("Eingaben von vorhin, noch nicht gespeichert.")).to_be_visible()
+        expect(page.get_by_label("Kommentar")).to_have_value("Etikett neu")
+        assert not InspectionResult.objects.exists()
+
+
+def test_lost_connection_is_reported(page: Page, site: str) -> None:
+    """Ohne Antwort bleibt das vorige Teil stehen. Das muss zu sehen sein, wenn man schon das
+    nächste in der Hand hat."""
+    start_with(page, site, FIRST, SECOND)
+    page.route("**/scan/", lambda route: route.abort())
+    alert = page.get_by_text("Zu sehen ist noch das Teil von vorher.")
+    expect(alert).to_be_hidden()
+
+    scan(page, SECOND)
+    expect(alert).to_be_visible()
+    expect(alert).to_be_in_viewport()
+    expect(title(page)).to_contain_text(FIRST)
+
+    page.unroute_all()
+    page.route("**/scan/", lambda route: route.fulfill(status=500))
+    scan(page, SECOND)
+    page.wait_for_timeout(200)
+    expect(alert).to_be_visible()
+
+    page.unroute_all()
+    scan(page, SECOND)
+    expect(title(page)).to_contain_text(SECOND)
+    expect(alert).to_be_hidden()
+
+
+def test_saving_works_again_after_a_lost_connection(page: Page, site: str) -> None:
+    start_with(page, site, FIRST, SECOND)
+    page.route("**/ergebnis/", lambda route: route.abort())
+    outcome(page, "in Ordnung").check()
+    save = page.get_by_role("button", name="Speichern und weiter")
+    with page.expect_event("requestfailed"):
+        save.click()
+    page.wait_for_timeout(200)
+    expect(title(page)).to_contain_text(FIRST)
+
+    page.unroute_all()
+    save.click()
+
+    expect(title(page)).to_contain_text(SECOND)
+    assert InspectionResult.objects.get().part == part_of(FIRST)
+
+
 def test_answer_leaves_a_half_typed_ei_alone(page: Page, site: str) -> None:
     """Die Antwort auf den ersten Scan kommt, während die nächste EI von Hand getippt wird."""
     start_with(page, site, FIRST, SECOND, THIRD)
@@ -479,6 +556,24 @@ def test_camera_opens_the_part_and_keeps_running(device_page: Page, site: str) -
     expect(title(page)).to_contain_text(FIRST)
     page.get_by_role("button", name="Kamera beenden").click()
     expect(page.locator("#camera")).to_be_hidden()
+
+
+@pytest.mark.parametrize("device_page", ["Handy"], indirect=True)
+def test_camera_tries_again_after_a_lost_connection(device_page: Page, site: str) -> None:
+    """Das Etikett bleibt im Bild, bis die Verbindung wieder da ist."""
+    page = device_page
+    page.add_init_script(CAMERA)
+    start_with(page, site, FIRST, SECOND)
+    page.route("**/scan/", lambda route: route.abort())
+    page.get_by_role("button", name="Kamera starten").click()
+    expect(page.get_by_text("Kamera läuft")).to_be_visible()
+    hold_up(page, SECOND)
+    expect(page.get_by_text("Zu sehen ist noch das Teil von vorher.")).to_be_visible()
+    assert_fits_width(page)
+
+    page.unroute_all()
+
+    expect(title(page)).to_contain_text(SECOND)
 
 
 @pytest.mark.parametrize("device_page", ["Handy"], indirect=True)

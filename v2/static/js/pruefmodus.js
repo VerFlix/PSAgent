@@ -257,6 +257,31 @@
     event.detail.parameters.ei = codes.get(event.detail.triggeringEvent);
   });
 
+  // Solange eine Antwort für `#runde` aussteht, reihen sich nur Scans ein. Knöpfe und Links aus
+  // `#runde` gibt es danach nicht mehr; käme so ein Klick an die Reihe, bliebe htmx an ihm hängen
+  // und der Scan dahinter mit. Eingaben gehen dabei nicht verloren (`drafts`).
+  var waiting = false;
+  var failure = document.getElementById("round-error");
+
+  document.addEventListener("htmx:confirm", function (event) {
+    if (waiting && event.detail.target === round() && event.detail.elt !== scanForm) {
+      event.preventDefault();
+    }
+  });
+
+  document.addEventListener("htmx:beforeSend", function (event) {
+    if (event.detail.target === round()) waiting = true;
+  });
+
+  document.addEventListener("htmx:afterRequest", function (event) {
+    if (event.detail.target.id !== "runde") return;
+    waiting = false;
+    // Ohne Antwort bleibt das vorige Teil stehen; das darf niemand übersehen.
+    var status = event.detail.xhr.status;
+    failure.hidden = status > 0 && status < 400;
+    if (!failure.hidden) failure.scrollIntoView({ block: "nearest" });
+  });
+
   document.addEventListener("htmx:beforeSwap", function (event) {
     if (event.detail.target.id !== "runde" || !event.detail.shouldSwap) return;
     var form = resultForm();
@@ -459,7 +484,7 @@
     // öffnen. Sonst spränge die Ansicht nach „Speichern und weiter“ zurück.
     if (seen && value === seen.code
       && (now - seen.at < 3000 || round().dataset.part === seen.part)) {
-      seen.at = now;
+      if (waiting || seen.part !== null) seen.at = now; // kam keine Antwort: nach 3 s noch einmal
       return;
     }
     seen = { code: value, at: now, part: null };
