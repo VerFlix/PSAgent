@@ -27,6 +27,19 @@
     }
   });
 
+  // Enter in einem Feld löst den ersten Absende-Knopf im Formular aus. Liegt schon ein Foto im
+  // Fotokasten (#219, #220), kann das „Entfernen“ sein: Das Foto wäre weg und nichts gespeichert.
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter" || event.defaultPrevented || event.isComposing) return;
+    var form = event.target.form;
+    if (!form || !event.target.matches('input:not([type="file"])')) return;
+    var first = Array.from(form.elements).find(function (field) { return field.type === "submit"; });
+    var send = form.querySelector("[data-after-photos]");
+    if (!send || !first || !first.closest(".photo-box")) return;
+    event.preventDefault();
+    if (!send.disabled) form.requestSubmit(send);
+  });
+
   // „Tauschen“ an der Theke (#218): Die Auswahl kommt per htmx in die Seite und öffnet sich dann.
   document.addEventListener("htmx:afterSwap", function (event) {
     var dialog = event.target.querySelector("dialog[data-photo-auto]");

@@ -333,20 +333,122 @@ ol.timeline li.timeline-verleih { border-left: 3px solid var(--warn-line); margi
 .pre-line { display: block; white-space: pre-line; }
 .break { overflow-wrap: anywhere; }
 
-/* Prüfmodus (Parität 7) */
-.camera { width: 100%; max-width: 28rem; border-radius: 0.35rem; background: var(--camera); }
-.round-part { border-top: 1px solid var(--border); padding-top: 0.5rem; margin-top: 0.5rem; }
-/* Foto neben dem Teil (#221): am PC rechts, am Handy klein über den Eingaben. */
-.with-photo { display: grid; grid-template-columns: minmax(0, 1fr) 13rem; gap: 0 1.5rem; }
-.with-photo > * { grid-column: 1; min-width: 0; }
-.with-photo > .round-photo { grid-column: 2; grid-row: 1 / span 2; margin-top: 1rem; }
-.round-photo .thumb { width: 13rem; height: 13rem; }
-.round-photo .hint { margin: 0.5rem 0 0; }
-@media (max-width: 40rem) {
-  .with-photo { display: block; }
-  .with-photo > .round-photo { display: flex; gap: 0.75rem; align-items: center; margin: 0 0 0.75rem; }
-  .round-photo .thumb { width: 6rem; height: 6rem; }
+/* Prüfmodus (Parität 7): ein Teil je Bildschirm (#287). „Speichern und weiter“ klebt unten; das
+   Übrige ist so niedrig, dass ein gesperrtes Teil mit Fotos auf einen Laptop mit 768 px passt. */
+.round-mode { max-width: 84rem; }
+.round-head { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: center; justify-content: space-between; }
+.round-head h1 { margin: 0; }
+.scan { flex: 1 1 34rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.scan label, .scan button, .due button { margin-top: 0; }
+.scan input { flex: 1 1 11rem; width: auto; max-width: 20rem; }
+.round-mode .hint { margin: 0; }
+/* Die Vorschau bleibt beim Blättern oben sichtbar: Am Handy zielt man damit auf das nächste Teil. */
+.camera { position: sticky; top: 0.5rem; z-index: 5; display: block; height: 11rem; width: 100%; max-width: 24rem; margin: 0.5rem 0; object-fit: cover; border-radius: 0.35rem; background: var(--camera); }
+.camera[hidden] { display: none; }
+.camera:not([hidden]) ~ #runde { scroll-margin-top: 12rem; }
+#runde > .messages { margin: 0.5rem 0 0; }
+#photo-status .message { margin: 0.5rem 0 0; padding: 0.35rem 0.75rem; }
+#runde > .hint { margin-bottom: 0.5rem; }
+
+.round-progress { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; margin: 0.5rem 0; }
+.round-progress p { margin: 0; }
+.round-progress .button { margin-left: auto; }
+.round-mode a.button { display: inline-flex; gap: 0.5rem; align-items: center; min-height: 2.5rem; padding: 0.4rem 1rem; border: 1px solid var(--accent); border-radius: 0.35rem; background: var(--card); text-decoration: none; }
+.round-mode a.button.primary { background: var(--accent); color: var(--on-accent); }
+.steps { flex: 1 1 12rem; display: flex; gap: 2px; height: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.steps li { flex: 1; min-width: 0; border-radius: 0.2rem; background: var(--line-strong); }
+.steps .done { background: var(--accent); }
+.steps .current { outline: 2px solid var(--fg); outline-offset: 1px; }
+.round-progress progress { flex: 1 1 12rem; height: 0.6rem; accent-color: var(--accent); }
+
+.round-part { display: grid; grid-template-columns: auto minmax(0, 1fr) 19rem; grid-template-rows: auto 1fr; gap: 0 1.5rem; align-items: start; margin-bottom: 0.75rem; padding: 0.75rem 1rem; }
+.round-photo { width: 9rem; }
+.round-photo .thumb { width: 9rem; height: 9rem; }
+.round-photo .hint { font-size: 0.8125rem; line-height: 1.3; }
+.round-facts { grid-column: 2; min-width: 0; }
+.round-facts h2 { margin: 0; font-size: 1.5rem; line-height: 1.25; overflow-wrap: anywhere; }
+.round-facts h2:focus { outline: none; }
+.round-facts .ei { display: block; font-size: 1.375rem; }
+.round-facts p { margin: 0.25rem 0 0; }
+.round-part .message { margin: 0; padding: 0.35rem 0.75rem; }
+.round-facts .message { margin-top: 0.35rem; }
+.round-lock { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin-top: 0.5rem; }
+.round-lock .message { flex: 1 1 18rem; overflow-wrap: anywhere; }
+.round-lock .finding-photos { margin: 0; }
+.round-lock .finding-photos .thumb { width: 4rem; height: 4rem; }
+.round-photo, .round-more { grid-row: 1 / span 2; }
+.round-more { grid-column: 3; }
+.round-more details { margin-bottom: 0.35rem; }
+.round-more summary { min-height: 1.75rem; cursor: pointer; font-weight: 600; }
+.round-more .scroll { max-height: 10rem; overflow-y: auto; }
+.round-more .actions { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; }
+
+.result-form { padding: 0.75rem 1rem 0; }
+.result-form > .message { margin: 0 0 0.5rem; }
+.result-form .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin: 0; padding: 0; border: 0; }
+.choices legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.choice { position: relative; display: flex; gap: 0.6rem; align-items: center; justify-content: center; min-height: 4rem; margin: 0; padding: 0.5rem; border: 2px solid currentColor; border-radius: 0.75rem; font-size: 1.25rem; cursor: pointer; }
+.choice input { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice-passed { color: var(--ok); background: var(--ok-bg); }
+.choice-defect { color: var(--warn); background: var(--warn-bg); }
+.choice-retire { color: var(--danger); background: var(--danger-bg); }
+/* Gewählt: gefüllt und mit dem Wort „gewählt“, nicht nur an der Farbe zu erkennen. */
+.choice-passed:has(:checked) { background: var(--ok); }
+.choice-defect:has(:checked) { background: var(--warn); }
+.choice-retire:has(:checked) { background: var(--danger); }
+.choice:has(:checked) { border-color: transparent; color: var(--on-accent); }
+.choice:has(:checked) span::after { content: " – gewählt"; }
+.choice:has(:focus-visible) { outline: 3px solid var(--fg); outline-offset: 2px; }
+/* Tasten gibt es nur mit Skript, und nur an Geräten mit Tastatur lohnt der Hinweis. */
+kbd { padding: 0 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem; font: inherit; font-size: 0.875rem; }
+.round-mode kbd, .keys { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .with-keys kbd { display: inline-block; }
+  .with-keys .keys { display: block; }
 }
+
+.result-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 22rem); gap: 0 1.5rem; align-items: start; }
+.result-comment input { max-width: none; }
+.due { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.due input { width: 10rem; }
+.result-fields .photo-box { margin: 0.75rem 0 0; padding: 0.5rem 0.75rem; }
+.save-bar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; margin: 0.75rem -1rem 0; padding: 0.6rem 1rem; border-top: 1px solid var(--border); border-radius: 0 0 0.5rem 0.5rem; background: var(--card); }
+.save-bar button { min-height: 3rem; margin: 0; padding: 0.5rem 2rem; font-size: 1.125rem; font-weight: 700; }
+/* Springt der Browser zu einem Feld, liegt es nicht unter der Leiste. */
+:root:has(.save-bar) { scroll-padding-bottom: 5.5rem; }
+
+.round-list li { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+.round-mode .card h2 { margin-top: 0; }
+.round-list li > a { text-decoration: none; }
+.round-list li > a strong { text-decoration: underline; }
+.round-list li > a { flex: 1 1 14rem; padding: 0.35rem 0; overflow-wrap: anywhere; }
+.round-list form { margin: 0; }
+
+@media (max-height: 42.5rem) and (min-width: 70.01rem) {
+  .round-photo, .round-photo .thumb { width: 7rem; }
+  .round-photo .thumb { height: 7rem; }
+  .choice { min-height: 3.25rem; }
+  .save-bar { padding-block: 0.35rem; }
+  .save-bar button { min-height: 2.5rem; padding-block: 0.25rem; }
+}
+@media (max-width: 70rem) {
+  .scan { order: 1; flex-basis: 100%; }
+  .round-part { grid-template-columns: auto minmax(0, 1fr); }
+  .round-photo, .round-more { grid-row: auto; }
+  .round-lock, .round-more { grid-column: 1 / -1; margin-top: 0.5rem; }
+  .result-fields { display: block; }
+}
+@media (max-width: 40rem) {
+  .round-part { gap: 0 0.75rem; }
+  .round-photo, .round-photo .thumb { width: 6rem; }
+  .round-photo .thumb { height: 6rem; }
+  .round-facts h2 { font-size: 1.25rem; }
+  .round-facts .ei { font-size: 1.125rem; }
+  .result-form .choices { gap: 0.5rem; }
+  .choice { flex-direction: column; gap: 0.15rem; font-size: 1rem; text-align: center; line-height: 1.2; }
+  .save-bar button { flex: 1; }
+}
+
 /* Freiwillige Fotos (#219 Befund, #220 Schaden): Kasten im Formular, kleine Fotos in Prüfbericht
    und Zeitleiste. */
 .photo-box { max-width: 34rem; margin: 0.75rem 0; padding: 0.75rem 1rem; border: 2px dashed var(--line-strong); border-radius: 0.5rem; }
@@ -368,7 +470,6 @@ ol.timeline li.timeline-verleih { border-left: 3px solid var(--warn-line); margi
 .photo-count { white-space: nowrap; }
 .finding-photos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .finding-photo { display: block; max-width: 100%; max-height: 75vh; border-radius: 0.5rem; background: var(--photo-bg); }
-.result-form fieldset { border: 0; padding: 0; margin: 0 0 0.5rem; }
 .status-passed { color: var(--ok); background: var(--ok-bg); }
 .status-defect { color: var(--danger); background: var(--danger-bg); }
 .status-retire { color: var(--neutral); background: var(--neutral-bg); }

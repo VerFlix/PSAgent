@@ -99,7 +99,6 @@ def test_upload_answers_only_with_the_photo_box(
     photo = RoundPhoto.objects.get()
     assert response.status_code == 200 and f'id="fotos-{part.pk}"' in text
     assert 'name="comment"' not in text and 'id="runde"' not in text
-    assert f"foto-zahl-{part.pk}" not in text  # die Zahl steht nur bei erfassten Ergebnissen
     for name in ("round_photo_small", "round_photo_large"):
         url = reverse(f"inspections:{name}", args=[photo.pk])
         assert url in text
@@ -107,19 +106,16 @@ def test_upload_answers_only_with_the_photo_box(
         assert image["Content-Type"] == "image/jpeg" and "no-store" in image["Cache-Control"]
 
 
-def test_count_in_the_recorded_list_follows(
+def test_recorded_list_shows_the_number_of_photos(
     expert_client: Client, inspector: User, make_part: MakePart
 ) -> None:
     part = make_part()
     round_ = round_with(inspector, part)
     services.record_result(round_, part, Outcome.DEFECT, actor=inspector, comment="Naht offen")
 
-    text = expert_client.post(
-        add_url(round_, part), {"foto": upload()}, headers=HTMX
-    ).content.decode()
-
-    assert f'id="foto-zahl-{part.pk}" class="hint photo-count" hx-swap-oob="true">· 1 Foto<' in text
-    assert "· 1 Foto<" in page(expert_client, ROUND)
+    for color, count in (("red", "· 1 Foto<"), ("blue", "· 2 Fotos<")):
+        expert_client.post(add_url(round_, part), {"foto": upload(color)}, headers=HTMX)
+        assert count in page(expert_client, f"{ROUND}?ansicht=liste")
 
 
 def test_remove_answers_with_the_photo_box(

@@ -1,52 +1,39 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}Prüfmodus{% endblock %}
+{% block width %}{% if round %}wide{% endif %}{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1>Prüfmodus</h1>
-  {% include "inventory/_photo_switch.html" %}
-</div>
 {% if round %}
-<section class="card">
-  <h2>Teil hinzufügen</h2>
-  <form id="scan-form" method="post" action="{% url 'inspections:round_scan' round.pk %}" hx-post="{% url 'inspections:round_scan' round.pk %}" hx-target="#runde" hx-swap="outerHTML">
-    {% csrf_token %}
-    <label for="scan-ei">EI (tippen, Handscanner oder Kamera)</label>
-    <input id="scan-ei" name="ei" autocomplete="off" autofocus required>
-    <button type="submit" class="primary">Hinzufügen</button>
-  </form>
-  <p>
-    <button type="button" id="camera-start">Kamera starten</button>
-    <button type="button" id="camera-stop" hidden>Kamera beenden</button>
-  </p>
-  <p id="camera-status" class="hint" role="status"></p>
-  <video id="camera" class="camera" hidden muted playsinline></video>
-</section>
-
-{% include "inspections/_round.html" %}
-
-<section class="card">
-  <h2>Abschließen</h2>
-  <p class="hint">Nach dem Abschluss ändert sich die Runde nicht mehr. Auf die Teile (Freigabe, Sperre, Aussonderung, nächste Prüfung) wirkt sie erst mit der Signatur.</p>
-  <form method="post" action="{% url 'inspections:round_close' round.pk %}">
-    {% csrf_token %}
-    <button type="submit" class="primary">Runde abschließen</button>
-  </form>
-  <details>
-    <summary>Runde abbrechen</summary>
-    <form method="post" action="{% url 'inspections:round_cancel' round.pk %}">
+{# Scanfeld und Kamera stehen außerhalb von #runde: Die Kamera läuft beim Austauschen weiter. #}
+{# Alle Aktionen tauschen #runde aus, eine nach der anderen (`hx-sync`): Der Scan direkt nach dem Speichern kommt zuletzt und gilt. #}
+<div id="pruefmodus" class="round-mode" hx-target="#runde" hx-swap="outerHTML" hx-sync="this:queue all">
+  <div class="round-head">
+    <h1>Prüfmodus</h1>
+    <form id="scan-form" class="scan" method="post" action="{% url 'inspections:round_scan' round.pk %}" hx-post="{% url 'inspections:round_scan' round.pk %}">
       {% csrf_token %}
-      <p class="hint">Die Ergebnisse wirken dann nie. Fotos zum Kommentar werden dabei gelöscht.</p>
-      <label for="cancel-comment">Grund</label>
-      <input id="cancel-comment" name="comment" maxlength="1000" required>
-      <button type="submit" class="danger">Abbrechen</button>
+      <input type="hidden" name="teil" value="{{ part.pk|default:'' }}">
+      <label for="scan-ei">EI (tippen, Handscanner oder Kamera)</label>
+      <input id="scan-ei" name="ei" autocomplete="off"{% if not part %} autofocus{% endif %} required>
+      <button type="submit">Öffnen</button>
+      <button type="button" id="camera-start">Kamera starten</button>
+      <button type="button" id="camera-stop" hidden>Kamera beenden</button>
     </form>
-  </details>
-</section>
+    {% include "inventory/_photo_switch.html" %}
+  </div>
+  <p id="camera-status" class="hint" role="status"></p>
+  <div id="photo-status" role="status"></div>
+  <p id="round-error" class="message error" role="alert" hidden>Keine Verbindung oder ein Fehler beim Server. Zu sehen ist noch das Teil von vorher. Bitte noch einmal scannen oder speichern.</p>
+  <video id="camera" class="camera" hidden muted playsinline></video>
+  {% include "inspections/_round.html" %}
+</div>
 <script src="{% static 'vendor/jsQR-1.4.0.js' %}" defer></script>
 <script src="{% static 'js/pruefmodus.js' %}" defer></script>
 <script src="{% static 'js/foto.js' %}" defer></script>
 {% else %}
+<div class="page-head">
+  <h1>Prüfmodus</h1>
+  {% include "inventory/_photo_switch.html" %}
+</div>
 <section class="card">
   <p>Keine offene Prüfungsrunde.</p>
   <form method="post" action="{% url 'inspections:round_start' %}">

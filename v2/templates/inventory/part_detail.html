@@ -106,20 +106,7 @@
 
 <section class="card" id="zeitleiste">
   <h2>Zeitleiste</h2>
-  {% if timeline %}
-    <ol class="timeline">
-    {% for entry in timeline %}
-      <li class="timeline-{{ entry.kind }}">
-        <span class="hint">{{ entry.at|date:"d.m.Y H:i" }}{% if entry.actor %} · {{ entry.actor }}{% endif %}</span><br>
-        <strong>{{ entry.title }}</strong>{% if entry.detail %} – {{ entry.detail }}{% endif %}
-        {% if entry.booking_id %} · <a href="{% url 'lending:booking_detail' entry.booking_id %}">Vorgang</a>{% endif %}
-        {% include "photos/_proof_photos.html" with photos=entry.photos %}
-      </li>
-    {% endfor %}
-    </ol>
-  {% else %}
-    <p>Noch keine Vorgänge.</p>
-  {% endif %}
+  {% include "inventory/_timeline.html" %}
 </section>
 <p><a href="{% url 'inventory:part_list' %}">Zurück zur Teileliste</a></p>
 {% if may_lock %}<script src="{% static 'js/foto.js' %}" defer></script>{% endif %}

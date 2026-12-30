@@ -1,0 +1,16 @@
+{# Zeitleiste eines Teils (inventory.timeline); braucht `timeline` und `part`. #}
+{# `new_tab` öffnet den Vorgang daneben: Im Prüfmodus gingen sonst Eingaben verloren. #}
+{% if timeline %}
+  <ol class="timeline">
+  {% for entry in timeline %}
+    <li class="timeline-{{ entry.kind }}">
+      <span class="hint">{{ entry.at|date:"d.m.Y H:i" }}{% if entry.actor %} · {{ entry.actor }}{% endif %}</span><br>
+      <strong>{{ entry.title }}</strong>{% if entry.detail %} – {{ entry.detail }}{% endif %}
+      {% if entry.booking_id %} · <a href="{% url 'lending:booking_detail' entry.booking_id %}"{% if new_tab %} target="_blank" rel="noopener"{% endif %}>Vorgang</a>{% endif %}
+      {% include "photos/_proof_photos.html" with photos=entry.photos %}
+    </li>
+  {% endfor %}
+  </ol>
+{% else %}
+  <p>Noch keine Vorgänge.</p>
+{% endif %}

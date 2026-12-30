@@ -208,10 +208,20 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   (`PartRecord`). Ablauf: `docs/altsystem-import.md`.
 - Prüfmodus (Parität 7, `/pruefung/runde/`, nur mit gültiger Sachkunde): Prüfungsrunde beginnen,
   Teile per QR-Kamera (eingebauter `BarcodeDetector`, sonst jsQR lokal), Handscanner oder EI-Feld
-  sammeln, jedes Teil einzeln bewerten (ohne Sammelbestätigung, ohne vorausgewähltes Ergebnis),
-  abschließen. Je Person eine offene
-  Runde; die Teileseite bietet „Zur Prüfungsrunde hinzufügen“. Die Kamera braucht HTTPS. Auf die
-  Teile wirkt eine Runde erst mit der Signatur (#38).
+  öffnen, jedes Teil einzeln bewerten (ohne Sammelbestätigung, ohne vorausgewähltes Ergebnis),
+  abschließen. Je Person eine offene Runde; die Teileseite bietet „Zur Prüfungsrunde
+  hinzufügen“. Die Kamera braucht HTTPS. Auf die Teile wirkt eine Runde erst mit der Signatur
+  (#38).
+- Ein Teil je Bildschirm (#287): Ein Scan öffnet das gescannte Teil und setzt es auf die Liste;
+  „Speichern und weiter“ führt zum nächsten Teil ohne Ergebnis, „Alle Teile“ zeigt die Liste mit
+  Ändern und Abschließen. Am PC wählen die Tasten 1, 2 und 3 das Ergebnis, ein eigenes Enter
+  speichert. Ein Handscanner tippt wie eine Tastatur: Schnelle Zeichenfolgen mit Enter am Ende
+  gelten überall im Prüfmodus als Scan, nie als Auswahl (Schwellen in `static/js/pruefmodus.js`).
+  Damit auch ein langsamer Scanner nichts speichert, führt Enter in einem Textfeld nur zum Knopf;
+  erst ein zweites Enter löst ihn aus.
+  Nicht gespeicherte Eingaben bleiben beim Teil, bis die Seite verlassen wird (#269).
+  Ein Befundfoto geht immer an das Teil, bei dem es gewählt wurde, auch wenn inzwischen ein anderes
+  zu sehen ist; eine Zeile oben meldet dann, ob es gespeichert ist.
 - Signatur (Parität 8, #38): Beim Abschluss entsteht das Prüfprotokoll als PDF. Der Prüfer
   signiert es am PC mit dem YubiKey (Signier-Tool `signiertool/`, Befehl `signieren`) und lädt es
   im Prüfmodus hoch; der Server prüft Datei, Zertifikatsliste und Sachkunde, ergänzt den

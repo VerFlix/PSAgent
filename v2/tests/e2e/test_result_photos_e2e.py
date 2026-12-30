@@ -101,13 +101,15 @@ def test_photo_from_round_to_part_page(
     )
     expect(page.get_by_label("Mangel, sperren")).to_be_checked()
 
-    page.get_by_role("button", name="Speichern").click()
+    page.get_by_role("button", name="Speichern und weiter").click()
     expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
     expect(page.get_by_text("· 1 Foto", exact=True)).to_be_visible()
 
     # Bis zum Abschluss lassen sich Fotos auch am erfassten Ergebnis ändern.
-    page.get_by_text("Ändern", exact=True).click()
+    page.get_by_role("link", name="Ändern").click()
     box(page).get_by_label("Foto auswählen").set_input_files(blue)
+    expect(thumbs(page)).to_have_count(2)
+    page.get_by_role("link", name="Alle Teile").click()
     expect(page.get_by_text("· 2 Fotos", exact=True)).to_be_visible()
     assert_fits_width(page)
     page.get_by_role("button", name="Runde abschließen").click()
@@ -139,11 +141,35 @@ def test_defect_with_photo_still_needs_a_comment(
     box(page).get_by_label("Foto auswählen").set_input_files(photo_files[0])
     expect(thumbs(page)).to_have_count(1)
 
-    page.get_by_role("button", name="Speichern").click()
+    page.get_by_role("button", name="Speichern und weiter").click()  # Browser hält an
+    expect(page.get_by_label("Kommentar (Pflicht")).to_be_focused()
+    page.get_by_label("Kommentar (Pflicht").fill(" ")
+    page.get_by_role("button", name="Speichern und weiter").click()  # Server weist ab
 
     expect(page.get_by_text("braucht einen Kommentar")).to_be_visible()
-    expect(page.get_by_role("heading", name="Erfasst (0)")).to_be_visible()
+    expect(page.get_by_text("0 von 1 erfasst")).to_be_visible()
     expect(thumbs(page)).to_have_count(1)
+
+
+def test_enter_in_the_comment_never_removes_the_photo(
+    page: Page, site: str, photo_files: list[Path]
+) -> None:
+    """#287: Enter löste sonst den ersten Knopf im Formular aus, und der hieß „Entfernen“. Im
+    Prüfmodus geht es zum Speichern-Knopf, das zweite Enter speichert."""
+    start(page, site)
+    page.get_by_label("Mangel, sperren").check()
+    box(page).get_by_label("Foto auswählen").set_input_files(photo_files[0])
+    expect(thumbs(page)).to_have_count(1)
+
+    page.get_by_label("Kommentar (Pflicht").fill("Naht offen")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="Speichern und weiter")).to_be_focused()
+    expect(thumbs(page)).to_have_count(1)
+    page.wait_for_timeout(200)
+    page.keyboard.press("Enter")
+
+    expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
+    assert RoundPhoto.objects.count() == 1
 
 
 def test_wrong_file_is_explained(page: Page, site: str, tmp_path: Path) -> None:
@@ -166,7 +192,7 @@ def test_saving_waits_for_the_upload_and_brings_a_failed_one_along(
     page.get_by_label("Kommentar (Pflicht").fill("Naht offen")
     held: list[Route] = []
     page.route("**/teil/*/foto/", lambda route: held.append(route))
-    save = page.get_by_role("button", name="Speichern")
+    save = page.get_by_role("button", name="Speichern und weiter")
 
     box(page).get_by_label("Foto auswählen").set_input_files(photo_files[0])
     expect(page.get_by_text("Foto wird hochgeladen …")).to_be_visible()
@@ -241,12 +267,14 @@ def test_works_without_javascript(browser: Browser, site: str, photo_files: list
     page.get_by_label("aussondern", exact=True).check()
     page.get_by_label("Kommentar (Pflicht").fill("Naht gerissen")
     box(page).get_by_label("Foto auswählen").set_input_files(photo_files)
-    page.get_by_role("button", name="Speichern").click()
+    page.get_by_role("button", name="Speichern und weiter").click()
 
     expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()
     expect(page.get_by_text("· 2 Fotos", exact=True)).to_be_visible()
-    page.get_by_text("Ändern", exact=True).click()
+    page.get_by_role("link", name="Ändern").click()
     box(page).get_by_role("button", name="Entfernen: Foto 1").click()
+    expect(thumbs(page)).to_have_count(1)
+    page.get_by_role("link", name="Alle Teile").click()
     expect(page.get_by_text("· 1 Foto", exact=True)).to_be_visible()
     context.close()
 

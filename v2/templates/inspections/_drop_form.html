@@ -1,0 +1,6 @@
+{# Nimmt ein falsch gescanntes Teil von der Liste; `view` = „liste“ bleibt danach bei „Alle Teile“. #}
+<form class="inline" method="post" action="{% url 'inspections:round_drop' round.pk part.pk %}" hx-post="{% url 'inspections:round_drop' round.pk part.pk %}">
+  {% csrf_token %}
+  {% if view %}<input type="hidden" name="ansicht" value="{{ view }}">{% endif %}
+  <button type="submit" class="link"{% if view %} aria-label="Von der Liste nehmen: {{ part.name }}, EI {% include "inventory/_eis.html" %}"{% endif %}>Von der Liste nehmen</button>
+</form>
