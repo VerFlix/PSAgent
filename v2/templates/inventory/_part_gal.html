@@ -1,0 +1,10 @@
+{# GAL eines Teils (Teileseite und Einzelheiten neben der Liste); braucht `documents`. #}
+{% if documents %}
+  <ul class="plain">
+  {% for document in documents %}
+    <li>{% if document.url %}<a href="{{ document.url }}" rel="noopener noreferrer" target="_blank">{{ document.title }}</a>{% else %}<a href="{% url 'inventory:document_open' document.pk %}" target="_blank" rel="noopener">{{ document.title }} (PDF)</a>{% endif %}</li>
+  {% endfor %}
+  </ul>
+{% else %}
+  <p>Keine GAL hinterlegt. Ohne GAL ist keine Ausgabe möglich.</p>
+{% endif %}

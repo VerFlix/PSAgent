@@ -111,6 +111,12 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   genau die Liste, die er öffnet, zusammen mit den übrigen Filtern. „Frei“ ist, was die Verleihregel
   für heute nicht beanstandet; ein gesperrtes Teil mit fälliger Prüfung steht unter beiden Filtern.
   Von einer Ausleihe zeigt die Liste nur den Tag, nie die Person.
+  Ein Klick auf eine Zeile oder Enter auf ihrem Pfeil öffnet rechts die Einzelheiten: Foto, Status,
+  Angaben, GAL, Dokumente und die neuesten fünf Einträge der Zeitleiste. Der Name führt zur ganzen
+  Teileseite, dort stehen auch alle Formulare. Das geht ab 960 px Breite für die Liste, also am PC;
+  auf Handy, Tablet und Theke-Gerät und ohne JavaScript bleibt es bei der Teileseite. `teil=<Nr.>`
+  in der Adresse öffnet die Einzelheiten gleich. Technisch ist es dieselbe Adresse: Auf eine
+  htmx-Anfrage antwortet `/teile/<Nr.>/` nur mit dem Ausschnitt.
 - Archiv ausgesonderter Teile (Parität 10, `/teile/archiv/`, jede Rolle): ausgesonderte Teile,
   neueste zuerst, mit Datum, Grund und Suche; wer ausgesondert hat, sehen Rollen ab Verleiher.
   Historie und Haftungsausschluss stehen auf der Teileseite; gelöscht wird nichts.

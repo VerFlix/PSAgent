@@ -122,6 +122,11 @@ def load(query: str = "") -> list[Row]:
         )
     )
     parts.sort(key=_order)
+    return rows_for(parts)
+
+
+def rows_for(parts: list[Part]) -> list[Row]:
+    """Stand von heute je Teil; auch für die Einzelheiten neben der Liste."""
     today = lending.today()
     known = [kind.code for kind in kinds.all_kinds()]
     due = next_inspections_due(parts)

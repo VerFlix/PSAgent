@@ -2,7 +2,11 @@
 {% load static %}
 {% block title %}Teile{% endblock %}
 {% block width %}wide{% endblock %}
-{% block head %}<script src="{% static 'js/aufklappen.js' %}" defer></script>{% endblock %}
+{% block head %}
+  <script src="{% static 'js/aufklappen.js' %}" defer></script>
+  <script src="{% static 'js/foto.js' %}" defer></script>
+  <script src="{% static 'js/einzelheiten.js' %}" defer></script>
+{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>Teile</h1>
@@ -37,9 +41,10 @@
 </nav>
 
 {% if rows %}
+<div class="part-area"><div class="part-split">
 <form method="get" action="{% url 'inventory:part_export' %}">
 <div class="parts"><table class="list">
-  <thead><tr><th><span class="visually-hidden">markieren</span></th>{% if request.user.show_photos %}<th><span class="visually-hidden">Foto</span></th>{% endif %}<th>Teil</th><th>EI</th><th>Größe</th><th>Status heute</th><th>Prüfung bis</th></tr></thead>
+  <thead><tr><th><span class="visually-hidden">markieren</span></th>{% if request.user.show_photos %}<th><span class="visually-hidden">Foto</span></th>{% endif %}<th>Teil</th><th>EI</th><th>Größe</th><th>Status heute</th><th>Prüfung bis</th><th class="part-more"><span class="visually-hidden">Einzelheiten</span></th></tr></thead>
   <tbody>
   {% for entry in rows %}{% with row=entry.row part=entry.part photo=entry.photo %}
     <tr>
@@ -50,6 +55,7 @@
       <td class="part-size">{{ row.sizes|join:", " }}</td>
       <td class="part-status">{% for tag in row.tags %}<span class="status {{ tag.tone }}">{{ tag.text }}</span> {% endfor %}</td>
       <td class="part-due">{% if row.no_ppe %}keine PSA{% elif row.next_due %}<span class="part-label">Prüfung bis </span>{{ row.next_due|date:"d.m.Y" }}{% else %}<span class="part-label">Prüfung: </span>–{% endif %}</td>
+      <td class="part-more"><a href="{% url 'inventory:part_detail' part.pk %}" aria-label="Einzelheiten zu {{ part.name }}, EI {% include "inventory/_eis.html" %}">{% include "_icon.html" with name="next" %}</a></td>
     </tr>
   {% endwith %}{% endfor %}
   </tbody>
@@ -64,6 +70,9 @@
   <label for="label-start">Erstes freies Etikett auf dem Bogen</label>
   <input id="label-start" name="start" type="number" min="1" max="65" value="1"></p>{% endif %}
 </form>
+{# Klick auf eine Zeile holt die Einzelheiten hierher (einzelheiten.js), der Name führt zur Teileseite. #}
+<aside id="einzelheiten" class="card part-panel" aria-label="Einzelheiten zum Teil" hx-sync="this:replace" hidden></aside>
+</div></div>
 {% else %}
 <p>Keine Teile gefunden.</p>
 {% endif %}
