@@ -165,7 +165,7 @@ def test_without_javascript(browser: Browser, site: str, stock: list[Part]) -> N
     menu(page, "Art").locator("summary").click()
     page.get_by_role("link", name="Helm 1").click()
     expect(rows(page)).to_have_count(1)
-    rows(page).get_by_role("link", name="Helm").click()
+    rows(page).get_by_role("link", name="Helm", exact=True).click()
     expect(page.get_by_role("heading", name="Helm")).to_be_visible()
 
     page.goto(f"{site}/teile/")

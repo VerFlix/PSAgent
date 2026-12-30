@@ -108,6 +108,16 @@ def test_page_queries_do_not_grow_with_the_parts(
     assert few == many
 
 
+def test_panel_queries_do_not_grow_with_the_parts(staff: Client) -> None:
+    """Einzelheiten neben der Teileliste (#289)."""
+    add_parts(1, FEW)
+    url = reverse("inventory:part_detail", args=[Part.objects.order_by("pk")[3].pk])
+
+    few, many = few_and_many(lambda: staff.get(url, headers={"HX-Request": "true"}))
+
+    assert few == many
+
+
 def test_counter_queries_do_not_grow_with_the_parts(staff: Client) -> None:
     """Ausgabe an der Theke: Schritt „Teile“ und „Tauschen“."""
     add_parts(1, FEW)

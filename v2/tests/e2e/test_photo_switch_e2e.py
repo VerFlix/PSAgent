@@ -81,7 +81,7 @@ def test_switched_off_everywhere_and_after_signing_in_again(page: Page, site: st
     switch(page).click()
     expect(switch(page)).not_to_be_checked()
     expect(page).to_have_url(f"{site}/teile/?q=Kestrel")
-    expect(page.get_by_role("link", name="Klettergurt Kestrel")).to_have_count(2)
+    expect(page.locator(".part-name", has_text="Klettergurt Kestrel")).to_have_count(2)
 
     add_yubikey(page, expert)
     logout(page)

@@ -41,34 +41,18 @@
 
 <section class="card">
   <h2>GAL</h2>
-  {% if documents %}
-    <ul class="plain">
-    {% for document in documents %}
-      <li>{% if document.url %}<a href="{{ document.url }}" rel="noopener noreferrer" target="_blank">{{ document.title }}</a>{% else %}<a href="{% url 'inventory:document_open' document.pk %}" target="_blank" rel="noopener">{{ document.title }} (PDF)</a>{% endif %}</li>
-    {% endfor %}
-    </ul>
-  {% else %}
-    <p>Keine GAL hinterlegt. Ohne GAL ist keine Ausgabe möglich.</p>
-  {% endif %}
+  {% include "inventory/_part_gal.html" %}
 </section>
 
 {% if may_usage_log %}
 <section class="card">
   <h2>Dokumente</h2>
-  <ul class="plain">
-    <li><a href="{% url 'inventory:part_usage_log' part.pk %}">Einsatzdokumentation (PDF)</a></li>
-    {% if may_ppe_documents %}
-    <li><a href="{% url 'inventory:part_data_sheet' part.pk %}">PSA-Produktdatenblatt (PD, PDF)</a></li>
-    <li><a href="{% url 'inventory:part_disclaimer' part.pk %}">Haftungsausschluss (PDF)</a></li>
-    {% endif %}
-  </ul>
-  {% if may_ppe_documents %}<p class="hint">PD und Haftungsausschluss tragen Ihren Namen und Ihren Briefkopf/Stempel aus dem <a href="{% url 'accounts:account' %}">Konto</a>.</p>
-  {% else %}<p class="hint">PD und Haftungsausschluss erzeugen Personen mit gültiger Sachkunde.</p>{% endif %}
+  {% include "inventory/_part_documents.html" %}
 </section>
 {% endif %}
 
 {% if may_lock %}
-<section class="card">
+<section class="card" id="sperren">
   <h2>Sperren</h2>
   <form method="post" action="{% url 'inventory:part_lock' part.pk %}" enctype="multipart/form-data">
     {% csrf_token %}
@@ -81,7 +65,7 @@
 </section>
 {% endif %}
 {% if may_unlock %}
-<section class="card">
+<section class="card" id="entsperren">
   <h2>Entsperren</h2>
   <form method="post" action="{% url 'inventory:part_unlock' part.pk %}">
     {% csrf_token %}

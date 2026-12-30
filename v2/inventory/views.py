@@ -16,7 +16,7 @@ from django.http import FileResponse, Http404, HttpRequest, HttpResponse, QueryD
 from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.utils import timezone
-from django.utils.cache import patch_cache_control
+from django.utils.cache import patch_cache_control, patch_vary_headers
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -71,6 +71,8 @@ from inventory.timeline import actor_name, timeline
 from mailer.digests import MAX_RECIPIENTS, DigestError
 
 COMPONENTS = "bauteile"
+# So viele Einträge der Zeitleiste stehen neben der Teileliste, alle auf der Teileseite (#289).
+RECENT_ENTRIES = 5
 
 
 def _actor(request: HttpRequest) -> User:
@@ -138,31 +140,59 @@ def part_archive(request: HttpRequest) -> HttpResponse:
 @requires(Right.VIEW_AVAILABILITY)
 @require_GET
 def part_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    """Teileseite; auf eine htmx-Anfrage nur die Einzelheiten neben der Teileliste (#289)."""
     part = get_object_or_404(_parts(), pk=pk)
+    if request.headers.get("HX-Request") == "true":
+        response = render(request, "inventory/_part_panel.html", _panel_context(request, part))
+    else:
+        response = render(request, "inventory/part_detail.html", _page_context(request, part))
+    # Mit „Zurück“ zeigt der Browser den Ausschnitt sonst als ganze Seite.
+    patch_vary_headers(response, ["HX-Request"])
+    return response
+
+
+def _part_context(request: HttpRequest, part: Part) -> dict[str, Any]:
+    """Was Teileseite und Einzelheiten gemeinsam zeigen und erlauben."""
     status = part.status()
     user = request.user
-    may_manage = has_right(user, Right.MANAGE_PARTS)
-    show_photos = _actor(request).show_photos
-    context: dict[str, Any] = {
+    return {
         "part": part,
-        "photo": photos.photos_for([part]).get(part.pk) if show_photos else None,
-        "photo_targets": photos.model_targets(part) if show_photos else [],
+        "photo": photos.photos_for([part]).get(part.pk) if _actor(request).show_photos else None,
+        "timeline": timeline(part, with_names=has_right(user, Right.LEND)),
+        "documents": part.documents.order_by("title"),
+        "may_lock": status not in (PartStatus.LOCKED, PartStatus.RETIRED)
+        and has_right(user, Right.LOCK),
+        "may_unlock": status == PartStatus.LOCKED and has_right(user, Right.INSPECT),
+        "may_edit": status != PartStatus.RETIRED and has_right(user, Right.MANAGE_PARTS),
+        "may_usage_log": has_right(user, Right.MANAGE_PARTS),
+        "may_ppe_documents": has_right(user, Right.PPE_DOCUMENTS),
+        "may_lend": status != PartStatus.RETIRED and has_right(user, Right.LEND),
+    }
+
+
+def _panel_context(request: HttpRequest, part: Part) -> dict[str, Any]:
+    context = _part_context(request, part)
+    return {
+        **context,
+        "row": listing.rows_for([part])[0],
+        "lock": part.current_lock() if not part.is_retired() else None,
+        "recent": context["timeline"][:RECENT_ENTRIES],
+    }
+
+
+def _page_context(request: HttpRequest, part: Part) -> dict[str, Any]:
+    status = part.status()
+    may_manage = has_right(request.user, Right.MANAGE_PARTS)
+    context = {
+        **_part_context(request, part),
+        "photo_targets": photos.model_targets(part) if _actor(request).show_photos else [],
         "may_add_photo": status != PartStatus.RETIRED and may_manage,
         "may_delete_photo": may_manage,
         "status": status,
         "next_due": next_inspection_due(part),
         "no_ppe": part.has_no_ppe(),
-        "timeline": timeline(part, with_names=has_right(user, Right.LEND)),
         "max_photos": MAX_PHOTOS,
-        "documents": part.documents.order_by("title"),
-        "may_lock": status not in (PartStatus.LOCKED, PartStatus.RETIRED)
-        and has_right(user, Right.LOCK),
-        "may_unlock": status == PartStatus.LOCKED and has_right(user, Right.INSPECT),
-        "may_inspect": status != PartStatus.RETIRED and has_right(user, Right.INSPECT),
-        "may_edit": status != PartStatus.RETIRED and has_right(user, Right.MANAGE_PARTS),
-        "may_usage_log": has_right(user, Right.MANAGE_PARTS),
-        "may_ppe_documents": has_right(user, Right.PPE_DOCUMENTS),
-        "may_lend": status != PartStatus.RETIRED and has_right(user, Right.LEND),
+        "may_inspect": status != PartStatus.RETIRED and has_right(request.user, Right.INSPECT),
         "comment_form": CommentForm(),
         "lock_storage": LOCK_STORAGE,
     }
@@ -172,7 +202,7 @@ def part_detail(request: HttpRequest, pk: int) -> HttpResponse:
         ).distinct()
     if context["may_lock"]:
         context["drafts"] = damage_photos.drafts(_actor(request), [part]).get(part.pk, [])
-    return render(request, "inventory/part_detail.html", context)
+    return context
 
 
 # --- Fotos (#216) ---
