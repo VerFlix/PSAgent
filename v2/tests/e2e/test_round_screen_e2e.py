@@ -45,9 +45,9 @@ def media_root(tmp_path: Path) -> Iterator[None]:
 
 
 def scan(page: Page, code: str) -> None:
-    """Wie ein Handscanner: alle Zeichen ohne Pause, dann Enter."""
-    page.keyboard.type(code)
-    page.keyboard.press("Enter")
+    """Wie ein Handscanner: alle Zeichen samt Enter ohne Pause (in einem Aufruf, sonst kann der Test
+    selbst vor dem Enter stocken)."""
+    page.keyboard.type(f"{code}\n")
 
 
 def outcome(page: Page, name: str) -> Locator:
@@ -188,7 +188,8 @@ def test_scan_adds_an_unlisted_part_and_reports_an_unknown_one(page: Page, site:
     expect_no_choice(page)
 
     # Von Hand getippt und vertan: Der nächste Scan überschreibt die falsche EI.
-    page.get_by_label(FIELD).fill("DAV-HL-G-99")
+    page.get_by_label(FIELD).focus()
+    page.keyboard.type("DAV-HL-G-99", delay=70)
     page.keyboard.press("Enter")
     expect(page.get_by_text("EI „DAV-HL-G-99“ ist unbekannt.")).to_be_visible()
     expect(page.get_by_label(FIELD)).to_be_focused()
@@ -196,23 +197,71 @@ def test_scan_adds_an_unlisted_part_and_reports_an_unknown_one(page: Page, site:
     expect(title(page)).to_contain_text(FIRST)
 
 
-def test_torn_scan_neither_chooses_nor_saves(page: Page, site: str) -> None:
-    """Stockt der Scanner mitten in der EI, zählt der Rest trotzdem nicht als Tasten."""
+@pytest.mark.parametrize("focus", ["Überschrift", "Ergebnis", "Kommentar"])
+def test_halting_scan_still_opens_the_part(page: Page, site: str, focus: str) -> None:
+    """Der Scanner stockt mitten in der EI und vor dem Enter (Funk, ausgelasteter PC)."""
     start_with(page, site, FIRST, SECOND)
-    page.keyboard.press("2")
-    expect(outcome(page, "Mangel, sperren")).to_be_checked()
+    outcome(page, "Mangel, sperren").check()
     page.get_by_label(COMMENT).fill("Naht offen")
-    title(page).focus()
+    if focus == "Überschrift":
+        title(page).focus()
+    elif focus == "Ergebnis":
+        outcome(page, "Mangel, sperren").focus()
 
-    page.keyboard.type("DAV-HL-G-")
-    page.wait_for_timeout(200)
-    page.keyboard.press("1")
-    page.wait_for_timeout(200)
-    page.keyboard.press("Enter")
-    page.wait_for_timeout(200)
+    for text in ("DAV-HL-G-3", "2", "\n"):
+        page.keyboard.type(text)
+        page.wait_for_timeout(250)
 
+    expect(title(page)).to_contain_text(SECOND)
+    assert not InspectionResult.objects.exists()
+    scan(page, FIRST)
     expect(outcome(page, "Mangel, sperren")).to_be_checked()
+    expect(page.get_by_label(COMMENT)).to_have_value("Naht offen")
+
+
+@pytest.mark.parametrize("label", [COMMENT, "Nächste Prüfung"])
+def test_unrecognised_scan_never_saves(page: Page, site: str, label: str) -> None:
+    """Sehr langsame Scanner sehen aus wie getippt. Ihr Enter speichert trotzdem nie."""
+    start_with(page, site, FIRST, SECOND)
+    outcome(page, "in Ordnung").check()
+    page.get_by_label(label).focus()
+
+    page.keyboard.type(f"{SECOND}\n", delay=80)
+    page.wait_for_timeout(200)
+
     expect(title(page)).to_contain_text(FIRST)
+    expect(page.get_by_role("button", name="Speichern und weiter")).to_be_focused()
+    assert not InspectionResult.objects.exists()
+
+
+def test_unrecognised_scan_never_cancels_the_round(page: Page, site: str) -> None:
+    start_with(page, site, FIRST)
+    page.goto(f"{site}/pruefung/runde/?ansicht=liste")
+    page.get_by_text("Runde abbrechen").click()
+    page.get_by_label("Grund").focus()
+
+    page.keyboard.type(f"{SECOND}\n", delay=80)
+
+    expect(page.get_by_role("button", name="Abbrechen")).to_be_focused()
+    assert InspectionRound.objects.get().state() == RoundState.OPEN
+
+
+@pytest.mark.parametrize("focus", ["Überschrift", "Speichern", "Kommentar", "langsam"])
+def test_scanner_with_two_enters_saves_nothing(page: Page, site: str, focus: str) -> None:
+    """Manche Handscanner schicken CR und LF. Das zweite Enter speichert nicht das alte Teil."""
+    start_with(page, site, FIRST, SECOND)
+    outcome(page, "in Ordnung").check()
+    if focus == "Überschrift":
+        title(page).focus()
+    elif focus == "Speichern":
+        page.get_by_role("button", name="Speichern und weiter").focus()
+    else:
+        page.get_by_label(COMMENT).focus()
+
+    page.keyboard.type(f"{SECOND}\n\n", delay=60 if focus == "langsam" else 0)
+    page.wait_for_timeout(300)
+
+    expect(title(page)).to_contain_text(FIRST if focus == "langsam" else SECOND)
     assert not InspectionResult.objects.exists()
 
 
@@ -234,11 +283,76 @@ def test_scan_right_after_saving_wins(page: Page, site: str) -> None:
     assert InspectionResult.objects.get().part == part_of(FIRST)
 
 
+THIRD, FOURTH = "DAV-HL-G-40", "DAV-HL-G-50"
+
+
+def answer_one_by_one(page: Page, held: list[Route]) -> None:
+    """Lässt angehaltene Anfragen durch, bis keine mehr kommt."""
+    for _ in range(4):
+        page.wait_for_timeout(250)
+        if held:
+            held.pop(0).continue_()
+
+
+@pytest.mark.parametrize("focus", ["Überschrift", "Scanfeld", "Kommentar"])
+def test_last_of_several_scans_wins(page: Page, site: str, focus: str) -> None:
+    """Weitere Scans kommen, bevor der erste beantwortet ist (langsames Netz): Keiner geht verloren,
+    und zu sehen ist das Teil, das zuletzt in der Hand war."""
+    start_with(page, site, FIRST)
+    for ei in (SECOND, THIRD, FOURTH):
+        create_product({"designation": f"Teil {ei}", "ei": ei})
+    held: list[Route] = []
+    page.route("**/scan/", lambda route: held.append(route))
+    if focus != "Überschrift":
+        page.get_by_label(FIELD if focus == "Scanfeld" else COMMENT).focus()
+
+    for ei in (SECOND, THIRD, SECOND, FOURTH):
+        scan(page, ei)
+        page.wait_for_timeout(200)
+    answer_one_by_one(page, held)
+
+    expect(title(page)).to_contain_text(FOURTH)
+    expect(page.get_by_text("Teil 4 von 4 · 0 von 4 erfasst")).to_be_visible()
+    expect(page.get_by_label(FIELD)).to_have_value("")
+    expect_no_choice(page)
+
+
+def test_answer_leaves_a_half_typed_ei_alone(page: Page, site: str) -> None:
+    """Die Antwort auf den ersten Scan kommt, während die nächste EI von Hand getippt wird."""
+    start_with(page, site, FIRST, SECOND, THIRD)
+    held: list[Route] = []
+    page.route("**/scan/", lambda route: held.append(route))
+    page.get_by_label(FIELD).focus()
+    scan(page, SECOND)
+    page.keyboard.type("DAV-HL", delay=60)
+    [first] = held
+    first.continue_()
+    expect(title(page)).to_contain_text(SECOND)
+
+    page.keyboard.type("-G-40", delay=60)
+    page.unroute_all()
+    page.keyboard.press("Enter")
+
+    expect(title(page)).to_contain_text(THIRD)
+
+
+def test_empty_scan_field_is_refused_in_the_browser(page: Page, site: str) -> None:
+    start_with(page, site, FIRST)
+    sent: list[str] = []
+    page.on("request", lambda request: sent.append(request.url))
+
+    page.get_by_role("button", name="Öffnen").click()
+
+    expect(page.get_by_label(FIELD)).to_be_focused()
+    assert not sent
+
+
 # --- Tasten ---
 
 
 def test_keys_choose_and_a_separate_enter_saves(page: Page, site: str) -> None:
     start_with(page, site, FIRST, SECOND, "DAV-HL-G-40")
+    save = page.get_by_role("button", name="Speichern und weiter")
 
     page.keyboard.press("Enter")  # ohne Wahl
     page.keyboard.press("3")
@@ -255,14 +369,21 @@ def test_keys_choose_and_a_separate_enter_saves(page: Page, site: str) -> None:
     page.keyboard.press("Enter")  # Der Kommentar fehlt: Der Browser springt hin.
     expect(page.get_by_label(COMMENT)).to_be_focused()
     page.keyboard.type("Naht offen, 3 cm", delay=70)  # von Hand: Ziffern sind Text
-    page.keyboard.press("Enter", delay=70)
+    page.keyboard.press("Enter")  # aus dem Kommentar zum Knopf
+    expect(save).to_be_focused()
+    assert InspectionResult.objects.count() == 1
+    page.wait_for_timeout(200)
+    page.keyboard.press("Enter")
     expect(title(page)).to_contain_text("DAV-HL-G-40")
 
     page.keyboard.press("3")
     expect(outcome(page, "aussondern")).to_be_checked()
     page.keyboard.press("Enter")
     expect(page.get_by_label(COMMENT)).to_be_focused()
-    page.get_by_label(COMMENT).fill("Zu alt")
+    page.keyboard.type("Zu alt", delay=70)
+    page.keyboard.press("Enter")
+    expect(save).to_be_focused()
+    page.wait_for_timeout(200)
     page.keyboard.press("Enter")
     expect(page.get_by_role("heading", name="Alle Teile haben ein Ergebnis")).to_be_visible()
 
@@ -358,6 +479,31 @@ def test_camera_opens_the_part_and_keeps_running(device_page: Page, site: str) -
     expect(title(page)).to_contain_text(FIRST)
     page.get_by_role("button", name="Kamera beenden").click()
     expect(page.locator("#camera")).to_be_hidden()
+
+
+@pytest.mark.parametrize("device_page", ["Handy"], indirect=True)
+def test_camera_reads_the_next_label_before_the_answer(device_page: Page, site: str) -> None:
+    """Zwei Etiketten kurz nacheinander: Das zweite gilt und lässt sich auch später wieder lesen."""
+    page = device_page
+    page.add_init_script(CAMERA)
+    start_with(page, site, FIRST, SECOND, THIRD)
+    held: list[Route] = []
+    page.route("**/scan/", lambda route: held.append(route))
+    page.get_by_role("button", name="Kamera starten").click()
+    expect(page.get_by_text("Kamera läuft")).to_be_visible()
+
+    for ei in (SECOND, THIRD):
+        hold_up(page, ei)
+        expect(page.get_by_label(FIELD)).to_have_value(f"{QR}{ei}")
+    hold_up(page, None)
+    answer_one_by_one(page, held)
+    expect(title(page)).to_contain_text(THIRD)
+
+    page.unroute_all()
+    hold_up(page, SECOND)
+    expect(title(page)).to_contain_text(SECOND)
+    hold_up(page, THIRD)
+    expect(title(page)).to_contain_text(THIRD)
 
 
 # --- Befundfotos beim Wechsel des Teils ---
@@ -517,6 +663,26 @@ def test_refused_photo_is_explained(page: Page, site: str, tmp_path: Path) -> No
         f"Foto zu Teil {FIRST} EI {FIRST} nicht gespeichert: notiz.pdf ist kein Foto (JPEG, PNG)."
     )
     assert photo_parts() == []
+
+
+# --- Runde anderswo beendet ---
+
+
+@pytest.mark.parametrize("link", ["Alle Teile", "Weiter prüfen", "Ändern"])
+def test_round_closed_elsewhere_reloads_the_page(page: Page, site: str, link: str) -> None:
+    """Inzwischen in einem anderen Tab beendet: ganze Seite neu, nicht Seite in Seite."""
+    expert = start_with(page, site, FIRST, SECOND)
+    round_ = InspectionRound.objects.get()
+    services.record_result(round_, part_of(FIRST), Outcome.RETIRE, actor=expert, comment="Alt")
+    if link != "Alle Teile":
+        page.goto(f"{site}/pruefung/runde/?ansicht=liste")
+    services.cancel_round(round_, actor=expert, comment="Doppelt begonnen")
+
+    page.get_by_role("link", name=link).first.click()
+
+    expect(page.get_by_text("Keine offene Prüfungsrunde.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Prüfmodus")).to_have_count(1)
+    expect(page.get_by_role("banner")).to_have_count(1)
 
 
 # --- Ohne JavaScript ---

@@ -241,6 +241,11 @@ def round_mode(request: HttpRequest) -> HttpResponse:
         response = render(request, template, _context(round_, actor, rows, part))
         patch_vary_headers(response, ["HX-Request"])
         return response
+    if request.headers.get("HX-Request") == "true":
+        # Die Runde ist inzwischen anderswo beendet: ganze Seite neu laden statt Seite in Seite.
+        response = HttpResponse(headers={"HX-Redirect": reverse("inspections:round_mode")})
+        patch_vary_headers(response, ["HX-Request"])
+        return response
     closed = (
         InspectionRound.objects.filter(inspector=actor, events__kind=RoundEventKind.CLOSED)
         .exclude(events__kind__in=[RoundEventKind.SIGNED, RoundEventKind.CANCELLED])

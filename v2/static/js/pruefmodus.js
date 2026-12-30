@@ -235,6 +235,28 @@
     if (photoLines("busy").length) event.preventDefault();
   });
 
+  // Bei langsamem Netz warten mehrere Scans auf ihre Antwort (`hx-sync`). htmx läse das Scanfeld
+  // erst, wenn der Scan an der Reihe ist, und dann steht dort schon etwas anderes. Deshalb gilt die
+  // EI vom Abschicken. Das leere Feld prüft aus demselben Grund das Skript statt htmx.
+  var codes = new WeakMap(); // `submit`-Ereignis → EI
+
+  scanForm.noValidate = true;
+  document.addEventListener("submit", function (event) {
+    if (event.target !== scanForm) return;
+    if (!scanForm.reportValidity()) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    codes.set(event, scanInput.value);
+    if (document.activeElement === scanInput) scanInput.select(); // der nächste Scan überschreibt
+  }, true);
+
+  document.addEventListener("htmx:configRequest", function (event) {
+    if (event.detail.elt !== scanForm) return;
+    event.detail.parameters.ei = codes.get(event.detail.triggeringEvent);
+  });
+
   document.addEventListener("htmx:beforeSwap", function (event) {
     if (event.detail.target.id !== "runde" || !event.detail.shouldSwap) return;
     var form = resultForm();
@@ -245,7 +267,7 @@
     window.clearTimeout(timer); // eine Ziffer gilt nicht mehr für das nächste Teil
     swap = {
       part: round().dataset.part,
-      scan: event.detail.requestConfig.elt === scanForm,
+      code: event.detail.requestConfig.elt === scanForm && event.detail.requestConfig.parameters.ei,
       typing: document.activeElement === scanInput,
     };
   });
@@ -267,13 +289,17 @@
     } else {
       markDrafts();
     }
-    if (before.scan) {
-      if (seen && seen.part === null) seen.part = section.dataset.part;
-      if (before.typing && section.querySelector(".message.error")) {
-        scanInput.select(); // vertippt: verbessern oder überschreiben
-        return;
+    if (before.code) {
+      if (seen && seen.code === before.code) seen.part = section.dataset.part;
+      if (scanInput.value === before.code) {
+        if (before.typing && section.querySelector(".message.error")) {
+          scanInput.select(); // vertippt: verbessern oder überschreiben
+          return;
+        }
+        scanInput.value = "";
+      } else if (before.typing) {
+        return; // im Feld steht schon die nächste EI
       }
-      scanInput.value = "";
     }
     // Der Fokus geht auf die Überschrift: Vorleseprogramme nennen das Teil, und die Tasten gelten.
     if (changed || !section.contains(document.activeElement)) {
@@ -294,9 +320,13 @@
   // Cursor nicht im Scanfeld, dürfen Ziffern der EI kein Ergebnis wählen und Enter nichts speichern.
   // Deshalb zählt eine schnelle Folge von Zeichen mit Enter immer als Scan. Eine einzelne 1, 2 oder
   // 3 wählt erst, wenn kein weiteres Zeichen folgt; gespeichert wird mit einem eigenen Enter danach.
+  // Das Tempo allein ist nicht sicher genug: Ein langsamer Scanner sieht aus wie getippt. Deshalb
+  // schickt Enter in einem Textfeld nie etwas ab, es führt nur zum Knopf. Ein Scanner drückt es nur
+  // einmal, oder zweimal ohne Pause (CR und LF).
   var GAP = 150; // ms bis zum nächsten Zeichen derselben Folge
   var TYPED = 50; // ms je Zeichen: Schneller schreibt niemand von Hand.
-  var QUIET = 500; // ms Ruhe nach einer Folge ohne Enter (Rest eines stockenden Scans)
+  var HALT = 500; // ms, die ein Scanner mitten in der EI stocken darf
+  var enterAt = -Infinity; // letztes Enter, wenn seitdem kein Zeichen kam
 
   mode.classList.add("with-keys");
 
@@ -305,15 +335,18 @@
     return field && !/^(radio|checkbox|file)$/.test(field.type) ? field : null;
   }
 
-  function isScan(typed, at) {
+  // Die Pause vor dem Enter zählt nicht mit: Dort stocken Scanner am ehesten.
+  function isScan(typed) {
     var count = typed.text.length;
     if (!typed.field) return count >= 2;
-    return count >= 4 && (at - typed.startedAt) / count < TYPED;
+    return count >= 4 && (typed.lastAt - typed.startedAt) / (count - 1) < TYPED;
   }
 
-  // Der Rest einer Folge, die ohne Enter abriss: Was gleich danach kommt, zählt nicht.
-  function isTorn(typed, pause) {
-    return Boolean(typed && !typed.field && !typed.digit && pause < QUIET);
+  // Gehört, was nach dieser Pause kommt, noch zur selben Folge? Eine einzelne Ziffer ist nach `GAP`
+  // eine Auswahl, Getipptes im Textfeld ist kein Scan; alles andere darf stocken.
+  function goesOn(typed, pause) {
+    var patient = typed.field ? isScan(typed) : !typed.digit;
+    return pause < (patient ? HALT : GAP);
   }
 
   function choose(digit) {
@@ -337,40 +370,52 @@
   function onEnter(event) {
     var typed = run;
     var pause = typed ? event.timeStamp - typed.lastAt : Infinity;
+    var again = event.repeat || event.timeStamp - enterAt < GAP;
     run = null;
+    enterAt = event.timeStamp;
     window.clearTimeout(timer);
-    if (typed && pause < GAP && isScan(typed, event.timeStamp)) {
-      stop(event);
-      if (typed.field) typed.field.value = typed.before; // sonst stünde die EI im Kommentar
-      openPart(typed.text);
-      return;
-    }
-    if (pause < TYPED || isTorn(typed, pause)) {
+    if (again) {
       stop(event);
       return;
     }
-    if (typed && typed.digit && pause < GAP) choose(typed.digit);
-    // In Feldern und auf Knöpfen macht Enter, was es dort immer macht. Sonst speichert es, aber nur
-    // ein Ergebnis, das auf diesem Bildschirm gewählt wurde.
-    if (event.repeat || event.target.closest("a, button, input, select, textarea, summary")) return;
-    var form = resultForm();
-    var save = form && form.querySelector("[data-after-photos]");
-    if (!save || !picked || save.disabled) return;
-    event.preventDefault();
-    form.requestSubmit(save);
+    if (event.target === scanInput) return;
+    if (typed && goesOn(typed, pause)) {
+      if (isScan(typed)) {
+        stop(event);
+        if (typed.field) typed.field.value = typed.before; // sonst stünde die EI im Kommentar
+        openPart(typed.text);
+        return;
+      }
+      if (!typed.field && (!typed.digit || pause < TYPED)) {
+        stop(event);
+        return;
+      }
+      if (typed.digit) choose(typed.digit);
+    }
+    // Auf Knöpfen und Links macht Enter, was es dort immer macht.
+    if (event.target.closest('a, button, summary, input[type="file"]')) return;
+    var field = textField(event.target);
+    var form = field ? field.form : resultForm();
+    var save = form && (form.querySelector("[data-after-photos]")
+      || form.querySelector('button[type="submit"]'));
+    if (!save) return;
+    stop(event);
+    if (field) save.focus();
+    // Gespeichert wird nur ein Ergebnis, das auf diesem Bildschirm gewählt wurde.
+    else if (picked && !save.disabled) form.requestSubmit(save);
   }
 
   function onCharacter(event) {
     var field = textField(event.target);
     var pause = run ? event.timeStamp - run.lastAt : Infinity;
     window.clearTimeout(timer);
-    if (run && run.field === field && pause < GAP) {
+    if (run && run.field === field && goesOn(run, pause)) {
       run.text += event.key;
       run.digit = 0;
     } else {
       // Die Leertaste allein bedient Knöpfe und blättert; nur in einer Folge gehört sie zur EI.
       if (event.key === " " && !field) return;
-      var choice = !field && !isTorn(run, pause) && /^[1-3]$/.test(event.key);
+      var choice = !field && /^[1-3]$/.test(event.key);
       run = {
         text: event.key, digit: choice ? Number(event.key) : 0, field: field,
         before: field && field.value, startedAt: event.timeStamp,
@@ -383,10 +428,13 @@
   }
 
   document.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.isComposing) {
+      onEnter(event);
+      return;
+    }
+    enterAt = -Infinity;
     if (!event.key || event.isComposing || event.target === scanInput) {
       run = null;
-    } else if (event.key === "Enter") {
-      onEnter(event);
     } else if (event.key.length === 1 && !event.repeat && (event.getModifierState("AltGraph")
       || !(event.ctrlKey || event.metaKey || event.altKey))) {
       onCharacter(event);

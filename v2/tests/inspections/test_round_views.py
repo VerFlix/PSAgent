@@ -358,6 +358,21 @@ def test_htmx_gets_only_the_section(expert_client: Client, inspector: User) -> N
     assert "HX-Request" in part["Vary"] and "HX-Request" in page["Vary"]
 
 
+def test_htmx_reloads_the_page_when_the_round_is_over(
+    expert_client: Client, inspector: User
+) -> None:
+    """In einem anderen Tab beendet: Sonst stünde die ganze Seite im Abschnitt der Runde."""
+    round_ = services.start_round(actor=inspector)
+    services.cancel_round(round_, actor=inspector, comment="Doppelt begonnen")
+    url = reverse("inspections:round_mode")
+
+    response = expert_client.get(f"{url}?ansicht=liste", headers=HTMX)
+
+    assert response["HX-Redirect"] == url and response.content == b""
+    assert "HX-Request" in response["Vary"]
+    assert "Keine offene Prüfungsrunde." in view(expert_client)
+
+
 def test_paper_hint_stands_before_the_first_part_and_stays_reachable(
     expert_client: Client, inspector: User, make_part: MakePart
 ) -> None:

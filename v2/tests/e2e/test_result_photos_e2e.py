@@ -151,16 +151,21 @@ def test_defect_with_photo_still_needs_a_comment(
     expect(thumbs(page)).to_have_count(1)
 
 
-def test_enter_in_the_comment_saves_instead_of_removing_the_photo(
+def test_enter_in_the_comment_never_removes_the_photo(
     page: Page, site: str, photo_files: list[Path]
 ) -> None:
-    """#287: Enter löste sonst den ersten Knopf im Formular aus, und der hieß „Entfernen“."""
+    """#287: Enter löste sonst den ersten Knopf im Formular aus, und der hieß „Entfernen“. Im
+    Prüfmodus geht es zum Speichern-Knopf, das zweite Enter speichert."""
     start(page, site)
     page.get_by_label("Mangel, sperren").check()
     box(page).get_by_label("Foto auswählen").set_input_files(photo_files[0])
     expect(thumbs(page)).to_have_count(1)
 
     page.get_by_label("Kommentar (Pflicht").fill("Naht offen")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="Speichern und weiter")).to_be_focused()
+    expect(thumbs(page)).to_have_count(1)
+    page.wait_for_timeout(200)
     page.keyboard.press("Enter")
 
     expect(page.get_by_role("heading", name="Erfasst (1)")).to_be_visible()

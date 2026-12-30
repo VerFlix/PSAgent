@@ -217,6 +217,8 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Ändern und Abschließen. Am PC wählen die Tasten 1, 2 und 3 das Ergebnis, ein eigenes Enter
   speichert. Ein Handscanner tippt wie eine Tastatur: Schnelle Zeichenfolgen mit Enter am Ende
   gelten überall im Prüfmodus als Scan, nie als Auswahl (Schwellen in `static/js/pruefmodus.js`).
+  Damit auch ein langsamer Scanner nichts speichert, führt Enter in einem Textfeld nur zum Knopf;
+  erst ein zweites Enter löst ihn aus.
   Nicht gespeicherte Eingaben bleiben beim Teil, bis die Seite verlassen wird (#269).
   Ein Befundfoto geht immer an das Teil, bei dem es gewählt wurde, auch wenn inzwischen ein anderes
   zu sehen ist; eine Zeile oben meldet dann, ob es gespeichert ist.
