@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Prüfbericht: {{ signed.round }}</h1>
 <section class="card">
-  <p>Sachkundige*r <strong>{{ signed.round.inspector_display }}</strong> ·
+  <p class="break">Sachkundige*r <strong>{{ signed.round.inspector_display }}</strong> ·
     signiert und hochgeladen am {{ signed.signed_at|date:"d.m.Y H:i" }} ·
     Zeitstempel {{ signed.stamped_at|date:"d.m.Y H:i" }}</p>
   <p class="hint break">Zertifikat „{{ signed.certificate.name }}“, Fingerabdruck (SHA-256) <code>{{ signed.certificate.sha256 }}</code></p>
