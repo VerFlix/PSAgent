@@ -135,8 +135,8 @@ Stand der Entleiher in einer Notfallmappe, bleibt danach von Hand zu tun:
 
 1. Die ausgedruckte Mappe im Fach durch die neueste ersetzen und die alte vernichten.
 2. Auf jedem Vereinsgerät PSAgent einmal angemeldet öffnen. Erst dann ersetzt es seine
-   Offline-Kopie. Auf anderen Geräten „Auf diesem Gerät offline bereithalten“ erneut antippen und
-   gespeicherte PDFs löschen.
+   Offline-Kopie. Auf anderen Geräten „Offline-Kopie von diesem Gerät entfernen“ antippen, bei
+   Bedarf neu bereithalten, und gespeicherte PDFs löschen.
 
 Bricht der Befehl mit einem Fehler beim Erzeugen der neuen Mappe ab, ist der Entleiher trotzdem
 gelöscht. Die alte Mappe bleibt dann liegen, bis der nächste tägliche Lauf sie ersetzt.

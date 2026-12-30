@@ -129,7 +129,7 @@ def test_parity_22_photos_become_one_pdf(make_part: MakePart, lender: User) -> N
     [
         ("S-00099", "nicht vergeben"),
         ("X-00001", "Formularnummer"),
-        ("P-00001", "Phase 3"),
+        ("P-00001", "erfasst der PSA-Prüfer unter „Prüfprotokolle nacherfassen“ nach"),
     ],
 )
 def test_unknown_or_unsupported_number_is_refused(

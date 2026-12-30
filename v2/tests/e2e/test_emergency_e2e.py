@@ -1,5 +1,7 @@
 """Ende-zu-Ende: Notfallmappe erzeugen und herunterladen, auf allen Geräten (Parität 22)."""
 
+import re
+import time
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -11,6 +13,7 @@ from playwright.sync_api import Page, expect
 from accounts.devices import register_device
 from accounts.models import Role, User
 from emergency.binder import create_binder, latest_binder, path_of
+from emergency.models import Binder
 from inventory.services import create_product
 from lending.services import cancel, create_borrower, reserve, today
 from privacy.services import erase_borrower
@@ -46,14 +49,10 @@ def test_lender_downloads_binder(
     assert latest.body() == path.read_bytes()
 
 
-CACHED = """async () => {
-  const cache = await caches.open("psagent-notfallmappe-v1");
-  return Boolean(await cache.match("/notbetrieb/mappe/neueste.pdf"));
-}"""
-CACHED_ETAG = """async (etag) => {
+OFFLINE_COPY = """async () => {
   const cache = await caches.open("psagent-notfallmappe-v1");
   const copy = await cache.match("/notbetrieb/mappe/neueste.pdf");
-  return Boolean(copy) && copy.headers.get("ETag") === etag;
+  return copy ? copy.headers.get("ETag") : null;
 }"""
 CONTROLLED = "() => navigator.serviceWorker.controller !== null"
 FETCH = """async () => {
@@ -65,6 +64,18 @@ FETCH = """async () => {
     return [0, String(error), 0];
   }
 }"""
+
+
+def wait_for_copy(page: Page, binder: Binder | None) -> None:
+    """Wartet, bis die Offline-Kopie genau diese Mappe ist (`None`: keine Kopie).
+
+    Nicht mit `wait_for_function`: Das wartet bei `async`-Funktionen nicht auf das Ergebnis.
+    """
+    expected = f'"{binder.sha256}"' if binder else None
+    deadline = time.monotonic() + 10
+    while (copy := page.evaluate(OFFLINE_COPY)) != expected:
+        assert time.monotonic() < deadline, f"Offline-Kopie ist {copy}, erwartet {expected}"
+        page.wait_for_timeout(50)
 
 
 def sign_in_on_club_device(page: Page, site: str, settings: Any) -> User:
@@ -92,7 +103,7 @@ def test_club_device_opens_binder_offline(
     binder = create_binder(actor=None)
 
     page.goto(f"{site}/")
-    page.wait_for_function(CACHED)
+    wait_for_copy(page, binder)
     page.goto(f"{site}/notbetrieb/")
     expect(page.get_by_text("Offline gespeichert:")).to_be_visible()
     # Headless Chrome steuert die erste Seite nach der Registrierung nicht immer schon über den
@@ -122,7 +133,7 @@ def test_club_device_replaces_copy_with_erased_borrower(
     booking = reserve(borrower, [part], today(), today() + timedelta(days=2), actor=lender)
     old = create_binder(actor=None)
     page.goto(f"{site}/")
-    page.wait_for_function(CACHED_ETAG, arg=f'"{old.sha256}"')
+    wait_for_copy(page, old)
 
     cancel(list(booking.loans.all()), actor=lender)
     erase_borrower(borrower, actor=None)
@@ -130,4 +141,127 @@ def test_club_device_replaces_copy_with_erased_borrower(
     assert new is not None and new != old and not path_of(old).exists()
 
     page.goto(f"{site}/")
-    page.wait_for_function(CACHED_ETAG, arg=f'"{new.sha256}"')
+    wait_for_copy(page, new)
+
+
+# --- Offline-Kopie entfernen (#173) ---
+
+LATEST = "/notbetrieb/mappe/neueste.pdf"
+KEEP = "Auf diesem Gerät offline bereithalten"
+REMOVE = "Offline-Kopie von diesem Gerät entfernen"
+
+
+def keep_copy_by_hand(page: Page, site: str) -> Binder:
+    """Privatgerät: Offline-Kopie auf der Seite „Notbetrieb“ einrichten."""
+    binder = create_binder(actor=None)
+    page.goto(f"{site}/notbetrieb/")
+    expect(page.get_by_text("Noch keine Offline-Kopie auf diesem Gerät.")).to_be_visible()
+    expect(page.get_by_role("button", name=REMOVE)).to_be_hidden()
+    page.get_by_role("button", name=KEEP).click()
+    expect(page.get_by_text("Offline gespeichert:")).to_be_visible()
+    wait_for_copy(page, binder)
+    return binder
+
+
+def open_latest(page: Page, site: str, expected: int) -> None:
+    """Öffnet die Mappe wie über ein Lesezeichen; der Service Worker sieht die Antwort."""
+    page.wait_for_function(CONTROLLED)
+    response = page.goto(f"{site}{LATEST}")
+    assert response is not None and response.status == expected
+
+
+def test_copy_is_removed_by_button(
+    device_page: Page, site: str, tmp_path: Path, settings: Any
+) -> None:
+    settings.MEDIA_ROOT = tmp_path / "media"
+    page = device_page
+    sign_in(page, site, Role.LENDER)
+    keep_copy_by_hand(page, site)
+    page.reload()
+    assert_fits_width(page)
+
+    page.get_by_role("button", name=REMOVE).click()
+
+    expect(page.get_by_text("Offline-Kopie von diesem Gerät entfernt.")).to_be_visible()
+    expect(page.get_by_role("button", name=REMOVE)).to_be_hidden()
+    wait_for_copy(page, None)
+    page.reload()
+    expect(page.get_by_text("Noch keine Offline-Kopie auf diesem Gerät.")).to_be_visible()
+
+
+def test_copy_goes_when_the_right_is_gone(
+    page: Page, site: str, tmp_path: Path, settings: Any
+) -> None:
+    """Privatgerät: Wer nicht mehr verleihen darf, verliert die Kopie beim Öffnen der Mappe."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    user = sign_in(page, site, Role.LENDER)
+    keep_copy_by_hand(page, site)
+    page.reload()
+    User.objects.filter(pk=user.pk).update(role=Role.VIEWER)
+
+    open_latest(page, site, 403)
+
+    wait_for_copy(page, None)
+
+
+def test_copy_goes_when_the_refresh_is_forbidden(
+    page: Page, site: str, tmp_path: Path, settings: Any
+) -> None:
+    settings.MEDIA_ROOT = tmp_path / "media"
+    user = sign_in(page, site, Role.LENDER)
+    keep_copy_by_hand(page, site)
+    User.objects.filter(pk=user.pk).update(role=Role.VIEWER)
+
+    page.get_by_role("button", name=KEEP).click()
+
+    expect(page.get_by_text("Kein Zugriff auf die Notfallmappe")).to_be_visible()
+    expect(page.get_by_role("button", name=REMOVE)).to_be_hidden()
+    wait_for_copy(page, None)
+
+
+def test_viewer_does_not_remove_the_copy_of_a_club_device(
+    page: Page, site: str, tmp_path: Path, settings: Any
+) -> None:
+    """Die Kopie gehört zum Vereinsgerät: Sie muss beim nächsten Ausfall da sein."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    user = sign_in_on_club_device(page, site, settings)
+    binder = create_binder(actor=None)
+    page.goto(f"{site}/notbetrieb/")
+    wait_for_copy(page, binder)
+    page.reload()
+    User.objects.filter(pk=user.pk).update(role=Role.VIEWER)
+
+    open_latest(page, site, 403)
+    page.wait_for_timeout(300)  # Zeit für ein (falsches) Löschen
+
+    wait_for_copy(page, binder)
+
+
+@pytest.mark.parametrize("club_device", [True, False])
+def test_copy_stays_when_the_session_has_ended(
+    club_device: bool, page: Page, site: str, tmp_path: Path, settings: Any
+) -> None:
+    """Abgemeldet ist nicht verboten: Auf Vereinsgeräten endet die Sitzung nach 3 Minuten."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    if club_device:
+        sign_in_on_club_device(page, site, settings)
+        binder = create_binder(actor=None)
+        page.goto(f"{site}/notbetrieb/")
+        wait_for_copy(page, binder)
+    else:
+        sign_in(page, site, Role.LENDER)
+        binder = keep_copy_by_hand(page, site)
+    page.reload()
+    expect(page.get_by_text("Offline gespeichert:")).to_be_visible()
+    page.wait_for_function(CONTROLLED)
+    page.context.clear_cookies(name=settings.SESSION_COOKIE_NAME)
+
+    page.get_by_role("button", name=KEEP).click()  # Aktualisieren
+    status = page.locator("[data-offline-status]")
+    expect(status).to_have_attribute("data-state", "failed")
+    expect(status).to_contain_text("Offline gespeichert:")
+    page.goto(f"{site}{LATEST}")  # Öffnen
+    expect(page).to_have_url(re.compile("/anmelden/"))
+    page.wait_for_timeout(300)  # Zeit für ein (falsches) Löschen
+
+    wait_for_copy(page, binder)

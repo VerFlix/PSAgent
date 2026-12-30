@@ -4,6 +4,8 @@ Was der Service Worker im Browser tut (offline aus dem Speicher liefern), prüft
 Browser-Test `tests/e2e/test_emergency_e2e.py`.
 """
 
+import re
+
 import pytest
 from django.test import Client
 from django.urls import reverse
@@ -90,3 +92,40 @@ def test_viewer_on_club_device_loads_no_binder(client: Client) -> None:
 
     assert "data-offline-binder" not in page
     assert client.get(reverse("emergency:latest")).status_code == 403
+
+
+@pytest.mark.parametrize("club_device", [True, False])
+def test_page_title_is_plain_text(club_device: bool, client: Client, lender: User) -> None:
+    """#173: Im Titel stand das Skript-Element als Text."""
+    if club_device:
+        on_club_device(client, lender)
+    else:
+        client.force_login(lender)
+
+    page = client.get(reverse("emergency:index")).content.decode()
+
+    [title] = re.findall(r"<title>(.*?)</title>", page, re.DOTALL)
+    assert title.strip() == "Notbetrieb – PSAgent"
+    assert page.count("js/offline.js") == 1
+
+
+def test_only_other_devices_offer_to_remove_the_copy(client: Client, lender: User) -> None:
+    """Auf Vereinsgeräten käme die Kopie mit der nächsten Seite von selbst zurück."""
+    client.force_login(lender)
+    assert "data-offline-remove" in client.get(reverse("emergency:index")).content.decode()
+
+    on_club_device(client, lender)
+    assert "data-offline-remove" not in client.get(reverse("emergency:index")).content.decode()
+
+
+def test_answers_tell_the_service_worker_about_club_devices(client: Client) -> None:
+    """Bei 403 löscht der Service Worker die Kopie, außer auf Vereinsgeräten (Felix, 30.12.2026)."""
+    viewer = make_inspector(role=Role.VIEWER, qualified=False)
+    client.force_login(viewer)
+    private = client.get(reverse("emergency:latest"))
+    on_club_device(client, viewer)
+    club = client.get(reverse("emergency:latest"))
+
+    assert private.status_code == club.status_code == 403
+    assert "X-PSAgent-Vereinsgeraet" not in private
+    assert club["X-PSAgent-Vereinsgeraet"] == "1"

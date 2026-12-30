@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Notbetrieb{% if not offline_binder_auto %}<script src="{% static 'js/offline.js' %}" defer></script>{% endif %}
-{% endblock %}
+{% block title %}Notbetrieb{% endblock %}
 {% block content %}
 <h1>Notbetrieb</h1>
 <p>Fällt PSAgent aus, laufen Verleih und Prüfung mit der Notfallmappe auf Papier weiter.
@@ -28,6 +27,7 @@
     (am besten als Lesezeichen anlegen).</p>
   <p class="status" data-offline-status role="status" aria-live="polite">{% if offline_binder_auto %}Wird geprüft …{% endif %}</p>
   <button type="button" data-offline-enable>Auf diesem Gerät offline bereithalten</button>
+  {% if not offline_binder_auto %}<button type="button" class="danger" data-offline-remove hidden>Offline-Kopie von diesem Gerät entfernen</button>{% endif %}
   <p class="hint">Von Hand geht es auch: die PDF herunterladen und auf dem Gerät speichern.</p>
 </section>
 

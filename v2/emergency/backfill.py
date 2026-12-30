@@ -98,7 +98,9 @@ def find_sheet(number: str, kind: FormKind) -> FormSheet:
         raise BackfillError(f"„{number}“ ist keine Formularnummer (z. B. {kind.value}-00012).")
     prefix, digits = match.group(1).upper(), int(match.group(2))
     if prefix == FormKind.INSPECTION and kind != FormKind.INSPECTION:
-        raise BackfillError("Prüfprotokolle werden ab Phase 3 nacherfasst (#80).")
+        raise BackfillError(
+            "Prüfprotokolle erfasst der PSA-Prüfer unter „Prüfprotokolle nacherfassen“ nach."
+        )
     if prefix != kind.value:
         raise BackfillError(
             f"{prefix}-{digits:05d} ist keine Formularnummer für „{kind.label}“ "

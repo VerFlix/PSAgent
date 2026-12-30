@@ -156,7 +156,11 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 - Offline-Kopie der Notfallmappe (#52): Auf Vereinsgeräten lädt der Service Worker die neueste
   Mappe, solange jemand ab Verleiher angemeldet ist, und zeigt sie ohne Verbindung auch ohne
   Anmeldung an (Konzept: offline auf Vereins-Tablet und -PC). Auf anderen Geräten richtet man
-  die Kopie nur von Hand ein.
+  die Kopie nur von Hand ein und entfernt sie dort auch wieder (#173).
+- Offline-Kopie bei entzogenem Recht (#173, Felix, 30.12.2026): Öffnet jemand ohne das Recht die
+  Mappe, antwortet der Server mit 403, und das Gerät löscht seine Kopie. Auf anderen Seiten
+  bleibt sie liegen. Auf Vereinsgeräten bleibt sie immer, weil sie dort zum Gerät gehört. Eine
+  abgelaufene Anmeldung löscht nie etwas.
 - Prüfprotokolle nacherfassen (#80, Felix, 02.11.2026): Der PSA-Prüfer erfasst seine eigenen
   Protokolle, der Admin mit Sachkunde alle; wer nacherfasst, signiert die Übereinstimmung mit dem
   Papier. Die Sachkunde des Prüfers vom Papier muss am Prüfdatum gegolten haben, die der
