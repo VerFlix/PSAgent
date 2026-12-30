@@ -355,6 +355,62 @@ table.calendar .day-list { font-size: 0.8rem; margin: 0.25rem 0 0; overflow-wrap
 .key-late { border: 1px solid var(--danger); background: repeating-linear-gradient(135deg, var(--danger) 0 2px, var(--danger-bg) 2px 5px); }
 .key-reserved { border: 2px dashed var(--info-line); }
 .key-now { width: 2px; background: var(--accent); }
+
+/* Ausleihen (#288): eine Zeile je Vorgang. Breit stehen Text und Balken nebeneinander, am Tablet
+   untereinander, am Handy bleibt die Liste ohne Balken. Entscheidend ist der Platz für die Liste,
+   nicht das Fenster: Mal steht links ein Menü, mal nicht. */
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; }
+.page-head h1, .page-head .hint { margin: 0; }
+.board { container-type: inline-size; margin-top: 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--card); }
+.board section > h2 { display: inline-block; margin: 0; padding: 0.25rem 0.75rem; font-size: 1rem; }
+.board section > .hint { display: inline-block; margin: 0; padding-right: 0.75rem; }
+.board section { background: var(--outside-bg); }
+.board section + section { border-top: 1px solid var(--border); }
+.trips { margin: 0; padding: 0; list-style: none; background: var(--card); }
+.trip { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr) 15.25rem; gap: 0 0.75rem; align-items: center; padding: 0 0.75rem; }
+.trips .trip { border-top: 1px solid var(--border); }
+.trip-who { min-width: 0; line-height: 1.3; }
+.trip-who a { font-weight: 600; overflow-wrap: anywhere; }
+.trip-parts { display: block; overflow: hidden; color: var(--muted); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
+.trip-phases { align-self: stretch; display: grid; }
+.phase { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 0 0.75rem; align-items: stretch; }
+.phase p { align-self: center; margin: 0; font-size: 0.9375rem; line-height: 1.3; }
+.phase .status { padding-block: 0; font-size: 0.875rem; }
+.trip-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; justify-content: flex-end; }
+.trip-actions .button { padding: 0.2rem 0.75rem; font-size: 0.9375rem; }
+@media (hover: hover) and (pointer: fine) { .trip-actions .button { min-height: 2rem; } }
+.board-head { position: relative; min-height: 3rem; border-bottom: 1px solid var(--border); }
+.board-head .axis-head { grid-column: 2; margin-left: 12.75rem; }
+.axis-nav { position: absolute; left: 0.75rem; top: 0.35rem; z-index: 6; display: flex; gap: 0.35rem; }
+.axis-nav .button { min-height: 2.25rem; padding: 0.2rem 0.75rem; }
+.month summary { list-style: none; cursor: pointer; }
+.month summary::-webkit-details-marker { display: none; }
+.month-box { position: absolute; top: calc(100% + 0.35rem); left: 0; padding: 0.75rem; border: 1px solid var(--line-strong); border-radius: 0.5rem; background: var(--card); box-shadow: 0 0.5rem 1.5rem var(--shadow); }
+.month-box p { display: flex; align-items: center; justify-content: space-between; margin: 0 0 0.5rem; }
+.month-box th { padding: 0.25rem; color: var(--muted); font-size: 0.875rem; }
+.month-box td { padding: 1px; }
+.month-box td a { display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 0.35rem; color: var(--fg); text-decoration: none; }
+.month-box td a:hover { background: var(--ok-bg); }
+.month-box .outside a { color: var(--muted); }
+.month-box .shown a { background: var(--neutral-bg); }
+.month-box a[aria-current] { outline: 2px solid var(--accent); outline-offset: -2px; font-weight: 700; }
+@container (min-width: 90rem) { .trip { grid-template-columns: 20rem minmax(0, 1fr) 15.25rem; } }
+@container (max-width: 66rem) {
+  .trip { grid-template-columns: minmax(0, 1fr) auto; padding-block: 0.35rem; }
+  .trip-phases { grid-column: 1 / -1; grid-row: 2; }
+  .phase { grid-template-columns: minmax(0, 1fr); }
+  .phase br { display: none; }
+  .lane { min-height: 2rem; }
+  .axis-nav { position: relative; left: auto; top: auto; grid-column: 1 / -1; }
+  .board-head .axis-head { grid-column: 1 / -1; margin-left: 0; }
+}
+@container (max-width: 36rem) {
+  .trip.board-head, .lane { display: none; }
+  .trips .trip { display: block; padding: 0.6rem 0.75rem; }
+  .trip-parts { white-space: normal; overflow-wrap: anywhere; }
+  .trip-actions { justify-content: stretch; margin-top: 0.5rem; }
+  .trip-actions .button { flex: 1 1 8rem; justify-content: center; min-height: 2.75rem; }
+}
 @media (max-width: 40rem) { .axis-legend { display: none; } }
 
 /* Zeitleiste je Teil */
@@ -509,6 +565,7 @@ kbd { padding: 0 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem; 
 .touch button, .touch .button, .touch input, .touch select, .touch textarea { min-height: 3rem; font-size: 1.1rem; }
 .touch input[type="checkbox"], .touch input[type="radio"] { min-height: 0; width: 1.6rem; height: 1.6rem; }
 .touch main a { display: inline-block; min-height: 3rem; line-height: 3rem; }
+.touch .actions a.button, .touch .board a.button { display: inline-flex; line-height: 1.3; }
 .touch main a.photo, .touch main a.thumb { display: flex; line-height: normal; }
 .touch .file-button { min-height: 3rem; font-size: 1.1rem; }
 .touch .list td, .touch .list th { padding: 0.6rem; }

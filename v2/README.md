@@ -45,7 +45,7 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
 - Das Hauptmenü (`psagent/menu.py`, #286) steht auf jeder Seite links, unter 1.400 px nur mit
   Symbol und kurzem Wort, am Handy hinter „Menü“. Es zeigt nur, was die Person darf; Anmeldung,
   Theke und Theke-Geräte haben keines. Die Zahlen an „Ausleihen“ und „Nächste Prüfungen“ sind
-  die überfälligen Einträge der Liste dahinter.
+  die überfälligen Einträge der Liste dahinter (bei „Ausleihen“ Vorgänge, nicht Teile).
 - Neue Seite: Sie bekommt das Menü von selbst. Gehört sie zu einem anderen Punkt als die übrigen
   Seiten ihres Bereichs, den Namen der Ansicht dort unter `section` eintragen. Listen setzen in der
   Vorlage `{% block width %}wide{% endblock %}`; alles andere bleibt in lesbarer Breite.
@@ -177,6 +177,10 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   letzten Mail (PC, Theke, PSA-Prüfung) mit Teil, EI, wer, Kommentar, Stand jetzt und Link, ohne
   Entleiher, an eine eigene Empfängerliste (z. B. PSA-Sachkundige). Schalter, Empfänger und
   Testmail: Admin unter `/teile/sperr-sammelmail/`, Änderungen mit YubiKey.
+- Ausleihen (Parität 18, #288, `/verleih/`, ab Verleiher): eine Zeile je Vorgang, Überfällige zuerst,
+  dann was unterwegs und was reserviert ist (`lending/board.py`). Wurden nur einzelne Teile verlängert,
+  hat der Vorgang je Zeitraum einen eigenen Balken. „Verlängern“ steht nur da, solange die Grenzen es
+  zulassen; „Ausgeben“ wie an der Theke ab dem ersten Tag der Reservierung. Am Handy ohne Balken.
 - Ausleihe verlängern (#129, ab Verleiher): in der Detailansicht des Vorgangs („Verlängern“) und
   an der Theke bei „Rückgabe“ und „Heute“. Ohne Unterschrift, auch bei Überfälligkeit; Grund
   antippen (telefonisch, persönlich, per E-Mail), Bestätigung per Mail auf Wunsch. Für das neue
