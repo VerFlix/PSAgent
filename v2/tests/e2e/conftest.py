@@ -116,7 +116,12 @@ def sign_in(page: Page, site: str, role: Role = Role.LENDER, **fields: Any) -> U
 
 
 def assert_fits_width(page: Page) -> None:
-    """Auf dem Gerät steht nichts seitlich über (kein waagerechtes Scrollen der Seite)."""
+    """Auf dem Gerät steht nichts seitlich über (kein waagerechtes Scrollen der Seite).
+
+    Erst mit dem Stylesheet zählt die Breite: Vorher ist die Seite schon lesbar für den Test, aber
+    noch nicht zu sehen, und Tabellen stehen über.
+    """
+    page.wait_for_load_state()
     overflow = page.evaluate(
         "document.documentElement.scrollWidth - document.documentElement.clientWidth"
     )

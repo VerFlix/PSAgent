@@ -4,6 +4,16 @@
 (function () {
   "use strict";
 
+  // Läuft am Foto-Kasten (#219, #220) eine Anfrage, tauscht htmx ihn gleich aus. Eine jetzt geöffnete
+  // Auswahl hinge an einem Feld, das es dann nicht mehr gibt: Ihr Foto wäre still verloren. Maus und
+  // Finger sperrt schon das CSS, das hier gilt für Tastatur und Vorlesehilfen.
+  document.addEventListener("click", function (event) {
+    var box = event.target.matches('input[type="file"]') && event.target.closest(".photo-box");
+    if (box && (box.matches(".htmx-request") || box.querySelector(".htmx-request"))) {
+      event.preventDefault();
+    }
+  });
+
   document.addEventListener("click", function (event) {
     var open = event.target.closest("[data-photo-open]");
     if (open) {
