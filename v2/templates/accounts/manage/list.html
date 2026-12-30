@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Nutzer verwalten{% endblock %}
+{% block width %}wide{% endblock %}
 {% block content %}
 <h1>Nutzer verwalten</h1>
-<p><a href="{% url 'accounts:user_create' %}">Neues Konto anlegen</a> · <a href="{% url 'backup' %}">Vollständige Sicherung</a></p>
+<p><a href="{% url 'accounts:user_create' %}">Neues Konto anlegen</a></p>
 <div class="table-scroll"><table class="list">
   <thead><tr><th>Name</th><th>Benutzername</th><th>Rolle</th><th>Passkeys</th><th>Status</th></tr></thead>
   <tbody>

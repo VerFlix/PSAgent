@@ -17,6 +17,7 @@ from typing import Any
 
 from django.db import IntegrityError, transaction
 from django.db.backends.postgresql.psycopg_any import DateRange
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from accounts.models import User
@@ -47,6 +48,14 @@ class LendingError(ValueError):
 def today() -> date:
     """Heutiges Datum nach deutscher Zeit (in Tests ersetzbar)."""
     return timezone.localdate()
+
+
+def overdue_loans(on: date) -> QuerySet[Loan]:
+    """Ausgeliehene Teile, deren letzter Tag vor `on` lag (Zähler im Menü, #286).
+
+    PostgreSQL speichert den Zeitraum als [von, bis+1); „bis < on“ heißt daher „Ende <= on“.
+    """
+    return Loan.objects.filter(status=LoanStatus.LENT, period__endswith__lte=on)
 
 
 # --- Entleiher ---

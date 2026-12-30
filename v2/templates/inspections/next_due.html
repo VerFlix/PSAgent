@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Nächste Prüfungen{% endblock %}
+{% block width %}wide{% endblock %}
 {% block content %}
 <h1>Nächste Prüfungen</h1>
-<form method="get" class="card search">
-  {% for field in form %}{% include "inventory/_field.html" %}{% endfor %}
+<form method="get" class="card search filters">
+  {% for field in form %}<div class="field">{% include "inventory/_field.html" %}</div>{% endfor %}
   <button type="submit">Filtern</button>
 </form>
 {% if limit %}<p class="hint">Fällig bis {{ limit|date:"d.m.Y" }}.</p>{% endif %}

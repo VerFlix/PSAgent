@@ -113,7 +113,6 @@ def part_list(request: HttpRequest) -> HttpResponse:
         "size": size,
         "size_filters": [(value, label) for value, label in sizes.SIZE_CHOICES if "-" not in value],
         "may_create": has_right(request.user, Right.MANAGE_PARTS),
-        "may_configure_lock_digest": has_right(request.user, Right.LOCK_DIGEST),
     }
     return render(request, "inventory/part_list.html", context)
 

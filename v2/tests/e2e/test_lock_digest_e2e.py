@@ -16,8 +16,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 
 def test_admin_sets_lock_digest_recipients_with_yubikey(page: Page, site: str) -> None:
     add_yubikey(page, sign_in(page, site, Role.ADMIN))
-    page.goto(f"{site}/teile/")
-    page.get_by_role("link", name="Sammelmail zu neuen Sperren einstellen").click()
+    page.goto(f"{site}/verwaltung/")
+    page.get_by_role("link", name="Sammelmail zu neuen Sperren").click()
 
     page.get_by_label("Sammelmail zu Sperren senden").check()
     page.get_by_label("Empfänger, eine Adresse je Zeile").fill("psa@example.org")

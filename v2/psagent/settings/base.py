@@ -170,6 +170,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "emergency.context.offline_binder",
                 "privacy.context.retention",
+                "psagent.menu.context",
             ],
         },
     },

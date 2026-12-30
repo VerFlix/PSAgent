@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Modelle{% endblock %}
+{% block width %}wide{% endblock %}
 {% block content %}
 <h1>Modelle</h1>
 <p><a href="{% url 'inventory:model_create' %}">Modell anlegen</a> · <a href="{% url 'inventory:part_list' %}">Zurück zur Teileliste</a></p>
@@ -18,9 +19,9 @@
   </ul>
 </section>
 {% endif %}
-<form method="get" class="card wrap search">
-  <label for="q">Suche (Hersteller, Produktname, Norm)</label>
-  <input id="q" name="q" value="{{ query }}" type="search">
+<form method="get" class="card wrap search filters">
+  <div class="field"><label for="q">Suche (Hersteller, Produktname, Norm)</label>
+  <input id="q" name="q" value="{{ query }}" type="search"></div>
   <button type="submit">Suchen</button>
 </form>
 {% if rows %}
