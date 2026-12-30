@@ -364,6 +364,7 @@ ol.timeline li.timeline-verleih { border-left: 3px solid var(--warn-line); margi
 .photo-box .uploading { display: none; margin-top: 0.5rem; }
 .photo-box.htmx-request .uploading { display: block; }
 .photo-box.htmx-request .file-buttons { opacity: 0.5; pointer-events: none; }
+.photo-box:has(.htmx-request) .file-buttons { opacity: 0.5; pointer-events: none; }
 .photo-count { white-space: nowrap; }
 .finding-photos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .finding-photo { display: block; max-width: 100%; max-height: 75vh; border-radius: 0.5rem; background: var(--photo-bg); }
