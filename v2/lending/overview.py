@@ -53,6 +53,10 @@ def overview(request: HttpRequest) -> HttpResponse:
     return render(request, "lending/overview.html", context)
 
 
+# Dieselben Grenzen wie die Zeitachse aus #288. Alles andere ist ein Tippfehler in der Adresse.
+EARLIEST, LATEST = date(2000, 1, 1), date(2099, 12, 31)
+
+
 class CalendarForm(forms.Form):
     ansicht = forms.ChoiceField(
         label="Ansicht", choices=[("monat", "Monat"), ("woche", "Woche")], required=False
@@ -62,6 +66,14 @@ class CalendarForm(forms.Form):
     name = forms.CharField(label="Entleiher (Name)", required=False)
     von = forms.DateField(label="frei von", required=False, widget=IsoDateInput)
     bis = forms.DateField(label="bis", required=False, widget=IsoDateInput)
+
+    def clean_datum(self) -> date | None:
+        """Außerhalb der Grenzen wie ohne Datum: Der Kalender zeigt den heutigen Zeitraum.
+
+        Kein Formularfehler, sonst gingen Ansicht und Filter verloren.
+        """
+        day: date | None = self.cleaned_data["datum"]
+        return day if day and EARLIEST <= day <= LATEST else None
 
 
 def _range(view: str, anchor: date) -> tuple[date, date]:
