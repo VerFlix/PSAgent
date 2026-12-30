@@ -17,7 +17,6 @@ from typing import Any
 
 from django.db import IntegrityError, transaction
 from django.db.backends.postgresql.psycopg_any import DateRange
-from django.db.models import QuerySet
 from django.utils import timezone
 
 from accounts.models import User
@@ -50,12 +49,13 @@ def today() -> date:
     return timezone.localdate()
 
 
-def overdue_loans(on: date) -> QuerySet[Loan]:
-    """Ausgeliehene Teile, deren letzter Tag vor `on` lag (Zähler im Menü, #286).
+def overdue_bookings(on: date) -> int:
+    """Zahl der Vorgänge mit ausgeliehenen Teilen, deren letzter Tag vor `on` lag (Zähler im Menü).
 
     PostgreSQL speichert den Zeitraum als [von, bis+1); „bis < on“ heißt daher „Ende <= on“.
     """
-    return Loan.objects.filter(status=LoanStatus.LENT, period__endswith__lte=on)
+    late = Loan.objects.filter(status=LoanStatus.LENT, period__endswith__lte=on)
+    return late.values("booking").distinct().count()
 
 
 # --- Entleiher ---

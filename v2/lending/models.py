@@ -60,7 +60,11 @@ class Borrower(models.Model):
     @property
     def display_name(self) -> str:
         """Name aus den Kontaktdaten, nach dem Löschen ein neutraler Platzhalter."""
-        contact = BorrowerContact.objects.filter(borrower=self).first()
+        contact: BorrowerContact | None
+        if Borrower.contact.is_cached(self):  # mit select_related geladen: Listen (#288)
+            contact = getattr(self, "contact", None)
+        else:
+            contact = BorrowerContact.objects.filter(borrower=self).first()
         if contact is None:
             return f"Entleiher #{self.pk} (Kontaktdaten gelöscht)"
         return contact.name
