@@ -187,3 +187,28 @@ def test_parity_20_invalid_date_falls_back_to_today(client: Client, lender: User
     page = html(client, "lending:calendar", datum="kein-datum", ansicht="jahr")
 
     assert "Oktober 2026" in page
+
+
+@pytest.mark.parametrize("day", ["9999-12-31", "0001-01-01", "2100-01-01", "1999-12-31"])
+@pytest.mark.parametrize(
+    ("view", "title"), [("monat", "Oktober 2026"), ("woche", "Woche 12.10. – 18.10.2026")]
+)
+def test_parity_20_date_out_of_range_falls_back_to_today(
+    client: Client, day: str, view: str, title: str
+) -> None:
+    """Die Ansicht bleibt erhalten; am Rand des Kalenders stürzte die Seite sonst ab."""
+    as_role(client, Role.VIEWER)
+
+    response = client.get(reverse("lending:calendar"), {"datum": day, "ansicht": view})
+
+    assert response.status_code == 200
+    assert f"<h2>{title}</h2>" in response.content.decode()
+
+
+@pytest.mark.parametrize(
+    ("day", "title"), [("2000-01-01", "Januar 2000"), ("2099-12-31", "Dezember 2099")]
+)
+def test_parity_20_first_and_last_date_are_shown(client: Client, day: str, title: str) -> None:
+    as_role(client, Role.VIEWER)
+
+    assert f"<h2>{title}</h2>" in html(client, "lending:calendar", datum=day)
