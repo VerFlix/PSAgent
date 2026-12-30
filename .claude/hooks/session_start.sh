@@ -2,10 +2,11 @@
 # SessionStart-Hook: macht Cloud-Sitzungen von Claude Code testfähig.
 #
 # Läuft nur, wenn CLAUDE_CODE_REMOTE=true gesetzt ist; lokal tut das Skript nichts (dort gilt
-# v2/README.md, „Lokal starten“). Installiert die Abhängigkeiten von v2/ genau nach uv.lock,
-# startet bei Bedarf den Docker-Daemon und dann PostgreSQL 17 aus v2/compose.yaml. Das Skript
-# wartet, bis die Datenbank Verbindungen annimmt. Mehrfaches Ausführen ist unschädlich
-# (startup und resume).
+# v2/README.md, „Lokal starten“). Installiert die Abhängigkeiten von v2/ genau nach uv.lock und
+# fehlende Systempakete für die Tests, startet bei Bedarf den Docker-Daemon und dann
+# PostgreSQL 17 aus v2/compose.yaml. Das Skript wartet, bis die Datenbank Verbindungen annimmt,
+# und lädt zuletzt die Git-Historie nach, wenn der Klon flach ist. Mehrfaches Ausführen ist
+# unschädlich (startup und resume).
 set -euo pipefail
 
 if [[ "${CLAUDE_CODE_REMOTE:-}" != "true" ]]; then
@@ -38,10 +39,17 @@ cd "$PROJECT_DIR/v2"
 command -v uv >/dev/null || fail "uv ist nicht installiert."
 uv sync --locked >>"$STEP_LOG" 2>&1 || fail "uv sync --locked ist fehlgeschlagen."
 
-# 1b. SoftHSM und OpenSC für die Tests des Signier-Tools (#38), wie in der CI.
-if ! command -v softhsm2-util >/dev/null || ! command -v pkcs11-tool >/dev/null; then
-  { apt-get install -y -q softhsm2 opensc || { apt-get update -q && apt-get install -y -q softhsm2 opensc; }; } \
-    >>"$STEP_LOG" 2>&1 || fail "softhsm2/opensc ließen sich nicht installieren."
+# 1b. Systempakete für einzelne Tests, wie in der CI: SoftHSM und OpenSC für das Signier-Tool
+# (#38), rsync und PHP für Unraid (#23, #177); dazu ssh-keygen für Sicherung und Betrieb.
+packages=()
+for entry in softhsm2-util:softhsm2 pkcs11-tool:opensc ssh-keygen:openssh-client rsync:rsync \
+  php:php-cli; do
+  command -v "${entry%%:*}" >/dev/null || packages+=("${entry#*:}")
+done
+if ((${#packages[@]} > 0)); then
+  { apt-get install -y -q "${packages[@]}" ||
+    { apt-get update -q && apt-get install -y -q "${packages[@]}"; }; } >>"$STEP_LOG" 2>&1 ||
+    fail "Pakete ließen sich nicht installieren: ${packages[*]}"
 fi
 
 # 2. Docker-Daemon: läuft in Cloud-Sitzungen nicht von selbst.
@@ -68,6 +76,13 @@ if command -v pg_isready >/dev/null; then
     sleep 1
   done
   pg_ready || fail "PostgreSQL antwortet nicht auf 127.0.0.1:5432."
+fi
+
+# 5. Volle Git-Historie: tests/legacy liest Altsystem-Dateien aus alten Commits, der Klon ist
+# flach. Erst nach der Datenbank, damit ein Netzfehler nur diese Tests trifft.
+if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+  git fetch -q --unshallow origin >>"$STEP_LOG" 2>&1 ||
+    fail "Die volle Git-Historie ließ sich nicht laden (git fetch --unshallow origin)."
 fi
 
 version="$(docker compose exec -T db psql -U psagent -d psagent -tAc 'show server_version' 2>/dev/null || true)"
