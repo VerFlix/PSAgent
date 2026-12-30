@@ -3,7 +3,8 @@
 // - Auf Vereinsgeräten (data-offline-binder="auto") registriert sich der Service Worker von
 //   selbst und lädt bei jedem Seitenaufruf die neueste Mappe, wenn sie sich geändert hat.
 // - Auf der Seite „Notbetrieb“ richtet ein Knopf die Offline-Kopie auch auf anderen Geräten
-//   ein (data-offline-enable) und zeigt den Stand (data-offline-status).
+//   ein (data-offline-enable), entfernt sie wieder (data-offline-remove) und zeigt den Stand
+//   (data-offline-status).
 "use strict";
 
 (function () {
@@ -18,6 +19,7 @@
   const script = config.dataset.sw;
   const scope = config.dataset.scope;
   const status = document.querySelector("[data-offline-status]");
+  const remove = document.querySelector("[data-offline-remove]");
 
   function show(message) {
     if (!status || !message) {
@@ -27,8 +29,15 @@
     if (!("notfallmappe" in data)) {
       return;
     }
+    if (remove) {
+      remove.hidden = !data.stand;
+    }
     if (data.stand) {
       status.textContent = "Offline gespeichert: " + data.stand + ".";
+    } else if (data.notfallmappe === "removed") {
+      status.textContent = "Offline-Kopie von diesem Gerät entfernt.";
+    } else if (data.notfallmappe === "forbidden") {
+      status.textContent = "Kein Zugriff auf die Notfallmappe. Auf diesem Gerät ist keine Offline-Kopie mehr gespeichert.";
     } else if (data.notfallmappe === "failed" || data.notfallmappe === "offline") {
       status.textContent = "Noch keine Offline-Kopie gespeichert.";
     } else {
@@ -78,6 +87,16 @@
       start("refresh").catch(() => {
         if (status) {
           status.textContent = "Offline-Kopie konnte nicht eingerichtet werden.";
+        }
+      });
+    });
+  }
+
+  if (remove) {
+    remove.addEventListener("click", () => {
+      start("clear").catch(() => {
+        if (status) {
+          status.textContent = "Offline-Kopie konnte nicht entfernt werden.";
         }
       });
     });

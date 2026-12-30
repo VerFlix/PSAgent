@@ -28,7 +28,9 @@ Formulare mit fortlaufender Nummer:
 1. **Offline-Kopie prüfen:** Auf jedem Vereinsgerät (Theke-Tablet, Vereins-PC) einmal
    angemeldet „Notbetrieb“ öffnen; dort muss „Offline gespeichert: <Datum>“ stehen. Lesezeichen auf
    `https://psagent.<tailnet>.ts.net/notbetrieb/mappe/neueste.pdf` anlegen. Auf anderen Geräten
-   „Auf diesem Gerät offline bereithalten“ antippen oder die PDF speichern.
+   „Auf diesem Gerät offline bereithalten“ antippen oder die PDF speichern. Diese Kopie
+   aktualisiert sich nicht von selbst. Wird sie nicht mehr gebraucht oder endet das Amt, dort
+   „Offline-Kopie von diesem Gerät entfernen“ antippen, solange das Recht zum Verleihen noch gilt.
 2. **Ausdrucken:** Die neueste Mappe ausdrucken und ins Fach legen. Vorschlag: einmal im Monat
    und nach größeren Änderungen am Bestand neu drucken.
 3. **Alte Ausdrucke vernichten** (Aktenvernichter): Sie enthalten Namen von Entleihern.
