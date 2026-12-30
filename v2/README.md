@@ -311,13 +311,17 @@ In Cloud-Sitzungen richtet ein SessionStart-Hook die Umgebung beim Start und bei
 ein (`.claude/hooks/session_start.sh`, eingetragen in `.claude/settings.json`):
 
 1. `uv sync --locked` in `v2/`
-2. Docker-Daemon starten, falls er nicht läuft
-3. `docker compose up -d --wait db` und warten, bis PostgreSQL 17 auf `127.0.0.1:5432` antwortet
+2. Fehlende Systempakete für die Tests installieren: `softhsm2`, `opensc`, `openssh-client`,
+   `rsync`, `php-cli`
+3. Docker-Daemon starten, falls er nicht läuft
+4. `docker compose up -d --wait db` und warten, bis PostgreSQL 17 auf `127.0.0.1:5432` antwortet
+5. Git-Historie nachladen, wenn der Klon flach ist (`tests/legacy` braucht alte Commits)
 
-Danach laufen `uv run pytest`, `ruff` und `mypy` ohne weitere Schritte. Der Hook greift nur
-bei `CLAUDE_CODE_REMOTE=true`; lokal tut er nichts. Er braucht Netzzugriff auf PyPI und
-Docker Hub. Protokolle liegen unter `/tmp/psagent-session-start/`. Von Hand starten, im
-Repo-Wurzelverzeichnis:
+Danach laufen `uv run pytest`, `ruff` und `mypy` ohne weitere Schritte. Übersprungen wird nur
+`test_sftp_abnahme.py::test_needs_root`, weil dort alles als root läuft. Der Hook greift nur
+bei `CLAUDE_CODE_REMOTE=true`; lokal tut er nichts. Er braucht Netzzugriff auf PyPI,
+Docker Hub, die Ubuntu-Paketquellen und GitHub. Protokolle liegen unter
+`/tmp/psagent-session-start/`. Von Hand starten, im Repo-Wurzelverzeichnis:
 
 ```bash
 CLAUDE_CODE_REMOTE=true bash .claude/hooks/session_start.sh
