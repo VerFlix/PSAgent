@@ -58,3 +58,25 @@ def test_parity_9_open_report_and_check(device_page: Page, site: str) -> None:
         expect(page.get_by_role("status")).to_contain_text("Unverändert.")
     expect(page.get_by_role("status")).to_contain_text("Zeitstempel gültig")
     assert_fits_width(page)
+
+
+def test_long_inspector_name_keeps_the_report_in_width(device_page: Page, site: str) -> None:
+    """Ein Name ohne Leerzeichen und Bindestrich bricht um, statt die Seite aufzuschieben."""
+    page = device_page
+    inspector = make_inspector()
+    inspector.last_name = "Beispiel" * 8
+    inspector.save()
+    part = create_product({"designation": "Bandschlinge", "ei": "TST-B10"})
+    round_ = services.start_round(actor=inspector)
+    services.record_result(
+        round_, part, Outcome.DEFECT, actor=inspector, comment="Naht aufgescheuert"
+    )
+    services.close_round(round_, actor=inspector)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        worker.submit(sign_round_in_thread, round_, inspector).result()
+    sign_in(page, site, Role.VIEWER)
+
+    page.goto(f"{site}/pruefung/berichte/{round_.pk}/")
+
+    expect(page.get_by_text("Beispiel" * 8)).to_be_visible()
+    assert_fits_width(page)
