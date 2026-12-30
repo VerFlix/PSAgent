@@ -67,8 +67,8 @@
   <button type="submit" formaction="{% url 'inventory:part_labels' %}">QR-Etiketten für markierte</button>{% endif %}
 </p>
 {% if may_create %}<p class="hint label-start"><span>QR-Etiketten: A4-Bogen mit 65 Etiketten 38 x 21,2 mm (z. B. Avery Zweckform 3666).</span>
-  <label for="label-start">Erstes freies Etikett auf dem Bogen</label>
-  <input id="label-start" name="start" type="number" min="1" max="65" value="1"></p>{% endif %}
+  <span><label for="label-start">Erstes freies Etikett auf dem Bogen</label>
+  <input id="label-start" name="start" type="number" min="1" max="65" value="1"></span></p>{% endif %}
 </form>
 {# Klick auf eine Zeile holt die Einzelheiten hierher (einzelheiten.js), der Name führt zur Teileseite. #}
 <aside id="einzelheiten" class="card part-panel" aria-label="Einzelheiten zum Teil" hx-sync="this:replace" hidden></aside>

@@ -167,7 +167,6 @@ def _part_context(request: HttpRequest, part: Part) -> dict[str, Any]:
         "may_usage_log": has_right(user, Right.MANAGE_PARTS),
         "may_ppe_documents": has_right(user, Right.PPE_DOCUMENTS),
         "may_lend": status != PartStatus.RETIRED and has_right(user, Right.LEND),
-        "lock_storage": LOCK_STORAGE,
     }
 
 
@@ -195,6 +194,7 @@ def _page_context(request: HttpRequest, part: Part) -> dict[str, Any]:
         "max_photos": MAX_PHOTOS,
         "may_inspect": status != PartStatus.RETIRED and has_right(request.user, Right.INSPECT),
         "comment_form": CommentForm(),
+        "lock_storage": LOCK_STORAGE,
     }
     if may_manage:
         context["equipment_models"] = EquipmentModel.objects.filter(

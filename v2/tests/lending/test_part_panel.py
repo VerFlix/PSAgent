@@ -66,11 +66,11 @@ def test_panel_shows_what_is_known(client: Client, lent: Part) -> None:
 
     assert f'<a href="{url(lent)}">Klettergurt</a>' in html  # der Name führt zur ganzen Seite
     assert "EI DAV-HL-G-1 unterwegs bis 18.10. Prüfung bis 15.10.2027" in text
-    assert "Größe M–XL Hersteller Beispiel Bergsport Seriennummer SN-7" in text
+    assert "Angaben Bezeichnung Klettergurt Größe M–XL Hersteller Beispiel Bergsport" in text
+    assert "Seriennummer SN-7" in text
     assert "GAL Testmodell" in text
     assert "Zeitleiste" in text and "Verleih: " in text
-    # Leere Angaben fehlen, ebenso die Bezeichnung, wenn sie schon oben steht.
-    assert "Kaufdatum" not in text and "Bezeichnung" not in text
+    assert "Kaufdatum" not in text  # leere Angaben fehlen
 
 
 def test_status_is_the_one_from_the_list(

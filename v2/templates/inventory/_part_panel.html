@@ -25,7 +25,7 @@
 {% for component in part.components.all %}
   {% if part.kind == "system" %}<details><summary>{{ component.ei }}{% if component.designation %} · {{ component.designation }}{% endif %}</summary>{% endif %}
   <dl class="facts">
-    {% if component.designation and part.kind != "system" and component.designation != part.name %}<dt>Bezeichnung</dt><dd>{{ component.designation }}</dd>{% endif %}
+    {% if component.designation and part.kind != "system" %}<dt>Bezeichnung</dt><dd>{{ component.designation }}</dd>{% endif %}
     {% if component.size %}<dt>Größe</dt><dd>{{ component.get_size_display }}</dd>{% endif %}
     {% if component.manufacturer %}<dt>Hersteller</dt><dd>{{ component.manufacturer }}</dd>{% endif %}
     {% if component.model_name %}<dt>Produktname</dt><dd>{{ component.model_name }}</dd>{% endif %}
