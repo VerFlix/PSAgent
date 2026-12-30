@@ -482,9 +482,15 @@ html:has(.parts) { scroll-padding-top: 2.5rem; }
 /* Einzelheiten neben der Liste: nur, wo beides Platz hat. Der Pfeil in der Zeile ist genau dann zu
    sehen, daran erkennt es auch das Skript. Sonst führt der Name zur Teileseite. */
 .part-area { container: part-area / inline-size; }
-.part-more, .part-panel { display: none; }
+/* Welche Spalten Platz haben, steht am Rahmen und vererbt sich. Direkt an den Zellen gesetzt, vergisst
+   Chromium beim Ändern der Fensterbreite einzelne, weil .parts selbst ein Container ist. */
+.part-split { --more: none; --lane: none; --due: table-cell; }
+.part-more { display: var(--more); width: 1px; }
+.part-lane { display: var(--lane); width: 27%; min-width: 15rem; }
+.part-due { display: var(--due); }
+.part-panel, .part-area > .axis-legend { display: none; }
 @container part-area (min-width: 64rem) {
-  .part-more { display: table-cell; width: 1px; }
+  .part-split { --more: table-cell; }
   .part-more a { display: flex; padding: 0.25rem; border-radius: 0.35rem; }
   .part-more .icon { width: 1.25rem; height: 1.25rem; }
   .parts tbody tr:hover td { background: var(--bg); }
@@ -497,7 +503,17 @@ html:has(.parts) { scroll-padding-top: 2.5rem; }
   .part-split:has(.part-panel:not([hidden])) .part-status { min-width: 10.75rem; }
 }
 /* Schmales Fenster: Die nächste Prüfung steht dann nur in den Einzelheiten. */
-@container part-area (max-width: 70rem) { .part-split:has(.part-panel:not([hidden])) .part-due { display: none; } }
+@container part-area (min-width: 64rem) and (max-width: 70rem) { .part-split:has(.part-panel:not([hidden])) { --due: none; } }
+/* Belegung der nächsten vier Wochen: nur, wo neben den übrigen Spalten noch Platz ist, neben den
+   Einzelheiten also erst auf großen Bildschirmen. */
+@container part-area (min-width: 68rem) {
+  .part-split { --lane: table-cell; }
+  .part-area > .axis-legend { display: flex; }
+}
+@container part-area (max-width: 95.99rem) {
+  .part-split:has(.part-panel:not([hidden])) { --lane: none; }
+  .part-split:has(.part-panel:not([hidden])) + .axis-legend { display: none; }
+}
 .parts tr[aria-current] td { background: var(--bg); }
 .parts tr[aria-current] td:first-child { box-shadow: inset 0.25rem 0 0 var(--accent); }
 .parts tr:last-child td:first-child { border-bottom-left-radius: 0.5rem; }
@@ -515,13 +531,6 @@ html:has(.parts) { scroll-padding-top: 2.5rem; }
 .part-panel .status { display: inline-block; margin-bottom: 0.2rem; white-space: normal; }
 .part-panel .actions { gap: 0.4rem; margin-top: 0.6rem; }
 .part-panel .actions .button { min-height: 2.25rem; padding: 0.2rem 0.75rem; font-size: 0.9375rem; }
-/* Belegung der nächsten vier Wochen: nur, wo neben den übrigen Spalten noch Platz ist. */
-.part-lane { display: none; }
-@container part-area (min-width: 68rem) {
-  .part-lane { display: table-cell; width: 27%; min-width: 15rem; }
-}
-.part-split:has(.part-panel:not([hidden])) .part-lane { display: none; }
-@container part-area (min-width: 96rem) { .part-split:has(.part-panel:not([hidden])) .part-lane { display: table-cell; } }
 .parts .part-lane { padding-block: 0; }
 .parts td.part-lane { position: relative; }
 .parts .lane { position: absolute; inset: 0 0.5rem; min-height: 0; }

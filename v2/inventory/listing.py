@@ -202,7 +202,7 @@ def rows_for(
 
 
 def _until(loans: list[Loan], status: LoanStatus, today: date) -> date | None:
-    """Letzter Tag der ältesten: Sie muss zuerst zurück. Reservierungen zählen nur heute."""
+    """Letzter Tag der ältesten: Sie muss zuerst zurück. Reserviert nur, wenn es heute gilt."""
     for loan in loans:
         if loan.status == status and (status == LoanStatus.LENT or loan.start <= today <= loan.end):
             return loan.end

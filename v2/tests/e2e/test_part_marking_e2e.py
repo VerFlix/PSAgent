@@ -110,6 +110,17 @@ def test_bookings_beside_the_status(page: Page, site: str, stock: list[Part]) ->
     assert refused == []
 
 
+# In einem Zug gemessen, sonst kann sich die Seite zwischen zwei Fragen noch umstellen.
+LAYOUT = """() => {
+  const shown = (selector) => [...document.querySelectorAll(selector)]
+    .filter((cell) => cell.getClientRects().length).length;
+  const right = (selector) => document.querySelector(selector).getBoundingClientRect().right;
+  const first = ".parts tbody tr:first-child td";
+  return [right(".parts table"), right(".parts"), shown(".parts thead th"), shown(first),
+    shown(first + ".part-lane"), shown(".axis-legend")];
+}"""
+
+
 @pytest.mark.browser_context_args(viewport=LAPTOP)
 def test_table_never_leaves_its_frame(page: Page, site: str, stock: list[Part]) -> None:
     """Auch in schmaleren Fenstern, mit Zeitraum und neben den Einzelheiten, je mit langen Namen."""
@@ -122,21 +133,18 @@ def test_table_never_leaves_its_frame(page: Page, site: str, stock: list[Part]) 
     for address in ("", f"?von={day}&bis={day}"):
         page.goto(f"{site}/teile/{address}")
         expect(rows(page)).to_have_count(21)
-        for width in (1366, 1280, 1240, 1210, 1180, 1100, 900, 700, 390):
+        for width in (1366, 1280, 1240, 1210, 1180, 1100, 900, 700, 390, 1210, 1240, 1210, 1366):
             page.set_viewport_size({"width": width, "height": 768})
+            page.wait_for_function("width => innerWidth === width", arg=width)
             for beside in (False, True):
                 if beside and not rows(page).first.locator(".part-more").is_visible():
                     continue  # kein Platz für die Einzelheiten
                 if beside:
                     status_cell(page, 0).click()
                     expect(panel(page)).to_be_visible()
-                (_, table), (_, frame) = (
-                    edge(page.locator(".parts table")),
-                    edge(page.locator(".parts")),
-                )
+                table, frame, heads, cells, lanes, legend = page.evaluate(LAYOUT)
                 assert table <= frame + 1, (address, width, beside)
-                heads = page.locator(".parts thead th:visible").count()
-                cells = rows(page).first.locator("td:visible").count()
+                assert lanes == legend, (address, width, beside)
                 assert heads == cells or width <= 900, (address, width, beside)
                 assert_fits_width(page)
                 if beside:

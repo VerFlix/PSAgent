@@ -85,9 +85,10 @@
 </form>
 {# Klick auf eine Zeile holt die Einzelheiten hierher (einzelheiten.js), der Name führt zur Teileseite. #}
 <aside id="einzelheiten" class="card part-panel" aria-label="Einzelheiten zum Teil" hx-sync="this:replace" hidden></aside>
-</div></div>
-<p class="visually-hidden" role="status" data-marked-status></p>
+</div>
 {% include "axis/_legend.html" %}
+</div>
+<p class="visually-hidden" role="status" data-marked-status></p>
 {% else %}
 <p>Keine Teile gefunden.</p>
 {% endif %}
