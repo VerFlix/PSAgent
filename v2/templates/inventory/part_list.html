@@ -1,42 +1,57 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Teile{% endblock %}
 {% block width %}wide{% endblock %}
+{% block head %}<script src="{% static 'js/aufklappen.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>Teile</h1>
-  {% include "inventory/_photo_switch.html" %}
+  <div class="actions list-tools">
+    {% include "inventory/_photo_switch.html" %}
+    <form method="get" class="list-search" role="search">
+      {% for name, value in listing.values.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <label for="q" class="visually-hidden">Suche (Bezeichnung, EI, Hersteller, Seriennummer)</label>
+      <input id="q" name="q" value="{{ listing.query }}" type="search" placeholder="Name, EI, Hersteller, Seriennr.">
+      <button type="submit">Suchen</button>
+    </form>
+    {% if may_create %}<details class="drop" name="aufklappen">
+      <summary class="button primary">{% include "_icon.html" with name="plus" %}Anlegen</summary>
+      <ul class="drop-box create-box">
+        <li><a href="{% url 'inventory:product_create' %}">Produkt anlegen<span class="hint">ein Teil mit einer EI</span></a></li>
+        <li><a href="{% url 'inventory:system_create' %}">System anlegen<span class="hint">ein Teil aus mehreren Bauteilen</span></a></li>
+        <li><a href="{% url 'inventory:series_create' %}">Serie anlegen<span class="hint">mehrere gleiche Teile</span></a></li>
+      </ul>
+    </details>{% endif %}
+  </div>
 </div>
-<p>{% if may_create %}<a href="{% url 'inventory:product_create' %}">Produkt anlegen</a> · <a href="{% url 'inventory:series_create' %}">Serie anlegen</a> · <a href="{% url 'inventory:system_create' %}">System anlegen</a> · <a href="{% url 'inventory:model_list' %}">Modelle</a> · {% endif %}<a href="{% url 'inventory:part_archive' %}">Archiv ausgesonderter Teile</a></p>
-<form method="get" class="card search filters">
-  <div class="field"><label for="q">Suche (Bezeichnung, EI, Hersteller, Seriennummer)</label>
-  <input id="q" name="q" value="{{ query }}" type="search"></div>
-  <div class="field"><label for="status">Status</label>
-  <select id="status" name="status">
-    <option value="">alle im Bestand</option>
-    {% for value, label in statuses %}<option value="{{ value }}"{% if value == wanted %} selected{% endif %}>{{ label }}</option>{% endfor %}
-  </select></div>
-  <div class="field"><label for="groesse">Größe (passt für)</label>
-  <select id="groesse" name="groesse">
-    <option value="">alle</option>
-    {% for value, label in size_filters %}<option value="{{ value }}"{% if value == size %} selected{% endif %}>{{ label }}</option>{% endfor %}
-  </select></div>
-  <button type="submit">Suchen</button>
-</form>
+
+<nav class="list-filters" aria-label="Teile filtern">
+  <ul class="chips">
+    {% for option in listing.status.options %}<li><a class="chip" href="{{ option.url }}"{% if option.selected %} aria-current="true"{% endif %}>{{ option.label }} <b>{{ option.count }}</b></a></li>{% endfor %}
+    {% if listing.filtered %}<li><a href="{% url 'inventory:part_list' %}">Filter aufheben</a></li>{% endif %}
+  </ul>
+  <div class="filter-menus">
+    {% if listing.kind.options.1 %}{% include "inventory/_filter_menu.html" with label="Art" filter=listing.kind %}{% endif %}
+    {% if listing.size.options.1 %}{% include "inventory/_filter_menu.html" with label="Größe" filter=listing.size hint="Passt für: M–XL steht auch bei M, L und XL." %}{% endif %}
+  </div>
+</nav>
+
 {% if rows %}
 <form method="get" action="{% url 'inventory:part_export' %}">
-<div class="table-scroll"><table class="list">
-  <thead><tr><th><span class="visually-hidden">markieren</span></th>{% if request.user.show_photos %}<th><span class="visually-hidden">Foto</span></th>{% endif %}<th>Teil</th><th>EI</th><th>Status</th><th>nächste Prüfung</th></tr></thead>
+<div class="parts"><table class="list">
+  <thead><tr><th><span class="visually-hidden">markieren</span></th>{% if request.user.show_photos %}<th><span class="visually-hidden">Foto</span></th>{% endif %}<th>Teil</th><th>EI</th><th>Größe</th><th>Status heute</th><th>Prüfung bis</th></tr></thead>
   <tbody>
-  {% for row in rows %}
+  {% for entry in rows %}{% with row=entry.row part=entry.part photo=entry.photo %}
     <tr>
-      <td><input type="checkbox" name="teil" value="{{ row.part.pk }}" id="teil-{{ row.part.pk }}" aria-label="{{ row.part.name }} markieren" class="check"></td>
-      {% if request.user.show_photos %}<td><span class="thumb"{% if not row.photo %} aria-hidden="true"{% endif %}>{% if row.photo %}<img src="{% url 'inventory:photo_small' row.photo.pk %}" loading="lazy" alt="Foto von {{ row.part.name }}">{% else %}{% include "inventory/_photo_placeholder.html" %}{% endif %}</span></td>{% endif %}
-      <td><a href="{% url 'inventory:part_detail' row.part.pk %}">{{ row.part.name }}</a> <span class="hint">{{ row.part.get_kind_display }}</span></td>
-      <td>{% for component in row.part.components.all %}{{ component.ei }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-      <td><span class="status status-{{ row.status }}">{{ row.status.label }}</span></td>
-      <td>{{ row.next_due|date:"d.m.Y"|default:"–" }}</td>
+      <td class="part-check"><input type="checkbox" name="teil" value="{{ part.pk }}" id="teil-{{ part.pk }}" aria-label="{{ part.name }} markieren" class="check"></td>
+      {% if request.user.show_photos %}<td class="part-photo"><span class="thumb"{% if not photo %} aria-hidden="true"{% endif %}>{% if photo %}<img src="{% url 'inventory:photo_small' photo.pk %}" loading="lazy" alt="Foto von {{ part.name }}">{% else %}{% include "inventory/_photo_placeholder.html" %}{% endif %}</span></td>{% endif %}
+      <td class="part-name"><a href="{% url 'inventory:part_detail' part.pk %}">{{ part.name }}</a>{% if part.kind == "system" %} <span class="hint">System, {{ part.components.all|length }} Bauteil{{ part.components.all|length|pluralize:"e" }}</span>{% endif %}</td>
+      <td class="part-ei">{% for component in part.components.all %}{% if forloop.first %}{{ component.ei }}{% else %}{% if forloop.counter == 2 %} <span class="hint" aria-hidden="true">+{{ forloop.revcounter }}</span>{% endif %}<span class="visually-hidden">, {{ component.ei }}</span>{% endif %}{% endfor %}</td>
+      <td class="part-size">{{ row.sizes|join:", " }}</td>
+      <td class="part-status">{% for tag in row.tags %}<span class="status {{ tag.tone }}">{{ tag.text }}</span> {% endfor %}</td>
+      <td class="part-due">{% if row.no_ppe %}keine PSA{% elif row.next_due %}<span class="part-label">Prüfung bis </span>{{ row.next_due|date:"d.m.Y" }}{% else %}<span class="part-label">Prüfung: </span>–{% endif %}</td>
     </tr>
-  {% endfor %}
+  {% endwith %}{% endfor %}
   </tbody>
 </table></div>
 <p class="actions">
@@ -45,9 +60,9 @@
   {% if may_create %}<button type="submit" formaction="{% url 'inventory:gal_assign' %}">GAL an markierte Teile</button>
   <button type="submit" formaction="{% url 'inventory:part_labels' %}">QR-Etiketten für markierte</button>{% endif %}
 </p>
-{% if may_create %}<p class="hint">QR-Etiketten: A4-Bogen mit 65 Etiketten 38 x 21,2 mm (z. B. Avery Zweckform 3666).
+{% if may_create %}<p class="hint label-start"><span>QR-Etiketten: A4-Bogen mit 65 Etiketten 38 x 21,2 mm (z. B. Avery Zweckform 3666).</span>
   <label for="label-start">Erstes freies Etikett auf dem Bogen</label>
-  <input id="label-start" name="start" type="number" min="1" max="65" value="1" class="short"></p>{% endif %}
+  <input id="label-start" name="start" type="number" min="1" max="65" value="1"></p>{% endif %}
 </form>
 {% else %}
 <p>Keine Teile gefunden.</p>
@@ -60,4 +75,5 @@
   {% if may_create %}<button type="submit" formaction="{% url 'inventory:part_labels' %}">QR-Etiketten für alle</button>{% endif %}
   <p class="hint">Ohne Personendaten. CSV mit Semikolon für Excel und LibreOffice. QR-Etiketten ohne ausgesonderte Teile.</p>
 </form>
+<p>{% if may_create %}<a href="{% url 'inventory:model_list' %}">Modelle</a> · {% endif %}<a href="{% url 'inventory:part_archive' %}">Archiv ausgesonderter Teile</a></p>
 {% endblock %}

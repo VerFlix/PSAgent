@@ -546,6 +546,7 @@ def record_event(
 
 def search_parts(parts: QuerySet[Part], query: str) -> QuerySet[Part]:
     """Suche über Bezeichnung, EI (ohne Leerzeichen/Großschreibung), Hersteller, Seriennummer."""
+    query = query.replace("\x00", "")  # nimmt PostgreSQL in keinem Text an
     if not query:
         return parts
     match = (
