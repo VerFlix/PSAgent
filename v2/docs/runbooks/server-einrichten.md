@@ -543,7 +543,7 @@ Die App läuft im Container als Benutzer 10001 mit Gruppe 10001 (Images ab #190)
 | `psagent-sicherung.timer` | `sicherung.sh` (Sicherung nach Unraid) | täglich 02:00 |
 | `psagent-loeschfristen.timer` | `loeschfristen` | täglich 03:00 |
 | `psagent-erinnerungen.timer` | `erinnerungen` | täglich 09:00 |
-| `psagent-notfallmappe.timer` | `notfallmappe` | montags 06:00 |
+| `psagent-notfallmappe.timer` | `notfallmappe` (neue Mappe nur nach Änderungen, #246) | alle 10 Minuten, ab :05 |
 | `psagent-zustand.timer` | `zustand.sh` (App, Datenbank, WAL-Archiv, DNS, Platz, SMART, SFTP-Ziel) | stündlich, :17 |
 
 Verpasste Läufe (Server aus oder gerade im Neustart) holt systemd gleich nach dem Start nach
@@ -589,6 +589,22 @@ Kuma, ein Fehler sofort (`deploy/melden.sh`, `docs/runbooks/monitoring.md`).
    es etwas ändert.
 7. Einmalig beim ersten Image, dessen Log keine Namen, Ausweisnummern und Einrichtungslinks mehr
    enthält: prüfen, dass das alte Log weg ist (`loeschfristen.md`, „Zugriffsprotokoll der App“).
+8. Einmalig beim ersten Image mit #246 (Notfallmappe kurz nach Änderungen): Bis dahin läuft der
+   Timer weiter nur montags.
+
+   ```bash
+   sudo cp /opt/psagent/v2/deploy/systemd/psagent-notfallmappe.timer /etc/systemd/system/
+   ```
+
+   ```bash
+   sudo systemctl daemon-reload && sudo systemctl restart psagent-notfallmappe.timer
+   ```
+
+   ```bash
+   systemctl list-timers psagent-notfallmappe.timer     # nächster Lauf in höchstens 10 Minuten
+   ```
+
+   Danach in Uptime Kuma beim Monitor „Notfallmappe“ den Abstand auf 3900 s stellen.
 
 ### Wenn die neue Version Fehler hat
 

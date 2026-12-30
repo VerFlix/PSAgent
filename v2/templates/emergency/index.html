@@ -9,7 +9,9 @@
 <section class="card">
   <h2>Neueste Notfallmappe</h2>
   {% if latest %}
-    <p>{{ latest }}{% if latest.created_by %}, erzeugt von {{ latest.created_by }}{% else %}, erzeugt vom wöchentlichen Timer{% endif %}.</p>
+    <p>{{ latest }}{% if latest.created_by %}, erzeugt von {{ latest.created_by }}{% else %}, automatisch erzeugt{% endif %}.</p>
+    {% if overdue %}<p class="message warning">Seitdem hat sich etwas geändert, und die automatische Notfallmappe ist überfällig. Bitte unten von Hand erzeugen und dem Admin Bescheid geben.</p>
+    {% elif outdated %}<p class="hint">Seitdem hat sich etwas geändert; eine neue folgt automatisch, sobald eine Viertelstunde lang nichts mehr dazukommt, spätestens nach gut einer Stunde.</p>{% endif %}
     <ul class="plain">
       {% for title, numbers in ranges %}<li>{{ title }}: {{ numbers }}</li>{% endfor %}
     </ul>

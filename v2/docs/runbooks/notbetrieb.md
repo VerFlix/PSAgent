@@ -8,7 +8,7 @@ Formularnummer und Scan nacherfasst.
 
 | Was | Wo |
 | --- | --- |
-| Neueste Notfallmappe (PDF) | PSAgent → „Notbetrieb“, ab Verleiher; montags 06:00 neu (Timer `notfallmappe`) |
+| Neueste Notfallmappe (PDF) | PSAgent → „Notbetrieb“, ab Verleiher; erneuert sich kurz nach jeder Änderung (Timer `notfallmappe`) |
 | Offline-Kopie | Vereinsgeräte automatisch; ohne Verbindung unter `/notbetrieb/mappe/neueste.pdf` |
 | Ausgedruckte Mappe | festes Fach im DAV |
 | Ausgefüllte Formulare | dasselbe Fach, bis sie nacherfasst sind; danach im Ordner (siehe 4.) |
@@ -31,12 +31,23 @@ Formulare mit fortlaufender Nummer:
    „Auf diesem Gerät offline bereithalten“ antippen oder die PDF speichern. Diese Kopie
    aktualisiert sich nicht von selbst. Wird sie nicht mehr gebraucht oder endet das Amt, dort
    „Offline-Kopie von diesem Gerät entfernen“ antippen, solange das Recht zum Verleihen noch gilt.
-2. **Ausdrucken:** Die neueste Mappe ausdrucken und ins Fach legen. Vorschlag: einmal im Monat
-   und nach größeren Änderungen am Bestand neu drucken.
+2. **Ausdrucken:** Die neueste Mappe ausdrucken und ins Fach legen. Neu drucken nach jeder
+   Prüfungsrunde (PSAgent erinnert nach dem Signieren daran), nach größeren Änderungen am Bestand
+   und sonst etwa einmal im Monat.
 3. **Alte Ausdrucke vernichten** (Aktenvernichter): Sie enthalten Namen von Entleihern.
    Unbenutzte Blätter einer alten Mappe nicht weiterverwenden.
 4. **Üben** (#27): einmal im Jahr eine Ausgabe, eine Sperrung und eine Rückgabe auf Papier
    durchspielen und nacherfassen; dabei die Offline-Kopie im Flugmodus öffnen.
+
+**Wann entsteht eine neue Mappe?** (Felix, 30.12.2026, #246) Nach Sperren, Prüfungsrunden,
+Ausgaben, Rückgaben, Reservierungen und Änderungen am Bestand, aber nicht nach jedem Vorgang
+einzeln: erst, wenn 15 Minuten lang nichts mehr dazukam, bei dauerndem Betrieb nach einer Stunde.
+Ohne Änderung kommt nach 6 Tagen eine neue. Der Timer sieht alle 10 Minuten nach. Bei einem
+Ausfall kann in der Mappe also gut die letzte Stunde fehlen. Jede Mappe bekommt neue
+Formularnummern; ausgefüllte Blätter aus älteren Mappen lassen sich trotzdem nacherfassen.
+
+Steht auf der Seite „Notbetrieb“, dass die automatische Mappe überfällig ist, dort von Hand eine
+erzeugen und dem Admin Bescheid geben (`monitoring.md`, Abschnitt 5).
 
 ## 2. Wann gilt der Notbetrieb?
 

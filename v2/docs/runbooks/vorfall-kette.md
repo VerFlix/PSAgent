@@ -61,7 +61,9 @@ Festlegung (Felix, 04.11.2026): **Der Vorstand entscheidet im Einzelfall.** Beid
 | Passt eher, wenn | der Befund eng begrenzt und erklärbar wirkt, z. B. ein einzelnes Bauteil, ein Zeitstempel | unklar ist, was verändert wurde, mehrere Tabellen betroffen sind oder Zugriff von außen möglich scheint |
 
 Beim Notbetrieb: PSAgent für Änderungen nicht mehr nutzen; lesen (Teileliste, Prüfberichte)
-bleibt erlaubt. Die Notfallmappe vom letzten Montag gilt, `notbetrieb.md` ab Abschnitt 3.
+bleibt erlaubt. Es gilt die **ausgedruckte** Notfallmappe im Fach, `notbetrieb.md` ab Abschnitt 3.
+Die neueste in PSAgent und die Offline-Kopien entstehen kurz nach jeder Änderung (#246) und können
+den fraglichen Stand schon enthalten. Ältere Dateien liegen in den nächtlichen Sicherungen.
 
 **Datenschutz:** Ist nicht auszuschließen, dass jemand unbefugt an Personendaten kam oder sie
 verändert hat, prüft der Vorstand, ob eine Meldung an die Aufsichtsbehörde nötig ist

@@ -1,9 +1,10 @@
-# Wöchentliche Notfallmappe (Parität 22).
+# Notfallmappe erneuern (Parität 22, #246). Der Befehl erzeugt nur dann eine neue, wenn sich seit
+# der letzten etwas geändert hat und seitdem 15 Minuten Ruhe ist.
 [Unit]
-Description=PSAgent: notfallmappe (Mon *-*-* 06:00:00)
+Description=PSAgent: notfallmappe (*-*-* *:05/10:00)
 
 [Timer]
-OnCalendar=Mon *-*-* 06:00:00
+OnCalendar=*-*-* *:05/10:00
 Persistent=true
 Unit=psagent-befehl@notfallmappe.service
 

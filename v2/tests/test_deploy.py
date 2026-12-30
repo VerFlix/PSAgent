@@ -212,6 +212,13 @@ def test_every_scheduled_command_has_a_timer() -> None:
     assert timed == SCHEDULED
 
 
+def test_binder_timer_runs_every_ten_minutes() -> None:
+    """Der Befehl wartet selbst ab, bis Ruhe ist (#246); seltener käme die Mappe zu spät."""
+    timer = unit(DEPLOY / "systemd" / "psagent-notfallmappe.timer")["Timer"]
+
+    assert timer["OnCalendar"] == "*-*-* *:05/10:00"
+
+
 def test_command_unit_uses_the_manage_script_from_the_clone() -> None:
     service = unit(DEPLOY / "systemd" / "psagent-befehl@.service")["Service"]
 
