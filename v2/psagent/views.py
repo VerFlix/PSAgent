@@ -1,7 +1,6 @@
 """Projektweite Views, die zu keiner Fach-App gehören."""
 
 import logging
-from typing import cast
 
 from django.db import DatabaseError, connection
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -12,7 +11,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from accounts import expiry
 from accounts.confirm import requires_yubikey
-from accounts.models import User
+from accounts.models import Role, User
 from accounts.rights import Right, has_right, public, requires
 from counter.views import is_counter
 from legacy import seal
@@ -26,19 +25,19 @@ def home(request: HttpRequest) -> HttpResponse:
     """Startseite nach der Anmeldung (#237); am Theke-Gerät die Theke (#127)."""
     if is_counter(request):
         return redirect("counter:home")
-    user = cast(User, request.user)  # `requires` lässt nur angemeldete Personen durch
-    expiring = expiry.overview(user) if has_right(user, Right.MANAGE_USERS) else []
+    user = request.user
+    assert isinstance(user, User)  # noqa: S101 – von requires() geprüft
     return render(
         request,
         "home.html",
         {
-            "start": start.build(user),
             "may_lend": has_right(user, Right.LEND),
             "may_inspect": has_right(user, Right.INSPECT),
             # Nach dem Import: Hinweis, bis das Siegel signiert ist (#223).
             "seal_open": has_right(user, Right.IMPORT_SEAL) and seal.awaiting_signature(),
             "own_expiry": expiry.expiry(user),
-            "expiring": [notice for notice in expiring if notice.user != user],
+            "expiring": expiry.overview(user) if user.has_role(Role.ADMIN) else [],
+            **start.context(user, request.GET),
         },
     )
 

@@ -246,15 +246,14 @@ def test_passkey_must_belong_to_the_account_in_the_url(
     assert passkey.revoked_at is None
 
 
-def test_administration_links_users_only_for_admin(client: Client, make_user: MakeUser) -> None:
-    """Die Startseite hat seit #237 keine Linkliste mehr; der Weg führt über „Verwaltung“."""
+def test_administration_links_management_only_for_admin(
+    client: Client, make_user: MakeUser
+) -> None:
     client.force_login(make_user(Role.PPE_EXPERT))
-    page = client.get(reverse("administration")).content.decode()
-    assert f'href="{reverse("accounts:users")}"' not in page
+    assert "Nutzer verwalten" not in client.get(reverse("administration")).content.decode()
 
     client.force_login(make_user(Role.ADMIN))
-    page = client.get(reverse("administration")).content.decode()
-    assert f'href="{reverse("accounts:users")}"' in page
+    assert "Nutzer verwalten" in client.get(reverse("administration")).content.decode()
 
 
 # --- Einrichtungslink mit eigenem Passwort ---

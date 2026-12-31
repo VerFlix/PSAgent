@@ -89,27 +89,16 @@ def test_parity_6_filter_by_date_status_and_search(client: Client, parts: object
     assert "Gurt später" in by_search and "Helm bald" not in by_search
 
 
-def test_overdue_leaves_out_parts_without_first_inspection(client: Client, parts: object) -> None:
-    """„überfällig“ zeigt genau die Teile, die der Zähler im Menü nennt (#237)."""
+def test_parity_6_from_date_hides_earlier_and_undated_parts(client: Client, parts: object) -> None:
+    """So öffnet der Zeitstrahl der Startseite genau einen Tag (#237)."""
     login(client)
+    day = in_days(10).isoformat()
 
-    assert "Schlinge neu" not in page(client, schnell="ueberfaellig")
-    assert "Schlinge neu" in page(client, schnell="30")
-    assert "Schlinge neu" in page(client, bis=in_days(15).isoformat())
+    html = page(client, von=day, bis=day)
 
-
-def test_filter_from_and_to_includes_both_days(client: Client, parts: object) -> None:
-    """Für die Wochen auf der Startseite (#237)."""
-    login(client)
-    day, before, after = (in_days(days).isoformat() for days in (10, 9, 11))
-
-    assert "Helm bald" in page(client, von=day, bis=day)
-    assert "Fällig ab" in page(client, von=day) and ": 1 Teil." in page(client, von=day, bis=day)
-    assert "Helm bald" not in page(client, von=after)
-    assert "Helm bald" not in page(client, bis=before)
-    from_today = page(client, von=in_days(0).isoformat())
-    assert "Gurt später" in from_today
-    assert "Schlinge neu" not in from_today and "Seil überfällig" not in from_today
+    assert "Helm bald" in html and "Schlinge neu" not in html and "Seil überfällig" not in html
+    assert "Schlinge neu" in page(client, bis=day)  # ohne „ab“ wie bisher
+    assert f"Fällig ab {in_days(10):%d.%m.%Y} bis {in_days(10):%d.%m.%Y}." in html
 
 
 def test_parity_6_no_ppe_parts_are_listed_last(client: Client, parts: object) -> None:

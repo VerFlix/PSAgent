@@ -22,7 +22,6 @@ from datetime import date, timedelta
 
 from django.conf import settings
 from django.template.loader import render_to_string
-from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
@@ -30,7 +29,7 @@ from lending import services
 from lending.models import Booking, DigestRun, DigestSetting, Loan, LoanStatus
 from mailer.digests import MAX_RECIPIENTS as MAX_RECIPIENTS
 from mailer.digests import DigestError as DigestError
-from mailer.digests import absolute_link, send_each
+from mailer.digests import absolute_link, day_start, send_each
 from mailer.digests import clean_recipients as clean_recipients
 
 
@@ -115,21 +114,6 @@ def overdue(on: date) -> list[Entry]:
     return sorted(entries, key=lambda e: (-e.days, e.booking.pk))
 
 
-def unsent(on: date) -> bool:
-    """Fehlt die Sammelmail vom Tag vor `on`, obwohl sie fällig war (#237)?
-
-    Zeigt dem Admin, dass der Versand klemmt. War die Mail am Vortag noch nicht eingerichtet oder
-    die Ausleihe noch nicht erfasst, fehlt nichts.
-    """
-    setting, day = current(), on - timedelta(days=1)
-    if setting is None or not enabled() or timezone.localdate(setting.at) >= day:
-        return False
-    if DigestRun.objects.filter(day__gte=day).exists():
-        return False
-    late = Loan.objects.filter(status=LoanStatus.LENT, period__endswith__lte=day)
-    return late.filter(created_at__date__lt=day).exists()
-
-
 def _subject(count: int, on: date) -> str:
     noun = "überfälliger Ausleihvorgang" if count == 1 else "überfällige Ausleihvorgänge"
     return f"PSAgent: {count} {noun} ({on:%d.%m.%Y})"
@@ -176,3 +160,17 @@ def send_test(*, actor: User | None) -> int:
     subject = "PSAgent: Testmail der Sammelmail zu überfälligen Ausleihen"
     send_each(subject, body, addresses)
     return len(addresses)
+
+
+def stuck(on: date) -> bool:
+    """Fehlt die Sammelmail von gestern, obwohl etwas überfällig war? Im Zweifel nein (#237)."""
+    yesterday = on - timedelta(days=1)
+    before = day_start(yesterday)
+    setting = current()
+    if setting is None or not enabled() or setting.at >= before:
+        return False
+    if DigestRun.objects.filter(day__gte=yesterday).exists():
+        return False
+    # „Ende <= gestern“ heißt letzter Tag vor gestern (`services.overdue_bookings`).
+    late = Loan.objects.filter(status=LoanStatus.LENT, period__endswith__lte=yesterday)
+    return late.filter(created_at__lt=before).exists()

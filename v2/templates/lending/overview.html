@@ -13,25 +13,25 @@
   </p>
 </div>
 
-{% if only %}<p class="only">Nur {{ only_label }}: {{ shown|length }} von {{ board.trips|length }} Vorg{{ board.trips|length|pluralize:"ang,ängen" }}. <a href="{% url 'lending:overview' %}">Alle zeigen</a></p>{% endif %}
-<div class="board">
+{% if only %}<p><a href="{% url 'lending:overview' %}">Alle Ausleihen anzeigen</a></p>
+{% endif %}<div class="board">
   <div class="trip board-head">
     <nav class="axis-nav" aria-label="Zeitachse">
-      <a class="button" href="?datum={{ previous|date:'Y-m-d' }}{% if only %}&amp;nur={{ only }}{% endif %}" aria-label="Zwei Wochen zurück">‹</a>
-      <a class="button" href="{% url 'lending:overview' %}">Heute</a>
-      <a class="button" href="?datum={{ next|date:'Y-m-d' }}{% if only %}&amp;nur={{ only }}{% endif %}" aria-label="Zwei Wochen weiter">›</a>
+      <a class="button" href="?datum={{ previous|date:'Y-m-d' }}{{ keep }}" aria-label="Zwei Wochen zurück">‹</a>
+      <a class="button" href="{% url 'lending:overview' %}{% if only %}?nur={{ only }}{% endif %}">Heute</a>
+      <a class="button" href="?datum={{ next|date:'Y-m-d' }}{{ keep }}" aria-label="Zwei Wochen weiter">›</a>
       <details class="month"{% if month.open %} open{% endif %}>
         <summary class="button">{% include "_icon.html" with name="calendar" %}Tag wählen</summary>
         <div class="month-box">
           <p>
-            <a class="button" href="?datum={{ axis.first|date:'Y-m-d' }}&amp;monat={{ month.previous|date:'Y-m-d' }}{% if only %}&amp;nur={{ only }}{% endif %}" aria-label="Voriger Monat">‹</a>
+            <a class="button" href="?datum={{ axis.first|date:'Y-m-d' }}&amp;monat={{ month.previous|date:'Y-m-d' }}{{ keep }}" aria-label="Voriger Monat">‹</a>
             <strong>{{ month.title }}</strong>
-            <a class="button" href="?datum={{ axis.first|date:'Y-m-d' }}&amp;monat={{ month.next|date:'Y-m-d' }}{% if only %}&amp;nur={{ only }}{% endif %}" aria-label="Nächster Monat">›</a>
+            <a class="button" href="?datum={{ axis.first|date:'Y-m-d' }}&amp;monat={{ month.next|date:'Y-m-d' }}{{ keep }}" aria-label="Nächster Monat">›</a>
           </p>
           <table>
             <thead><tr>{% for name in weekdays %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
             <tbody>
-            {% for week in month.weeks %}<tr>{% for day in week %}<td class="{% if not day.inside %}outside{% endif %}{% if day.shown %} shown{% endif %}"><a href="?datum={{ day.date|date:'Y-m-d' }}{% if only %}&amp;nur={{ only }}{% endif %}" aria-label="{{ day.date|date:'l, d.m.Y' }}"{% if day.today %} aria-current="date"{% endif %}>{{ day.date|date:"j" }}</a></td>{% endfor %}</tr>{% endfor %}
+            {% for week in month.weeks %}<tr>{% for day in week %}<td class="{% if not day.inside %}outside{% endif %}{% if day.shown %} shown{% endif %}"><a href="?datum={{ day.date|date:'Y-m-d' }}{{ keep }}" aria-label="{{ day.date|date:'l, d.m.Y' }}"{% if day.today %} aria-current="date"{% endif %}>{{ day.date|date:"j" }}</a></td>{% endfor %}</tr>{% endfor %}
             </tbody>
           </table>
         </div>

@@ -86,10 +86,6 @@ class Axis:
         starts = [self.first + number * WEEK for number in range(self.weeks_shown)]
         return [Week(start.isocalendar().week, start, start + 6 * DAY) for start in starts]
 
-    @property
-    def days(self) -> list[date]:
-        return [self.first + number * DAY for number in range(7 * self.weeks_shown)]
-
     def _x(self, day: date) -> float:
         return 100 * (day - self.first).days / (7 * self.weeks_shown)
 
@@ -100,7 +96,8 @@ class Axis:
 
     @property
     def day_lines(self) -> list[str]:
-        return [f"{self._x(day):.3f}%" for day in self.days if day.weekday()]
+        days = (self.first + number * DAY for number in range(1, 7 * self.weeks_shown))
+        return [f"{self._x(day):.3f}%" for day in days if day.weekday()]
 
     @property
     def week_lines(self) -> list[str]:

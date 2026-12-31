@@ -7,7 +7,6 @@ einzelne Teile einer Reservierung ausgegeben wurden.
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -24,7 +23,6 @@ class Phase:
     start: date
     end: date
     parts: int
-    names: str  # „2 × Klettergurt, Helm“
     today: date
     lane: Lane
 
@@ -38,27 +36,12 @@ class Phase:
         return max((self.today - self.end).days, 0) if self.lent else 0
 
     @property
-    def due_back(self) -> bool:
-        """Kommt heute zurück."""
-        return self.lent and self.end == self.today
-
-    @property
-    def awaits_pickup(self) -> bool:
-        """Reserviert und ab heute oder schon länger abzuholen."""
-        return not self.lent and self.start <= self.today <= self.end
-
-    @property
-    def late(self) -> str:
-        """„seit 3 Tagen“"""
-        return f"seit {self.days_late} Tag{'en' if self.days_late > 1 else ''}"
-
-    @property
     def note(self) -> str:
         """Der Status in Worten."""
         if self.days_late:
-            return f"überfällig {self.late}"
+            return f"überfällig seit {self.days_late} Tag{'en' if self.days_late > 1 else ''}"
         if self.lent:
-            return "heute zurück" if self.due_back else "unterwegs"
+            return "heute zurück" if self.end == self.today else "unterwegs"
         if self.end < self.today:
             return "nicht abgeholt"
         if self.start < self.today:
@@ -71,7 +54,7 @@ class Phase:
         if self.days_late:
             return "status-locked"
         if self.lent:
-            return "status-lent" if self.due_back else ""
+            return "status-lent" if self.end == self.today else ""
         return "status-lent" if self.start < self.today else "status-reserved"
 
 
@@ -91,16 +74,18 @@ class Trip:
     @property
     def may_check_out(self) -> bool:
         """Ausgeben steht wie an der Theke ab dem ersten Tag da; vorher geht es im Vorgang."""
-        return any(phase.awaits_pickup for phase in self.phases)
+        return any(
+            not phase.lent and phase.start <= phase.today <= phase.end for phase in self.phases
+        )
 
+    @property
+    def waiting(self) -> list[Phase]:
+        """Reserviert, aber nicht abgeholt, obwohl der erste Tag da oder schon vorbei ist."""
+        return [phase for phase in self.phases if not phase.lent and phase.start <= phase.today]
 
-# Auswahl in der Adresse (`nur`): Beschriftung und welche Phase zählt. Die Startseite (#237) zählt
-# mit denselben Regeln; so passt ihre Zahl immer zur Liste.
-FILTERS: dict[str, tuple[str, Callable[[Phase], bool]]] = {
-    "ueberfaellig": ("überfällig", lambda phase: phase.days_late > 0),
-    "abholen": ("abzuholen", lambda phase: phase.awaits_pickup),
-    "zurueck": ("heute zurück", lambda phase: phase.due_back),
-}
+    @property
+    def due_today(self) -> list[Phase]:
+        return [phase for phase in self.phases if phase.lent and phase.end == phase.today]
 
 
 @dataclass(frozen=True)
@@ -110,38 +95,36 @@ class Board:
     reserved: list[Trip]
 
     @property
+    def trips(self) -> list[Trip]:
+        return [*self.overdue, *self.out, *self.reserved]
+
+    @property
+    def pickups(self) -> list[Trip]:
+        """Zum Abholen wie an der Theke unter „Heute“: ab dem ersten Tag, am längsten zuerst."""
+        found = [trip for trip in self.trips if trip.waiting]
+        return sorted(found, key=lambda trip: min(phase.start for phase in trip.waiting))
+
+    @property
+    def returns(self) -> list[Trip]:
+        """Heute zurück; ein schon überfälliger Vorgang steht nur unter „Überfällig“."""
+        return [trip for trip in self.out if trip.due_today]
+
+    @property
     def trips_out(self) -> int:
         return len(self.overdue) + len(self.out)
 
     @property
     def parts_out(self) -> int:
-        return sum(phase.parts for trip in self.trips for phase in trip.phases if phase.lent)
-
-    @property
-    def trips(self) -> list[Trip]:
-        return [*self.overdue, *self.out, *self.reserved]
-
-    def only(self, chosen: str) -> "Board":
-        """Nur die Vorgänge, auf die der Filter (`FILTERS`) zutrifft."""
-        _, test = FILTERS[chosen]
-
-        def matching(trips: list[Trip]) -> list[Trip]:
-            return [trip for trip in trips if any(test(phase) for phase in trip.phases)]
-
-        return Board(matching(self.overdue), matching(self.out), matching(self.reserved))
-
-
-def _names(loans: list[Loan]) -> str:
-    """„2 × Klettergurt, Helm“"""
-    names = Counter(loan.part.name for loan in loans)
-    return ", ".join(
-        f"{count} × {name}" if count > 1 else name for name, count in sorted(names.items())
-    )
+        trips = [*self.overdue, *self.out]
+        return sum(phase.parts for trip in trips for phase in trip.phases if phase.lent)
 
 
 def _content(loans: list[Loan]) -> str:
     """„3 Teile: 2 × Klettergurt, Helm“; bei einem Teil nur sein Name."""
-    listed = _names(loans)
+    names = Counter(loan.part.name for loan in loans)
+    listed = ", ".join(
+        f"{count} × {name}" if count > 1 else name for name, count in sorted(names.items())
+    )
     return listed if len(loans) == 1 else f"{len(loans)} Teile: {listed}"
 
 
@@ -157,15 +140,7 @@ def spans(loan: Loan, today: date) -> list[tuple[str, date, date]]:
 def _phase(loans: list[Loan], axis: Axis) -> Phase:
     first = loans[0]
     lane = axis.lane(*spans(first, axis.today))
-    return Phase(
-        status=first.status,
-        start=first.start,
-        end=first.end,
-        parts=len(loans),
-        names=_names(loans),
-        today=axis.today,
-        lane=lane,
-    )
+    return Phase(first.status, first.start, first.end, len(loans), axis.today, lane)
 
 
 def _trip(loans: list[Loan], axis: Axis, rules: extensions.Limits | None) -> Trip:

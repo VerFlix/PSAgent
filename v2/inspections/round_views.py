@@ -235,13 +235,13 @@ def _announce_binder(request: HttpRequest) -> None:
 @requires(Right.INSPECT)
 @require_GET
 def round_mode(request: HttpRequest) -> HttpResponse:
-    """Prüfmodus: die offene Runde, sonst der Knopf zum Beginnen und was noch zu signieren ist.
+    """Prüfmodus: die offene Runde, sonst der Knopf zum Beginnen und die Runden ohne Signatur.
 
-    `ansicht=signieren` zeigt die Runden ohne Signatur auch, während schon die nächste läuft.
+    `?ansicht=signatur` zeigt die Runden ohne Signatur auch neben einer offenen Runde (#237).
     """
     actor = _actor(request)
     round_ = services.open_round(actor)
-    if round_ is not None and request.GET.get("ansicht") != "signieren":
+    if round_ is not None and request.GET.get("ansicht") != "signatur":
         rows = services.collected(round_)
         part = None
         if request.GET.get("ansicht") != "liste":
@@ -258,10 +258,9 @@ def round_mode(request: HttpRequest) -> HttpResponse:
         response = HttpResponse(headers={"HX-Redirect": reverse("inspections:round_mode")})
         patch_vary_headers(response, ["HX-Request"])
         return response
-    closed = services.unsigned_rounds(actor).annotate(
-        has_protocol=Exists(RoundProtocol.objects.filter(round=OuterRef("pk")))
-    )
-    context = {"round": None, "running": round_, "unsigned": closed}
+    protocols = RoundProtocol.objects.filter(round=OuterRef("pk"))
+    unsigned = services.unsigned_rounds(actor).annotate(has_protocol=Exists(protocols))
+    context = {"round": None, "open_round": round_, "unsigned": unsigned}
     return render(request, "inspections/round.html", context)
 
 

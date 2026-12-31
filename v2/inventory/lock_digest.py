@@ -29,10 +29,11 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
+from core.models import ChainLink
 from inventory import damage_photos
 from inventory.models import EventKind, LockDigestRun, LockDigestSetting, PartEvent
 from inventory.timeline import actor_name
-from mailer.digests import DigestError, absolute_link, clean_recipients, send_each
+from mailer.digests import DigestError, absolute_link, clean_recipients, day_start, send_each
 
 SETTINGS_URL = "inventory:lock_digest_settings"
 
@@ -132,16 +133,6 @@ def new_locks() -> list[Item]:
     ]
 
 
-def unsent(on: date) -> bool:
-    """Fehlt die Sammelmail vom Tag vor `on`, obwohl es davor schon neue Sperren gab (#237)?"""
-    setting, day = current(), on - timedelta(days=1)
-    if setting is None or not enabled() or timezone.localdate(setting.at) >= day:
-        return False
-    if LockDigestRun.objects.filter(day__gte=day).exists():
-        return False
-    return _new_events().filter(at__date__lt=day).exists()
-
-
 def _subject(count: int, on: date) -> str:
     noun = "neue Sperre" if count == 1 else "neue Sperren"
     return f"PSAgent: {count} {noun} ({on:%d.%m.%Y})"
@@ -187,3 +178,18 @@ def send_test(*, actor: User | None) -> int:
     )
     send_each("PSAgent: Testmail der Sammelmail zu neuen Sperren", body, addresses)
     return len(addresses)
+
+
+def stuck(on: date) -> bool:
+    """Kennt PSAgent seit vorgestern eine Sperre, die in keiner Mail stand? Im Zweifel nein (#237).
+
+    Es zählt der Zeitpunkt der Erfassung (Hash-Kette): Eine nacherfasste Sperre trägt das Datum
+    vom Papier.
+    """
+    before = day_start(on - timedelta(days=1))
+    setting = current()
+    if setting is None or not enabled() or setting.at >= before:
+        return False
+    keys = [str(pk) for pk in _new_events().values_list("pk", flat=True)]
+    links = ChainLink.objects.filter(table=PartEvent._meta.label, row_pk__in=keys)
+    return links.filter(at__lt=before).exists()

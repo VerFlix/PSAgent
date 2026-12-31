@@ -563,83 +563,86 @@ html:has(.part-check :checked) { scroll-padding-bottom: 7rem; }
   .filter-menus .drop-box { left: 0; }
 }
 
-/* Startseite (#237): Aufgaben, daneben die Prüfungen je Woche, darunter zwei Wochen. Sieben Aufgaben
-   passen auf einen Laptop mit 768 px. Entscheidend ist wieder der Platz, nicht das Fenster. */
-.start-page { container: start / inline-size; max-width: 84rem; }
-.start-page > .message { margin: 0.5rem 0 0; }
-.start-page h2 { margin: 0; font-size: 1.125rem; }
-.start-top { display: grid; gap: 0.75rem; align-items: start; margin: 0.75rem 0; }
-.start-top:empty { display: none; }
-.start-page .card { margin: 0; }
-.task-card { padding: 0; }
-.task-card > :is(h2, p) { margin: 0; padding: 0.6rem 1rem; }
-.task-card > p { padding-top: 0; }
-.tasks { margin: 0; padding: 0; list-style: none; }
-.tasks li { display: flex; gap: 0.75rem; align-items: center; padding: 0.4rem 1rem; border-top: 1px solid var(--border); }
-.task-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 0.5rem; }
-.tone-danger { color: var(--danger); background: var(--danger-bg); }
-.tone-warn { color: var(--warn); background: var(--warn-bg); }
-.tone-ok { color: var(--ok); background: var(--ok-bg); }
-.tone-info { color: var(--info); background: var(--info-bg); }
-.task-text { flex: 1 1 auto; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
-.task-text .hint { display: block; }
-.tasks form { margin: 0; }
-.tasks :is(button, .button) { flex: none; min-height: 2.25rem; margin: 0; padding: 0.25rem 0.85rem; font-size: 0.9375rem; line-height: 1.3; white-space: nowrap; }
-.due-card { padding: 0.6rem 1rem 0.75rem; }
-.due-card h2 { display: flex; flex-wrap: wrap; gap: 0 1rem; justify-content: space-between; }
-.due-weeks { margin: 0.35rem 0; padding: 0; list-style: none; }
-.due-weeks li { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 2.5rem; gap: 0.5rem; align-items: center; min-height: 2rem; }
-.due-weeks svg { width: 100%; height: 1rem; border-radius: 0 0.25rem 0.25rem 0; }
-.due-track { fill: var(--neutral-bg); }
-.due-bar { fill: var(--accent); }
-.due-late { fill: var(--danger); }
-.due-weeks b { text-align: right; font-variant-numeric: tabular-nums; }
-.due-card .button { justify-content: center; width: 100%; min-height: 2.25rem; }
-@container start (min-width: 60rem) { .start-top:has(.due-card) { grid-template-columns: minmax(0, 1fr) 21rem; } }
+/* Startseite (#237): Aufgaben links, Prüfungen je Woche rechts, darunter der Zeitstrahl. */
+.start, .fortnight { container-type: inline-size; }
+.start h2, .fortnight h2 { margin: 0; font-size: 1.125rem; }
+.start .card { margin-bottom: 0.75rem; padding: 0.75rem 1rem; }
+.start .card > .hint { margin-bottom: 0; }
+.message-title { margin: 0; font-size: 1rem; }
+.message > .plain { margin: 0.25rem 0; }
+.message > .hint { margin: 0; }
+.page-head + .start, .page-head + .fortnight, .page-head + .message { margin-top: 0.75rem; }
+.tasks, .mail, .days, .days ul { margin: 0; padding: 0; list-style: none; }
+.tasks { margin-top: 0.35rem; }
+.task { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 0.75rem; align-items: center; padding: 0.4rem 0; border-top: 1px solid var(--border); }
+.task:last-child { padding-bottom: 0; }
+.task-icon { display: flex; padding: 0.45rem; border-radius: 0.5rem; }
+.task-late { background: var(--danger-bg); color: var(--danger); }
+.task-soon { background: var(--warn-bg); color: var(--warn); }
+.task-pickup { background: var(--ok-bg); color: var(--ok); }
+.task-return { background: var(--info-bg); color: var(--info); }
+.task-text { min-width: 0; line-height: 1.35; }
+.task-text strong { display: block; overflow-wrap: anywhere; }
+.task-detail { display: block; overflow: hidden; color: var(--muted); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
+.task .button { padding: 0.2rem 0.75rem; }
+.task .button { min-height: 2.75rem; }
+@media (hover: hover) and (pointer: fine) { .task .button { min-height: 2.25rem; } }
+.weeks { width: 100%; margin-top: 0.35rem; border-collapse: collapse; }
+.weeks th { padding: 0.15rem 0.75rem 0.15rem 0; font-size: 0.9375rem; font-weight: 400; text-align: left; white-space: nowrap; }
+.weeks td { width: 100%; padding: 0; }
+.week { display: flex; gap: 0.75rem; align-items: center; }
+.week strong { min-width: 1.75rem; text-align: right; font-variant-numeric: tabular-nums; }
+.week-bar { flex: 1 1 0; width: 0; min-width: 0; height: 0.9rem; fill: var(--accent); }
+.week-bar.late { fill: var(--danger); }
+.weeks + p { margin: 0.6rem 0 0; }
+.start-side .button { width: 100%; justify-content: center; }
+.mail li { padding: 0.35rem 0; border-top: 1px solid var(--border); }
+.mail li:first-child { border-top: 0; }
+.mail .hint { display: block; }
+.mail + .message { margin: 0.35rem 0 0; }
 
-/* Zwei Wochen: breit eine Tabelle mit einer Spalte je Tag, schmal je Zeile eine Liste der Tage. */
-.fortnight { padding: 0; overflow: hidden; }
-.fortnight > :is(h2, p) { margin: 0; padding: 0.6rem 1rem; }
-.fortnight table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.fortnight :is(th, td) { padding: 0.15rem; border-top: 1px solid var(--border); vertical-align: top; text-align: left; }
-.fortnight thead td { width: 8rem; }
-.fortnight thead th { font-size: 0.9375rem; text-align: center; }
-.fortnight thead th span { display: block; color: var(--muted); font-size: 0.875rem; font-weight: 400; line-height: 1.2; }
-.fortnight :is(td, thead th) { border-left: 1px solid var(--border); }
-.fortnight :is(td, thead th):first-child { border-left: 0; }
-.fortnight tbody th { padding: 0.35rem 0 0.35rem 1rem; }
-.fortnight tbody th span { display: flex; gap: 0.35rem; align-items: center; }
-.fortnight tbody th .icon { width: 1.1rem; height: 1.1rem; }
-.fortnight .weekend { background: var(--outside-bg); }
-.fortnight tbody .today { background: var(--ok-bg); }
-.fortnight thead .today, .fortnight thead .today span { background: var(--accent); color: var(--on-accent); }
-.fortnight ul { margin: 0; padding: 0; list-style: none; }
-.fortnight .day-name { display: none; }
-.day-entry { margin-bottom: 0.2rem; padding: 0.1rem 0.1rem 0.1rem 0.3rem; border-left: 0.2rem solid var(--accent); border-radius: 0.2rem; background: var(--neutral-bg); font-size: 0.875rem; line-height: 1.25; }
-.day-entry.late { border-left-color: var(--danger); background: var(--danger-bg); }
-.day-entry :is(a, strong) { display: block; overflow: hidden; color: var(--fg); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.day-entry span { display: block; color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
-/* Bei einer EI zählt das Ende: umbrechen statt kürzen. */
-.day-eis .day-entry a { overflow-wrap: anywhere; white-space: normal; }
-.day-entry.late span { color: var(--danger); }
-.fortnight summary { font-size: 0.875rem; cursor: pointer; }
-@container start (max-width: 56rem) {
-  .fortnight thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .fortnight :is(table, tbody, tr, td) { display: block; }
-  .fortnight tbody th { display: block; padding: 0.5rem 1rem 0.25rem; }
-  .fortnight thead td { display: none; }
-  .fortnight tbody td { display: none; }
-  .fortnight tbody td:has(ul) { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0 0.5rem; padding: 0.35rem 1rem; border: 0; background: none; }
-  .fortnight .day-name { display: block; font-weight: 600; }
-  .fortnight details { grid-column: 2; }
-  .day-entry { display: flex; flex-wrap: wrap; gap: 0 0.75rem; }
+/* Zeitstrahl: Tage als Spalten. Ist dafür zu wenig Platz, stehen die Tage mit Einträgen
+   untereinander. */
+.days { margin-top: 0.5rem; }
+.day-name { margin: 0; }
+.day-labels, .day.empty:not(.today) { display: none; }
+.day { padding: 0.5rem 0; border-top: 1px solid var(--border); }
+.day-month { font-weight: 700; }
+.cell:not(:has(*)) { display: none; }
+.cell { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: baseline; margin-top: 0.25rem; }
+.cell-name { color: var(--muted); font-size: 0.875rem; }
+.days ul { display: grid; gap: 0.25rem; }
+.entry { display: block; padding: 0.35rem 0.5rem; border-left: 3px solid var(--line-strong); border-radius: 0.25rem; background: var(--bg); color: var(--fg); font-size: 0.875rem; line-height: 1.25; text-decoration: none; hyphens: auto; overflow-wrap: anywhere; }
+a.entry:hover { text-decoration: underline; }
+.cell-bag .entry { border-color: var(--accent); }
+.cell-return .entry { border-color: var(--info-line); }
+.cell-shield .entry { border-color: var(--warn-line); }
+.days .entry.late { border-color: var(--danger); background: var(--danger-bg); }
+.days summary { padding: 0.35rem 0.5rem; color: var(--accent); font-size: 0.875rem; cursor: pointer; }
+@container (min-width: 52rem) {
+  .days { display: grid; grid-auto-flow: column; grid-template-rows: auto repeat(3, minmax(3rem, auto)); grid-template-columns: 6.75rem repeat(14, minmax(0, 1fr)); }
+  .day, .day.empty:not(.today), .day-labels { display: contents; }
+  .day-name, .cell, .cell:not(:has(*)), .day-labels > span { display: block; min-width: 0; margin: 0; padding: 0.2rem; border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+  .day-name { border-top: 0; font-size: 0.875rem; line-height: 1.3; text-align: center; }
+  .day-name strong { display: block; font-size: 1rem; }
+  .day-labels > span { border-left: 0; }
+  .day-labels > span:first-child { border-top: 0; }
+  .day-labels > .cell-label { display: flex; gap: 0.35rem; align-items: start; padding: 0.35rem 0.2rem 0 0; font-size: 0.9375rem; }
+  .cell-label .icon { width: 1.15rem; height: 1.15rem; }
+  .day-month, .day-today, .cell-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .weekend > * { background: var(--neutral-bg); }
+  .today > .day-name { border-radius: 0.35rem 0.35rem 0 0; background: var(--accent); color: var(--on-accent); }
+  .today > .cell { background: var(--ok-bg); }
+  .entry, .days summary { padding: 0.15rem 0.35rem; font-size: 0.8125rem; }
+  .entry strong { display: block; }
 }
-/* Handy: Der Knopf steht unter dem Text und ist so breit wie er. */
-@container start (max-width: 36rem) {
-  .tasks li { flex-wrap: wrap; }
-  .task-text { flex-basis: 10rem; }
-  .tasks li > :is(form, .button) { flex: 1 0 100%; justify-content: center; min-height: 2.75rem; }
-  .tasks form button { width: 100%; min-height: 2.75rem; }
+@container (min-width: 60rem) {
+  .start-columns { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: 0 0.75rem; align-items: start; }
+}
+@media (max-width: 40rem) {
+  .task { grid-template-columns: auto minmax(0, 1fr); }
+  .task .button { grid-column: 1 / -1; justify-content: center; min-height: 2.75rem; margin-top: 0.4rem; }
+  .task-detail { white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* Zeitleiste je Teil */

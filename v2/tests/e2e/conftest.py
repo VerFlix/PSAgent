@@ -115,13 +115,12 @@ def sign_in(page: Page, site: str, role: Role = Role.LENDER, **fields: Any) -> U
     return user
 
 
-def go_by_menu(page: Page, label: str) -> None:
-    """Öffnet einen Punkt des Hauptmenüs; am Handy steht es hinter „Menü“."""
-    fold = page.locator("summary", has_text="Menü")
-    if fold.is_visible():
-        fold.click()
-    menu = page.get_by_role("navigation", name="Hauptmenü")
-    menu.get_by_role("link", name=label).click()
+def open_from_menu(page: Page, name: str) -> None:
+    """Geht über das Hauptmenü zu einer Seite; am Handy steht es hinter „Menü“."""
+    small = page.locator("summary", has_text="Menü")
+    if small.is_visible():
+        small.click()
+    page.get_by_role("navigation", name="Hauptmenü").get_by_role("link", name=name).click()
 
 
 def assert_fits_width(page: Page) -> None:
