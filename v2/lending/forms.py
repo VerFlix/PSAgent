@@ -27,11 +27,8 @@ class PeriodForm(forms.Form):
     def clean(self) -> dict[str, Any]:
         data = super().clean() or {}
         start, end = data.get("start"), data.get("end")
-        if start and end:
-            if end < start:
-                raise forms.ValidationError("„bis“ liegt vor „von“.")
-            if start < services.today():
-                raise forms.ValidationError("Der Zeitraum beginnt in der Vergangenheit.")
+        if start and end and (problem := services.period_problem(start, end)):
+            raise forms.ValidationError(problem)
         return data
 
 

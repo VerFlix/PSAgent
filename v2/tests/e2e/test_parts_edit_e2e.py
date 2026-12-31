@@ -104,7 +104,7 @@ def test_gal_for_marked_parts(page: Page, site: str, tmp_path: Path) -> None:
     page.goto(f"{site}/teile/")
     page.get_by_label("Gurt markieren").nth(0).check()
     page.get_by_label("Gurt markieren").nth(2).check()
-    page.get_by_role("button", name="GAL an markierte Teile").click()
+    page.get_by_role("button", name="GAL anhängen").click()
     expect(page.get_by_text("Markiert: 2 Teil(e)")).to_be_visible()
     page.get_by_label("GAL als PDF").set_input_files(str(pdf))
     page.get_by_label("Titel der GAL").fill("GAL Gurt")

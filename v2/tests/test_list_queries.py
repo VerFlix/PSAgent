@@ -88,6 +88,7 @@ def few_and_many(action: Callable[[], object]) -> tuple[int, int]:
         ("lending:calendar", True, "Klettergurt"),
         ("inspections:next_due", False, "DAV-HL-G-"),
         ("inventory:part_list", False, "klein.jpg"),  # mit Fotos (#221)
+        ("inventory:part_list", True, "ist gesperrt"),  # „frei von bis“ mit Gründen (#289)
         ("inventory:model_list", False, "Modell G"),  # Katalog (#224)
     ],
 )

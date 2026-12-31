@@ -164,6 +164,24 @@ def test_parity_20_availability_search(client: Client, busy: tuple[object, objec
     assert "ist im Zeitraum bereits vergeben" in rows
 
 
+@pytest.mark.parametrize("last", [-3, 1])
+def test_parity_20_availability_rejects_past_period(
+    last: int, client: Client, busy: tuple[object, object], lender: User
+) -> None:
+    """Sonst gälte ein Teil als frei, das erst danach ausgegeben wurde und noch unterwegs ist."""
+    client.force_login(lender)
+
+    page = html(
+        client,
+        "lending:calendar",
+        von=(TODAY - 5 * DAY).isoformat(),
+        bis=(TODAY + last * DAY).isoformat(),
+    )
+
+    assert "Der Zeitraum beginnt in der Vergangenheit." in page
+    assert ">frei<" not in page
+
+
 def test_parity_20_availability_rejects_reversed_period(client: Client, lender: User) -> None:
     client.force_login(lender)
 

@@ -82,8 +82,9 @@ def test_app_css_has_no_fixed_colors_outside_the_variables() -> None:
 
 
 def test_every_used_variable_exists() -> None:
-    known = set(variables()) | set(re.findall(r"--([\w-]+):", source("theke.css")))
-    used = set(re.findall(r"var\(--([\w-]+)", source("app.css") + source("theke.css")))
+    css = source("app.css") + source("theke.css")
+    known = set(re.findall(r"(?<![\w-])--([\w-]+):", css))
+    used = set(re.findall(r"var\(--([\w-]+)", css))
 
     assert used - known == set()
 

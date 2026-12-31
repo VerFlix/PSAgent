@@ -570,10 +570,10 @@ def test_list_offers_gal_for_marked_only_from_trainer_up(
     make_product("TST-G14")
     login(client, Role.LENDER)
     html = client.get(reverse("inventory:part_list")).content.decode()
-    assert 'name="teil"' in html and "GAL an markierte Teile" not in html
+    assert 'name="teil"' in html and "GAL anhängen" not in html
 
     login(client, Role.TRAINER)
-    assert "GAL an markierte Teile" in client.get(reverse("inventory:part_list")).content.decode()
+    assert "GAL anhängen" in client.get(reverse("inventory:part_list")).content.decode()
 
 
 # --- Parität 21: GAL im Browser ---

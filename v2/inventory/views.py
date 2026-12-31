@@ -89,7 +89,7 @@ def _parts() -> QuerySet[Part]:
 @requires(Right.VIEW_AVAILABILITY)
 @require_GET
 def part_list(request: HttpRequest) -> HttpResponse:
-    """Dichte Tabelle mit Filtern (#289); Rechenweg und Zählung in `inventory.listing`."""
+    """Tabelle mit Belegung und Filtern (#289); Rechenweg und Zählung in `inventory.listing`."""
     found = listing.build(request.GET.dict())
     show_photos = _actor(request).show_photos
     by_part = photos.photos_for(row.part for row in found.rows) if show_photos else {}
@@ -98,7 +98,9 @@ def part_list(request: HttpRequest) -> HttpResponse:
         "rows": [
             {"row": row, "part": row.part, "photo": by_part.get(row.part.pk)} for row in found.rows
         ],
+        "axis": found.axis,
         "may_create": has_right(request.user, Right.MANAGE_PARTS),
+        "may_inspect": has_right(request.user, Right.INSPECT),
     }
     return render(request, "inventory/part_list.html", context)
 

@@ -49,6 +49,19 @@ def today() -> date:
     return timezone.localdate()
 
 
+def period_problem(start: date, end: date) -> str:
+    """Warum [start, end] kein Zeitraum zum Suchen oder Reservieren ist; leer = in Ordnung.
+
+    Für Vergangenes sagt `unavailability_by_part` nichts Brauchbares: Ein Teil, das erst danach
+    ausgegeben wurde, wäre „frei“, obwohl es unterwegs ist.
+    """
+    if end < start:
+        return "„bis“ liegt vor „von“."
+    if start < today():
+        return "Der Zeitraum beginnt in der Vergangenheit."
+    return ""
+
+
 def overdue_bookings(on: date) -> int:
     """Zahl der Vorgänge mit ausgeliehenen Teilen, deren letzter Tag vor `on` lag (Zähler im Menü).
 

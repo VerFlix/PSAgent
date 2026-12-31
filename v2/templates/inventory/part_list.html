@@ -6,6 +6,7 @@
   <script src="{% static 'js/aufklappen.js' %}" defer></script>
   <script src="{% static 'js/foto.js' %}" defer></script>
   <script src="{% static 'js/einzelheiten.js' %}" defer></script>
+  <script src="{% static 'js/markieren.js' %}" defer></script>
 {% endblock %}
 {% block content %}
 <div class="page-head">
@@ -35,16 +36,18 @@
     {% if listing.filtered %}<li><a href="{% url 'inventory:part_list' %}">Filter aufheben</a></li>{% endif %}
   </ul>
   <div class="filter-menus">
+    {% include "inventory/_period_menu.html" %}
     {% if listing.kind.options.1 %}{% include "inventory/_filter_menu.html" with label="Art" filter=listing.kind %}{% endif %}
     {% if listing.size.options.1 %}{% include "inventory/_filter_menu.html" with label="Größe" filter=listing.size hint="Passt für: M–XL steht auch bei M, L und XL." %}{% endif %}
   </div>
 </nav>
+{% if listing.period_error %}<p class="error" role="alert">{{ listing.period_error }} Die Liste zeigt den Stand von heute.</p>{% endif %}
 
 {% if rows %}
 <div class="part-area"><div class="part-split">
 <form method="get" action="{% url 'inventory:part_export' %}">
 <div class="parts"><table class="list">
-  <thead><tr><th><span class="visually-hidden">markieren</span></th>{% if request.user.show_photos %}<th><span class="visually-hidden">Foto</span></th>{% endif %}<th>Teil</th><th>EI</th><th>Größe</th><th>Status heute</th><th>Prüfung bis</th><th class="part-more"><span class="visually-hidden">Einzelheiten</span></th></tr></thead>
+  <thead><tr><th class="check-all"><span class="visually-hidden">markieren</span><input type="checkbox" aria-label="Alle Teile der Liste markieren" class="check" data-check-all hidden></th>{% if request.user.show_photos %}<th><span class="visually-hidden">Foto</span></th>{% endif %}<th>Teil</th><th>EI</th><th>Größe</th><th>{{ listing.period|default:"Status heute" }}</th><th class="part-due">Prüfung bis</th><th class="part-lane"><span class="visually-hidden">Belegung</span>{% include "axis/_head.html" %}</th><th class="part-more"><span class="visually-hidden">Einzelheiten</span></th></tr></thead>
   <tbody>
   {% for entry in rows %}{% with row=entry.row part=entry.part photo=entry.photo %}
     <tr>
@@ -53,26 +56,39 @@
       <td class="part-name"><a href="{% url 'inventory:part_detail' part.pk %}">{{ part.name }}</a>{% if part.kind == "system" %} <span class="hint">System, {{ part.components.all|length }} Bauteil{{ part.components.all|length|pluralize:"e" }}</span>{% endif %}</td>
       <td class="part-ei">{% for component in part.components.all %}{% if forloop.first %}{{ component.ei }}{% else %}{% if forloop.counter == 2 %} <span class="hint" aria-hidden="true">+{{ forloop.revcounter }}</span>{% endif %}<span class="visually-hidden">, {{ component.ei }}</span>{% endif %}{% endfor %}</td>
       <td class="part-size">{{ row.sizes|join:", " }}</td>
-      <td class="part-status">{% for tag in row.tags %}<span class="status {{ tag.tone }}">{{ tag.text }}</span> {% endfor %}</td>
+      <td class="part-status">{% for tag in row.tags %}<span class="status {{ tag.tone }}">{{ tag.text }}</span> {% endfor %}{% if listing.period and row.reasons %}<span class="hint part-why">{{ row.reasons|join:", " }}</span>{% endif %}</td>
       <td class="part-due">{% if row.no_ppe %}keine PSA{% elif row.next_due %}<span class="part-label">Prüfung bis </span>{{ row.next_due|date:"d.m.Y" }}{% else %}<span class="part-label">Prüfung: </span>–{% endif %}</td>
+      <td class="part-lane"{% if row.bookings %} title="{% include "inventory/_bookings.html" %}"{% endif %}>{% include "axis/_lane.html" with lane=row.lane %}<span class="visually-hidden">{% include "inventory/_bookings.html" %}</span></td>
       <td class="part-more"><a href="{% url 'inventory:part_detail' part.pk %}" aria-label="Einzelheiten zu {{ part.name }}, EI {% include "inventory/_eis.html" %}">{% include "_icon.html" with name="next" %}</a></td>
     </tr>
   {% endwith %}{% endfor %}
   </tbody>
 </table></div>
-<p class="actions">
-  <button type="submit" name="format" value="csv">Markierte als CSV</button>
-  <button type="submit" name="format" value="pdf">Markierte als PDF</button>
-  {% if may_create %}<button type="submit" formaction="{% url 'inventory:gal_assign' %}">GAL an markierte Teile</button>
-  <button type="submit" formaction="{% url 'inventory:part_labels' %}">QR-Etiketten für markierte</button>{% endif %}
-</p>
-{% if may_create %}<p class="hint label-start"><span>QR-Etiketten: A4-Bogen mit 65 Etiketten 38 x 21,2 mm (z. B. Avery Zweckform 3666).</span>
-  <span><label for="label-start">Erstes freies Etikett auf dem Bogen</label>
-  <input id="label-start" name="start" type="number" min="1" max="65" value="1"></span></p>{% endif %}
+{# Leiste zu den markierten Teilen: zu sehen, sobald etwas markiert ist (app.css), auch ohne JavaScript. #}
+<div class="bulk-bar" role="group" aria-label="Markierte Teile">
+  <strong data-marked>Markierte Teile:</strong>
+  <button type="submit" name="format" value="csv">Als CSV</button>
+  <button type="submit" name="format" value="pdf">Als PDF</button>
+  {% if may_create %}<button type="submit" formaction="{% url 'inventory:gal_assign' %}">GAL anhängen</button>
+  <details class="drop drop-up">
+    <summary class="button">QR-Etiketten</summary>
+    <div class="drop-box label-box">
+      <p class="hint">A4-Bogen mit 65 Etiketten 38 x 21,2 mm (z. B. Avery Zweckform 3666).</p>
+      <p><label for="label-start">Erstes freies Etikett auf dem Bogen</label> <input id="label-start" name="start" type="number" min="1" max="65" value="1"></p>
+      <p><button type="submit" formaction="{% url 'inventory:part_labels' %}">Etiketten als PDF</button></p>
+    </div>
+  </details>{% endif %}
+  {# Der CSRF-Schlüssel hängt an diesem Knopf: Nur er wird mit abgeschickt, in den Adressen der übrigen steht er nicht. #}
+  {% if may_inspect and listing.values.status != "retired" %}<button type="submit" class="primary" formmethod="post" formaction="{% url 'inspections:parts_to_round' %}" name="csrfmiddlewaretoken" value="{{ csrf_token }}">In Prüfungsrunde legen</button>{% endif %}
+  <button type="reset" aria-label="Markierung aufheben" title="Markierung aufheben">{% include "_icon.html" with name="cross" %}</button>
+</div>
 </form>
 {# Klick auf eine Zeile holt die Einzelheiten hierher (einzelheiten.js), der Name führt zur Teileseite. #}
 <aside id="einzelheiten" class="card part-panel" aria-label="Einzelheiten zum Teil" hx-sync="this:replace" hidden></aside>
-</div></div>
+</div>
+{% include "axis/_legend.html" %}
+</div>
+<p class="visually-hidden" role="status" data-marked-status></p>
 {% else %}
 <p>Keine Teile gefunden.</p>
 {% endif %}

@@ -30,8 +30,12 @@ def board(tmp_path: Path) -> Any:
         yield
 
 
+# Mit Bindestrich: Der Zeitstempel steht als Base64 in der Mail, dort kommt „Kim“ auch zufällig vor.
+NAME = "Kim-Zeugin"
+
+
 def some_events(count: int = 2, detail: str = "Stempel") -> User:
-    user = User.objects.create_user(username="zeuge", first_name="Kim", role=Role.VIEWER)
+    user = User.objects.create_user(username="zeuge", first_name=NAME, role=Role.VIEWER)
     for n in range(count):
         AccountEvent.objects.create(
             user=user, kind=AccountEventKind.STAMP_CHANGED, detail=f"{detail} {n}"
@@ -101,7 +105,7 @@ def test_mail_and_file_hold_head_and_token_only(tsa: Authority, tmp_path: Path) 
     assert message.subject.endswith(f"Nummer {head.seq}")
     body = message.body
     assert head.head_hash in body and f"Nummer {head.seq}" in body
-    assert "Geheimer" not in body and "Kim" not in body  # keine Personendaten
+    assert "Geheimer" not in body and NAME not in body  # keine Personendaten
     command = "sudo /opt/psagent/v2/deploy/manage.sh kette_pruefen"
     assert f"{command} --kopf {head.seq}:{head.head_hash}" in body
     assert "uv run" not in body  # auf dem Server gibt es kein uv

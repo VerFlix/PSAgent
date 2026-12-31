@@ -198,8 +198,8 @@ def _availability(data: dict[str, Any], query: str) -> dict[str, Any] | None:
     start, end = data.get("von"), data.get("bis")
     if not start or not end:
         return None
-    if end < start:
-        return {"error": "„bis“ liegt vor „von“.", "rows": []}
+    if problem := services.period_problem(start, end):
+        return {"error": problem, "rows": []}
     found = search_parts(Part.objects.prefetch_related("components", "events"), query)
     parts = [part for part in found.order_by("name", "pk") if not part.is_retired()]
     reasons = services.unavailability_by_part(parts, start, end)

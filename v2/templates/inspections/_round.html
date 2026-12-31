@@ -1,7 +1,8 @@
 {# Der Abschnitt der Runde: ein Teil je Bildschirm oder „Alle Teile“ (#287). htmx tauscht ihn als Ganzes aus. #}
 {# `data-…` liest static/js/pruefmodus.js: die Adresse, das Teil und das gerade gespeicherte Teil. #}
 <section id="runde" data-url="{{ url }}" data-part="{{ part.pk|default:'' }}" data-saved="{{ saved.pk|default:'' }}">
-  {% if messages %}<ul class="messages" role="status">{% for message in messages %}<li class="message {{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
+  {# Auf der ganzen Seite stehen Meldungen schon oben (base.html). #}
+  {% if messages and request.headers.HX_Request %}<ul class="messages" role="status">{% for message in messages %}<li class="message {{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
   <div class="round-progress">
     <p><strong>{{ round }}</strong>{% if position %} · Teil {{ position }} von {{ total }}{% endif %}{% if total %} · {{ done }} von {{ total }} erfasst{% endif %}</p>
     {# Je Teil ein Abschnitt; bei sehr vielen Teilen wären sie zu schmal. #}

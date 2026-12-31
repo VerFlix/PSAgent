@@ -1,0 +1,13 @@
+{# Zeitraum für „Frei“ (#289); braucht `listing`. Die übrigen Filter bleiben, gezeigt werden freie Teile. #}
+<details class="drop" name="aufklappen"{% if listing.period_error %} open{% endif %}>
+  <summary class="button{% if listing.period %} chosen{% endif %}">{% if listing.period %}<span class="visually-hidden">Zeitraum: </span>{{ listing.period }}{% else %}Zeitraum{% endif %}</summary>
+  <form method="get" class="drop-box period-box">
+    {% for name, value in listing.values.items %}{% if name != "status" and name != "von" and name != "bis" %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}{% endfor %}
+    {% if listing.query %}<input type="hidden" name="q" value="{{ listing.query }}">{% endif %}
+    <input type="hidden" name="status" value="free">
+    <p><label for="von">Frei von</label> <input id="von" name="von" type="date" required value="{{ listing.period.start|date:'Y-m-d' }}"></p>
+    <p><label for="bis">bis</label> <input id="bis" name="bis" type="date" required value="{{ listing.period.end|date:'Y-m-d' }}"></p>
+    <p><button type="submit">Freie Teile zeigen</button></p>
+    {% if listing.period %}<p><a href="{{ listing.today_url }}">Zurück auf heute</a></p>{% endif %}
+  </form>
+</details>
