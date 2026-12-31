@@ -63,9 +63,10 @@ def next_due(request: HttpRequest) -> HttpResponse:
     data = form.cleaned_data if form.is_valid() else {}
     current = lending.today()
     first, limit = data.get("von"), data.get("bis")
+    overdue = data.get("schnell") == "ueberfaellig"
     if data.get("schnell") == "30":
         limit = current + timedelta(days=30)
-    elif data.get("schnell") == "ueberfaellig":
+    elif overdue:
         limit = current - timedelta(days=1)
 
     parts = search_parts(
@@ -84,7 +85,9 @@ def next_due(request: HttpRequest) -> HttpResponse:
         due = None if no_ppe else due_by_part[part.pk]
         if limit is not None and (no_ppe or (due is not None and due > limit)):
             continue
-        if first is not None and (due is None or due < first):
+        if due is None and (overdue or first is not None):
+            continue  # Ohne Termin ist nichts überfällig, auch wenn die erste Prüfung fehlt.
+        if first is not None and due is not None and due < first:
             continue
         rows.append(
             {
