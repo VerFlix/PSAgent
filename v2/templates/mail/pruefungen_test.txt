@@ -1,0 +1,8 @@
+{% autoescape off %}Das ist eine Testmail{% if club %} von PSAgent ({{ club }}){% else %} von PSAgent{% endif %}.
+
+An diese Adresse geht künftig jeden Montag eine Sammelmail, wenn PSA-Prüfungen überfällig sind, in
+den nächsten {{ lead_days }} Tagen fällig werden oder ein Teil noch nie geprüft wurde: mit Teil, EI
+und Datum, ohne Personen.
+
+Empfänger, Vorlauf und Schalter: {{ settings_link }}
+{% endautoescape %}

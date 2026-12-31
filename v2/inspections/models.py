@@ -537,3 +537,65 @@ class ResultPhotoErasure(PhotoErasure):
 
     def __str__(self) -> str:
         return f"{self.photo} gelöscht am {timezone.localtime(self.at):%d.%m.%Y}"
+
+
+# Vorlauf der Sammelmail in Tagen: mindestens eine Woche, sonst liefe eine Prüfung zwischen zwei
+# Mails ab, ohne dass sie vorher in einer stand.
+MIN_LEAD_DAYS, DEFAULT_LEAD_DAYS, MAX_LEAD_DAYS = 7, 30, 365
+
+
+class DueDigestSetting(AppendOnlyModel):
+    """Sammelmail zu fälligen PSA-Prüfungen an Vereinsadressen (#244): Schalter, Empfänger, Vorlauf.
+
+    Getrennt von den Sammelmails zu Ausleihen (#128) und Sperren (#141). Es gilt der jüngste
+    Eintrag; ohne Eintrag ist sie aus. Jede Änderung bestätigt der Admin mit dem YubiKey.
+    """
+
+    enabled = models.BooleanField("Sammelmail an")
+    recipients = models.JSONField("Empfänger", default=list, blank=True)
+    lead_days = models.PositiveSmallIntegerField("Vorlauf in Tagen", default=DEFAULT_LEAD_DAYS)
+    at = models.DateTimeField("Zeitpunkt", default=timezone.now)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="durch",
+    )
+
+    class Meta:
+        verbose_name = "Einstellung der Sammelmail zu Prüfungen"
+        verbose_name_plural = "Einstellungen der Sammelmail zu Prüfungen"
+        ordering = ("-at", "-id")
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(lead_days__gte=MIN_LEAD_DAYS, lead_days__lte=MAX_LEAD_DAYS),
+                name="inspections_duedigest_lead_days",
+            ),
+        )
+
+    def __str__(self) -> str:
+        state = "an" if self.enabled else "aus"
+        return f"Sammelmail zu Prüfungen {state} ({len(self.recipients)} Adressen)"
+
+
+class DueDigestRun(AppendOnlyModel):
+    """Eine erledigte Woche der Sammelmail zu fälligen Prüfungen (#244): nur Anzahlen.
+
+    Auch eine Woche, in der nichts anstand, bekommt einen Eintrag (0 Teile, 0 Empfänger). Fehlt er,
+    ist der Lauf am Montag ausgefallen oder gescheitert, und der nächste holt ihn nach.
+    """
+
+    week = models.DateField("Woche ab", unique=True)
+    parts = models.PositiveIntegerField("Teile")
+    recipients = models.PositiveSmallIntegerField("Empfänger")
+    at = models.DateTimeField("Zeitpunkt", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Woche der Sammelmail zu Prüfungen"
+        verbose_name_plural = "Wochen der Sammelmail zu Prüfungen"
+        ordering = ("-week",)
+
+    def __str__(self) -> str:
+        return f"Sammelmail zu Prüfungen, Woche ab {self.week:%d.%m.%Y}: {self.parts} Teile"
