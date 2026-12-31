@@ -293,16 +293,36 @@ def round_scan(request: HttpRequest, pk: int) -> HttpResponse:
 @require_POST
 def part_to_round(request: HttpRequest, part_pk: int) -> HttpResponse:
     """Von der Teileseite (etwa nach einem Scan mit der Kamera-App) in die offene Runde."""
-    actor = _actor(request)
     part = get_object_or_404(Part, pk=part_pk)
 
     def add() -> Part:
-        round_ = services.open_round(actor) or services.start_round(actor=actor)
-        services.collect(round_, part, actor=actor)
+        services.collect_all([part], actor=_actor(request))
         return part
 
     added = _run(request, add, "{result} zur Prüfungsrunde hinzugefügt.")
     return redirect(_url(part) if added else "inspections:round_mode")
+
+
+@requires(Right.INSPECT)
+@require_POST
+def parts_to_round(request: HttpRequest) -> HttpResponse:
+    """In der Teileliste markierte Teile in die offene Runde (#289), noch ohne Ergebnis."""
+    ids = [int(value) for value in request.POST.getlist("teil") if value.isdecimal()]
+    found = Part.objects.prefetch_related("events").in_bulk(ids)
+    if not found:
+        messages.error(request, "Bitte in der Liste mindestens ein Teil markieren.")
+        return redirect("inventory:part_list")
+    parts = [found[pk] for pk in dict.fromkeys(ids) if pk in found]  # wie in der Liste sortiert
+
+    def add() -> str:
+        new = services.collect_all(parts, actor=_actor(request))
+        text = "1 Teil" if new == 1 else f"{new or 'Keine neuen'} Teile"
+        known = len(parts) - new
+        return f"{text} in die Prüfungsrunde gelegt" + (
+            f", {known} {'lag' if known == 1 else 'lagen'} schon darin." if known else "."
+        )
+
+    return redirect(_url(None) if _run(request, add, "{result}") else "inventory:part_list")
 
 
 @requires(Right.INSPECT)

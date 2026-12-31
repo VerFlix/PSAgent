@@ -46,7 +46,7 @@ def rows(page: Page) -> Locator:
 
 
 def menu(page: Page, label: str) -> Locator:
-    """Aufklappbarer Filter „Art“ oder „Größe“ bzw. „Anlegen“."""
+    """Aufklappbares Feld: Filter („Zeitraum“, „Art“, „Größe“), „Anlegen“ oder „QR-Etiketten“."""
     return page.locator("details.drop").filter(has=page.locator("summary", has_text=label))
 
 
@@ -182,7 +182,7 @@ def test_list_on_devices(device_page: Page, site: str, stock: list[Part]) -> Non
 
     expect(rows(page)).to_have_count(5)
     assert_fits_width(page)
-    for label in ("Art", "Größe", "Anlegen"):
+    for label in ("Zeitraum", "Art", "Größe", "Anlegen"):
         menu(page, label).locator("summary").click()
         inside(page, menu(page, label).locator(".drop-box"))
         assert_fits_width(page)
@@ -203,12 +203,13 @@ def test_first_free_label_can_be_chosen(page: Page, site: str, stock: list[Part]
     page.goto(f"{site}/teile/")
 
     page.get_by_label("Klettergurt Beispielmodell verstellbar markieren").first.check()
+    menu(page, "QR-Etiketten").locator("summary").click()
     page.get_by_label("Erstes freies Etikett auf dem Bogen").fill("9")
     with (
         page.expect_request(re.compile(r"/teile/etiketten/")) as sent,
         page.expect_download() as download,
     ):
-        page.get_by_role("button", name="QR-Etiketten für markierte").click()
+        page.get_by_role("button", name="Etiketten als PDF").click()
 
     assert "start=9" in sent.value.url
     assert download.value.suggested_filename.endswith(".pdf")

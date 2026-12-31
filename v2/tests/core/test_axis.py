@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from core.axis import Axis, Strip
+from core.axis import Axis, Strip, parse_day
 
 DAY = timedelta(days=1)
 TODAY = date(2026, 12, 30)  # Mittwoch, KW 53
@@ -28,6 +28,12 @@ def test_a_chosen_day_is_in_the_first_week() -> None:
 @pytest.mark.parametrize("day", [date.min, date.max, date(1999, 12, 31), date(2100, 1, 1)])
 def test_senseless_days_show_today(day: date) -> None:
     assert Axis.around(TODAY, 5, day) == Axis.around(TODAY, 5)
+
+
+@pytest.mark.parametrize("value", ["", "morgen", "2026-02-30", "1999-12-31", "2100-01-01"])
+def test_only_sensible_days_from_the_address(value: str) -> None:
+    assert parse_day(value) is None
+    assert parse_day("2026-12-30") == TODAY
 
 
 def test_days_are_equally_wide() -> None:
@@ -69,3 +75,18 @@ def test_only_the_visible_part_of_several_bars_is_drawn() -> None:
 
     assert [strip.kind for strip in lane.strips] == ["late"]
     assert lane.earlier is None
+
+
+def test_strips_leave_out_what_is_not_in_sight() -> None:
+    axis = Axis.around(TODAY, 1, TODAY)
+    seen, before = ("lent", TODAY, TODAY), ("late", date(2026, 12, 1), date(2026, 12, 27))
+
+    assert [strip.kind for strip in axis.strips(before, seen)] == ["lent"]
+    assert axis.strips(before) == axis.strips() == ()
+
+
+def test_the_chosen_period_is_marked() -> None:
+    axis = Axis(date(2026, 12, 28), 1, TODAY, chosen=(TODAY, TODAY + DAY))
+
+    assert axis.wanted == (Strip("28.571%", "28.571%", "wanted"),)
+    assert Axis.around(TODAY, 1).wanted == ()

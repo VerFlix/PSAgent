@@ -104,14 +104,18 @@ def _content(loans: list[Loan]) -> str:
     return listed if len(loans) == 1 else f"{len(loans)} Teile: {listed}"
 
 
+def spans(loan: Loan, today: date) -> list[tuple[str, date, date]]:
+    """Balken einer Ausleihe auf der Zeitachse (#288), auch für die Teileliste (#289)."""
+    bar = (loan.status, loan.start, loan.end)
+    if loan.is_overdue(today):
+        # Schraffiert bis heute, darüber der vereinbarte Zeitraum.
+        return [("late", loan.start, today), bar]
+    return [bar]
+
+
 def _phase(loans: list[Loan], axis: Axis) -> Phase:
     first = loans[0]
-    bar = (first.status, first.start, first.end)
-    if first.is_overdue(axis.today):
-        # Schraffiert bis heute, darüber der vereinbarte Zeitraum.
-        lane = axis.lane(("late", first.start, axis.today), bar)
-    else:
-        lane = axis.lane(bar)
+    lane = axis.lane(*spans(first, axis.today))
     return Phase(first.status, first.start, first.end, len(loans), axis.today, lane)
 
 

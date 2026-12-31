@@ -20,6 +20,15 @@ WEEK = timedelta(days=7)
 EARLIEST, LATEST = date(2000, 1, 1), date(2099, 12, 31)
 
 
+def parse_day(value: str) -> date | None:
+    """Datum aus der Adresse; None bei allem, was kein sinnvolles Datum ist."""
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return day if EARLIEST <= day <= LATEST else None
+
+
 def monday(day: date) -> date:
     return day - day.weekday() * DAY
 
@@ -56,6 +65,7 @@ class Axis:
     first: date
     weeks_shown: int
     today: date
+    chosen: tuple[date, date] | None = None  # Zeitraum, den das Raster hervorhebt
 
     @classmethod
     def around(cls, today: date, weeks: int, day: date | None = None) -> "Axis":
@@ -98,6 +108,10 @@ class Axis:
         return [self._strip(week.last - DAY, week.last) for week in self.weeks]
 
     @property
+    def wanted(self) -> tuple[Strip, ...]:
+        return self.strips(("wanted", *self.chosen)) if self.chosen else ()
+
+    @property
     def now(self) -> str:
         """Mitte des heutigen Tages; leer, wenn er nicht im Ausschnitt liegt."""
         if not self.contains(self.today):
@@ -111,9 +125,13 @@ class Axis:
             return Lane(earlier=start)
         if start > self.last:
             return Lane(later=start)
-        return Lane(tuple(self._clipped(*span) for span in spans if self._visible(*span[1:])))
+        return Lane(self.strips(*spans))
 
-    def _visible(self, start: date, end: date) -> bool:
+    def strips(self, *spans: tuple[str, date, date]) -> tuple[Strip, ...]:
+        """Nur die Balken im Ausschnitt, ohne Hinweis auf die übrigen."""
+        return tuple(self._clipped(*span) for span in spans if self.shows(*span[1:]))
+
+    def shows(self, start: date, end: date) -> bool:
         return start <= self.last and end >= self.first
 
     def _clipped(self, kind: str, start: date, end: date) -> Strip:

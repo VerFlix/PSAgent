@@ -1,10 +1,11 @@
-{# Kopf der Zeitachse (core.axis, #288): Wochen und das Raster, das jede Zeile mit <use> wiederholt. Einmal je Seite; braucht `axis`. #}
+{# Kopf der Zeitachse (core.axis, #288): Wochen und das Raster, das jede Zeile mit <use> wiederholt. Einmal je Seite; braucht `axis`. Ein gewählter Zeitraum (`axis.chosen`) ist hinterlegt. #}
 <div class="axis-head" aria-hidden="true">
   {% for week in axis.weeks %}<span><strong>KW {{ week.number }}</strong> <span class="axis-days">{{ week.first|date:"d.m." }}<span class="axis-until">–{{ week.last|date:"d.m." }}</span></span></span>{% endfor %}
   <svg class="axis-defs" focusable="false">
     <defs>
       <g id="axis-grid">
         {% for strip in axis.weekends %}<rect class="axis-weekend" x="{{ strip.x }}" y="0" width="{{ strip.width }}" height="100%"/>{% endfor %}
+        {% for strip in axis.wanted %}<rect class="axis-wanted" x="{{ strip.x }}" y="0" width="{{ strip.width }}" height="100%"/>{% endfor %}
         {% for x in axis.day_lines %}<line class="axis-day" x1="{{ x }}" x2="{{ x }}" y1="0" y2="100%"/>{% endfor %}
         {% for x in axis.week_lines %}<line class="axis-week" x1="{{ x }}" x2="{{ x }}" y1="0" y2="100%"/>{% endfor %}
       </g>

@@ -2,6 +2,7 @@
 
 import re
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from django.db import connection
@@ -14,6 +15,9 @@ from accounts.models import Qualification, Role, User
 from inspections import services
 from inspections.models import InspectionRound, Outcome, RoundPart, RoundState
 from inspections.round_views import scanned_ei
+from inspections.services import next_inspection_due
+from inventory.models import EventKind, Part
+from inventory.services import record_event
 from tests.helpers import make_inspector
 from tests.html_forms import form_data
 from tests.inspections.conftest import MakePart, in_days
@@ -200,6 +204,139 @@ def test_part_page_adds_to_round(
     assert "Zur Prüfungsrunde hinzufügen" in page
     round_ = services.open_round(inspector)
     assert round_ is not None and services.pending_parts(round_) == [part]
+
+
+def put(client: Client, *parts: Part) -> Any:
+    """Knopf „In Prüfungsrunde legen“ der Teileliste."""
+    data = {"teil": [part.pk for part in parts], "start": "1"}
+    return client.post(reverse("inspections:parts_to_round"), data, follow=True)
+
+
+def test_marked_parts_go_into_a_new_round(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    """In der Reihenfolge der Liste, noch ohne Ergebnis; danach ist die ganze Runde zu sehen."""
+    first, second, third = make_part(), make_part(), make_part()
+    before = {part: (part.status(), next_inspection_due(part)) for part in (first, second, third)}
+
+    response = put(expert_client, third, first)
+
+    round_ = services.open_round(inspector)
+    assert round_ is not None and services.pending_parts(round_) == [third, first]
+    assert not round_.results.exists()
+    page = response.content.decode()
+    assert page.count("2 Teile in die Prüfungsrunde gelegt.") == 1
+    assert shown(page) == "" and str(third) in page
+    assert {part: (part.status(), next_inspection_due(part)) for part in before} == before
+
+
+def test_marked_parts_join_the_open_round_once(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    first, second, third = make_part(), make_part(), make_part()
+    round_ = services.start_round(actor=inspector)
+    services.collect(round_, second, actor=inspector)
+
+    page = put(expert_client, first, second, first).content.decode()
+    again = put(expert_client, first, second, third).content.decode()
+    nothing = put(expert_client, first, second).content.decode()
+
+    assert services.pending_parts(round_) == [second, first, third]
+    assert InspectionRound.objects.count() == 1
+    assert "1 Teil in die Prüfungsrunde gelegt, 1 lag schon darin." in page
+    assert "1 Teil in die Prüfungsrunde gelegt, 2 lagen schon darin." in again
+    assert "Keine neuen Teile in die Prüfungsrunde gelegt, 2 lagen schon darin." in nothing
+
+
+def test_marked_parts_go_in_all_or_none(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    """Ausgesonderte Teile gehören in keine Runde; dann beginnt auch keine leere."""
+    part, retired = make_part(), make_part()
+    record_event(retired, EventKind.RETIRED, actor=None, comment="Testgrund")
+
+    page = put(expert_client, part, retired).content.decode()
+
+    assert f"{retired} ist ausgesondert." in page
+    assert services.open_round(inspector) is None
+
+
+@pytest.mark.parametrize("values", [[], ["x"], ["²"], ["999999"], ["9" * 30]])
+def test_without_marked_parts_nothing_happens(
+    values: list[str], expert_client: Client, inspector: User
+) -> None:
+    response = expert_client.post(
+        reverse("inspections:parts_to_round"), {"teil": values}, follow=True
+    )
+
+    assert "mindestens ein Teil markieren" in response.content.decode()
+    assert services.open_round(inspector) is None
+
+
+def test_only_the_round_button_carries_the_csrf_key(inspector: User, make_part: MakePart) -> None:
+    """Die übrigen Knöpfe der Leiste rufen Adressen auf; dort soll der Schlüssel nicht stehen."""
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(inspector)
+    part, address = make_part(), reverse("inspections:parts_to_round")
+
+    page = client.get(reverse("inventory:part_list")).content.decode()
+    [form] = re.findall(
+        rf'<form method="get" action="{reverse("inventory:part_export")}">.*?</form>', page, re.S
+    )
+    [key] = re.findall(r'name="csrfmiddlewaretoken" value="(\w+)"', form)
+    [button] = re.findall(r"<button[^>]*csrfmiddlewaretoken[^>]*>", form)
+
+    assert 'formmethod="post"' in button and f'formaction="{address}"' in button
+    assert client.post(address, {"teil": part.pk}).status_code == 403
+    assert services.open_round(inspector) is None
+    assert client.post(address, {"teil": part.pk, "csrfmiddlewaretoken": key}).status_code == 302
+    assert services.open_round(inspector) is not None
+
+
+@pytest.mark.parametrize(
+    ("role", "qualified"),
+    [
+        (Role.ADMIN, False),
+        (Role.PPE_EXPERT, False),
+        (Role.TRAINER, True),
+        (Role.LENDER, False),
+        (Role.VIEWER, False),
+    ],
+)
+def test_marked_parts_need_a_valid_qualification(
+    role: Role, qualified: bool, client: Client, make_part: MakePart
+) -> None:
+    client.force_login(make_inspector(role=role, qualified=qualified))
+    part = make_part()
+
+    page = client.get(reverse("inventory:part_list")).content.decode()
+
+    assert put(client, part).status_code == put(client).status_code == 403
+    assert not InspectionRound.objects.exists() and not RoundPart.objects.exists()
+    assert "In Prüfungsrunde legen" not in page and "Als CSV" in page
+
+
+def test_expired_qualification_is_refused(client: Client, make_part: MakePart) -> None:
+    admin = make_inspector(role=Role.ADMIN, qualified=False)
+    today = timezone.localdate()
+    Qualification.objects.create(
+        user=admin, valid_from=today - timedelta(days=400), valid_until=today - timedelta(days=1)
+    )
+    client.force_login(admin)
+
+    assert put(client, make_part()).status_code == 403
+    assert not RoundPart.objects.exists()
+
+
+def test_retired_parts_are_not_offered_for_the_round(
+    expert_client: Client, make_part: MakePart
+) -> None:
+    record_event(make_part(), EventKind.RETIRED, actor=None, comment="Testgrund")
+
+    page = expert_client.get(reverse("inventory:part_list"), {"status": "retired"})
+
+    assert "Als CSV" in page.content.decode()
+    assert "In Prüfungsrunde legen" not in page.content.decode()
 
 
 def test_home_links_round_mode(expert_client: Client) -> None:

@@ -46,8 +46,6 @@
   {% endfor %}
 </div>
 
-<p class="axis-legend hint" aria-hidden="true">
-  <span><i class="key key-lent"></i>unterwegs</span> <span><i class="key key-late"></i>überfällig</span> <span><i class="key key-reserved"></i>reserviert</span> <span><i class="key key-now"></i>heute</span>
-</p>
+{% include "axis/_legend.html" %}
 <p class="hint"><a href="{% url 'lending:calendar' %}">Kalender</a> · E-Mail-Erinnerungen bei Überfälligkeit: {{ reminders_on|yesno:"an,aus" }}</p>
 {% endblock %}

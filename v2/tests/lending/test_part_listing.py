@@ -1,6 +1,7 @@
-"""Teileliste (#289): Filter mit Anzahl, Status von heute, keine Namen (Parität 4, 6)."""
+"""Teileliste (#289): Filter mit Anzahl, Status, Belegung, keine Namen (Parität 4, 6, 20)."""
 
 import re
+from datetime import date
 from html import unescape
 
 import pytest
@@ -125,6 +126,8 @@ def test_system_counts_for_each_of_its_kinds(db: None) -> None:
         {"art": "G", "q": "dav-hl"},
         {"groesse": "L", "status": "free"},
         {"status": "retired", "art": "H"},
+        {"von": "2026-10-19", "bis": "2026-10-20"},
+        {"von": "2026-10-19", "bis": "2026-10-20", "status": "free", "art": "H", "q": "helm"},
     ],
 )
 def test_every_number_matches_the_list_behind_it(
@@ -270,6 +273,163 @@ def test_system_names_its_components(client: Client) -> None:
     assert "TST-B1 +3" in text
 
 
+# --- Belegung der nächsten vier Wochen ---
+
+
+def booked(rows: list[listing.Row], stock: Stock) -> dict[str, tuple[list[str], list[str]]]:
+    """Je belegtem Teil die Texte und die Arten der Balken."""
+    by_part = {part.pk: name for name, part in stock.items()}
+    return {
+        by_part[row.part.pk]: (
+            [entry.text for entry in row.bookings],
+            [strip.kind for strip in row.lane.strips],
+        )
+        for row in rows
+        if row.bookings or row.lane.strips
+    }
+
+
+def test_bookings_of_the_next_four_weeks(stock: Stock) -> None:
+    found = listing.build({})
+
+    assert (found.axis.first, found.axis.last) == (date(2026, 10, 12), date(2026, 11, 8))
+    assert booked(found.rows, stock) == {
+        "unterwegs": (["unterwegs 14.10.–18.10."], ["lent"]),
+        "vorab": (["unterwegs 16.10.–20.10."], ["lent"]),
+        "reserviert": (["reserviert 15.10.–17.10."], ["reserved"]),
+        # Schraffiert bis heute, darüber der vereinbarte Zeitraum.
+        "ueberfaellig": (["überfällig seit 13.10."], ["late", "lent"]),
+    }
+
+
+def test_only_bookings_in_sight(borrower: Borrower, lender: User, make_part: MakePart) -> None:
+    """Mehrere je Teil, älteste zuerst; was nach den vier Wochen beginnt, fehlt."""
+    part, later = make_part(), make_part()
+    last = date(2026, 11, 8)
+    reserve(borrower, [part], last, last + 5 * DAY, actor=lender)
+    lend(borrower, [part], TODAY, TODAY + DAY, **checkout_kwargs(lender))
+    reserve(borrower, [later], last + DAY, last + 5 * DAY, actor=lender)
+
+    shown = {row.part: [entry.text for entry in row.bookings] for row in listing.build({}).rows}
+
+    assert shown == {part: ["unterwegs 15.10.–16.10.", "reserviert 08.11.–13.11."], later: []}
+
+
+def test_page_shows_bookings_as_bars_and_as_text(client: Client, stock: Stock) -> None:
+    client.force_login(make_inspector(role=Role.VIEWER, qualified=False))
+
+    page = client.get(LIST, {"art": "H", "status": "lent"}).content.decode()
+
+    [row] = [row for row in page.split("<tr") if f'value="{stock["unterwegs"].pk}"' in row]
+    assert 'title="unterwegs 14.10.–18.10."' in row
+    assert '<span class="visually-hidden">unterwegs 14.10.–18.10.</span>' in row
+    assert 'class="bar bar-lent"' in row
+    assert page.count('id="axis-grid"') == 1
+
+
+# --- Frei im Zeitraum ---
+
+PERIODS = [
+    (TODAY, TODAY),
+    (TODAY + DAY, TODAY + 3 * DAY),
+    (TODAY + 4 * DAY, TODAY + 5 * DAY),
+    (TODAY + 30 * DAY, TODAY + 400 * DAY),  # über die nächste Prüfung hinaus
+]
+
+
+def span(start: date, end: date) -> dict[str, str]:
+    return {"von": start.isoformat(), "bis": end.isoformat()}
+
+
+@pytest.mark.parametrize("period", PERIODS)
+@pytest.mark.parametrize("query", ["", "helm"])
+def test_free_in_a_period_is_what_the_calendar_finds(
+    period: tuple[date, date], query: str, client: Client, stock: Stock
+) -> None:
+    client.force_login(make_inspector(role=Role.VIEWER, qualified=False))
+    params = {**span(*period), "q": query}
+
+    calendar = client.get(reverse("lending:calendar"), params).context["availability"]["rows"]
+    everything = client.get(LIST, params).context["rows"]
+    free = client.get(LIST, {**params, "status": "free"}).context["rows"]
+
+    expected = {row["part"]: list(row["reasons"]) for row in calendar}
+    assert expected
+    assert {entry["part"]: list(entry["row"].reasons) for entry in everything} == expected
+    assert {entry["part"] for entry in free} == {
+        part for part, reasons in expected.items() if not reasons
+    }
+
+
+def test_period_replaces_the_status_of_today_and_names_the_reason(
+    client: Client, stock: Stock
+) -> None:
+    client.force_login(make_inspector(role=Role.VIEWER, qualified=False))
+
+    page = client.get(LIST, span(TODAY + 4 * DAY, TODAY + 5 * DAY)).content.decode()
+
+    assert ">19.10.–20.10.2026</th>" in page and "Status heute" not in page
+    assert re.search(r"Helm DAV-HL-H-1 frei ", row_of(page, stock["unterwegs"]))
+    assert "nicht frei ist im Zeitraum bereits vergeben" in row_of(page, stock["vorab"])
+    assert "nicht frei ist gesperrt" in row_of(page, stock["gesperrt"])
+    assert "unterwegs bis" not in page
+
+
+def test_axis_starts_with_the_period(stock: Stock) -> None:
+    found = listing.build(span(date(2026, 12, 30), date(2027, 1, 2)))
+
+    assert found.axis.first == date(2026, 12, 28)
+    assert [strip.kind for strip in found.axis.wanted] == ["wanted"]
+    assert str(found.period) == "30.12.2026–02.01.2027"
+    assert booked(found.rows, stock) == {}
+    assert listing.build({}).axis.wanted == ()
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({"von": "2026-10-20", "bis": "2026-10-19"}, "„bis“ liegt vor „von“."),
+        (span(TODAY - 5 * DAY, TODAY - 3 * DAY), "Der Zeitraum beginnt in der Vergangenheit."),
+        (span(TODAY - DAY, TODAY + DAY), "Der Zeitraum beginnt in der Vergangenheit."),
+        ({"von": "2026-10-20"}, "bitte „von“ und „bis“ angeben"),
+        ({"bis": "2026-10-20"}, "bitte „von“ und „bis“ angeben"),
+        ({"von": "20.10.2026", "bis": "2026-10-21"}, "bitte „von“ und „bis“ angeben"),
+        ({"von": "0001-01-01", "bis": "9999-12-31"}, "bitte „von“ und „bis“ angeben"),
+    ],
+)
+def test_senseless_period_shows_today_and_says_so(
+    params: dict[str, str], message: str, client: Client, stock: Stock
+) -> None:
+    client.force_login(make_inspector(role=Role.VIEWER, qualified=False))
+
+    page = client.get(LIST, {**params, "status": "free"})
+
+    text = page.content.decode()
+    assert message in text and "Die Liste zeigt den Stand von heute." in text
+    assert "Status heute" in text
+    assert [entry["row"] for entry in page.context["rows"]] == listing.build(
+        {"status": "free"}
+    ).rows
+
+
+def test_period_keeps_the_other_filters(client: Client, stock: Stock) -> None:
+    """Suche und Zeitraum nehmen die gewählten Filter mit; zurück auf heute geht einzeln."""
+    client.force_login(make_inspector(role=Role.VIEWER, qualified=False))
+    params = {"art": "H", "q": "helm", "status": "lent", **span(TODAY, TODAY + DAY)}
+
+    page = client.get(LIST, params).content.decode()
+
+    [search] = re.findall(r'<form method="get" class="list-search".*?</form>', page, re.DOTALL)
+    [period] = re.findall(r'<form method="get" class="drop-box.*?</form>', page, re.DOTALL)
+    for name in ("art", "status", "von", "bis"):
+        assert f'<input type="hidden" name="{name}" value="{params[name]}">' in search
+    for name, value in {"art": "H", "q": "helm", "status": "free"}.items():
+        assert period.count(f'<input type="hidden" name="{name}" value="{value}">') == 1
+    assert period.count('name="status"') == period.count('name="von"') == 1
+    assert 'value="2026-10-15"' in period and 'value="2026-10-16"' in period
+    assert "?q=helm&status=lent&art=H" in unescape(period)
+
+
 # --- Seite ---
 
 
@@ -277,9 +437,17 @@ def test_list_names_nobody(client: Client, stock: Stock) -> None:
     """Jede Rolle sieht die Liste; wer ein Teil hat, steht auf keiner Seite davon."""
     for role in (Role.VIEWER, Role.ADMIN):
         client.force_login(make_inspector(role=role, qualified=False))
-        for params in ({}, {"status": "lent"}, {"q": "Kim"}, {"q": "Beispiel"}):
+        for params in (
+            {},
+            {"status": "lent"},
+            {"q": "Kim"},
+            {"q": "Beispiel"},
+            {"von": "2026-10-14", "bis": "2026-10-20"},
+        ):
             page = client.get(LIST, params).content.decode()
             [table] = re.findall(r"<main.*</main>", page, re.DOTALL)
+            if "q" not in params:  # auch nicht im Quelltext, etwa an den Balken
+                assert not re.search("Kim|Teststraße|example.org|Testperson", table)
             text = unescape(re.sub(r"<[^>]+>", " ", table))
             assert "Teile filtern" in table
             assert not re.search("Kim|Teststraße|example.org|Testperson", text)

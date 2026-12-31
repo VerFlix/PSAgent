@@ -112,10 +112,19 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   können also darauf verlinken. Gerechnet wird in `inventory/listing.py`: Die Zahl am Filter zählt
   genau die Liste, die er öffnet, zusammen mit den übrigen Filtern. „Frei“ ist, was die Verleihregel
   für heute nicht beanstandet; ein gesperrtes Teil mit fälliger Prüfung steht unter beiden Filtern.
-  Von einer Ausleihe zeigt die Liste nur den Tag, nie die Person.
+  Von einer Ausleihe zeigt die Liste nur die Tage, nie die Person.
+  Die Spalte „Belegung“ zeigt die laufende Woche und die drei danach mit der Zeitachse der Ausleihen
+  (`core/axis.py`), ab 1088 px Breite für die Liste. Mit `von=JJJJ-MM-TT&bis=JJJJ-MM-TT` (Filter
+  „Zeitraum“) gelten „Frei“ und die Statusspalte für diesen Zeitraum, wie die Suche im Kalender:
+  Nicht freie Teile nennen den Grund. Die übrigen Filter meinen weiter heute.
+  Vergangene Zeiträume weisen beide ab, wie das Reservieren (`period_problem()` in
+  `lending/services.py`).
+  Sind Teile markiert, erscheint unten eine Leiste: Export als CSV oder PDF, ab Trainer/Materialwart
+  GAL anhängen und QR-Etiketten, mit gültiger Sachkunde „In Prüfungsrunde legen“. Das setzt die
+  Teile auf die Liste der offenen Runde (sonst beginnt eine), alle oder keins, noch ohne Ergebnis.
   Ein Klick auf eine Zeile oder Enter auf ihrem Pfeil öffnet rechts die Einzelheiten: Foto, Status,
   Angaben, GAL, Dokumente und die neuesten fünf Einträge der Zeitleiste. Der Name führt zur ganzen
-  Teileseite, dort stehen auch alle Formulare. Das geht ab 960 px Breite für die Liste, also am PC;
+  Teileseite, dort stehen auch alle Formulare. Das geht ab 1024 px Breite für die Liste, also am PC;
   auf Handy, Tablet und Theke-Gerät und ohne JavaScript bleibt es bei der Teileseite. `teil=<Nr.>`
   in der Adresse öffnet die Einzelheiten gleich. Technisch ist es dieselbe Adresse: Auf eine
   htmx-Anfrage antwortet `/teile/<Nr.>/` nur mit dem Ausschnitt.
