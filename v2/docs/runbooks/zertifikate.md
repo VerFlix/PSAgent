@@ -113,40 +113,108 @@ Beide erzeugen Dateien mit denselben Namen.
    openssl x509 -in zertifikat.pem -noout -fingerprint -sha256
    ```
 
-## 3. YubiKey als Passkey des Admins (einmalig, #95)
+## 3. YubiKey zum Anmelden: Admin und PSA-Sachkundige (#95, #96)
 
-Jede Änderung in der Nutzerverwaltung bestätigt der Admin mit einem YubiKey. Dafür zählt nur ein
-Passkey, dessen Herstellerbescheinigung (FIDO-Attestation) von Yubico stammt:
+Admin und PSA-Sachkundige melden sich **nur mit einem YubiKey** an; ein Passkey auf dem Handy
+reicht nicht. Mit demselben YubiKey bestätigt der Admin jede Änderung in der Nutzerverwaltung.
+Der YubiKey zählt erst, wenn beides stimmt:
 
-1. Die Wurzeln der FIDO-Bescheinigung aus den in Abschnitt 1 geladenen und geprüften Dateien
-   zusammenstellen. Welche Wurzel ein YubiKey braucht, hängt von der Firmware ab. Laut Yubico
-   kann man alle eintragen. Dazu kommen die Zwischenzertifikate:
+- **bescheinigt:** Die Herstellerbescheinigung (FIDO-Attestation) stammt von Yubico. Das prüft
+  der Server beim Einrichten.
+- **freigegeben:** den ersten YubiKey eines Kontos auf dem Server, jeden weiteren mit einem schon
+  freigegebenen. So kann niemand mit einer übernommenen Sitzung einen eigenen unterschieben.
+
+Maßgeblich ist die Rolle, nicht die gültige Sachkunde. Alle anderen Rollen nutzen weiter jeden
+Passkey oder ihr Passwort.
+
+### 3.1 Wurzelzertifikate eintragen (einmalig)
+
+Die Wurzeln der FIDO-Bescheinigung aus den in Abschnitt 1 geladenen und geprüften Dateien
+zusammenstellen. Welche Wurzel ein YubiKey braucht, hängt von der Firmware ab. Laut Yubico
+kann man alle eintragen. Dazu kommen die Zwischenzertifikate:
+
+```bash
+cd /tmp/yubico
+cat yubico-fido-ca-1.pem yubico-fido-ca-2.pem yubico-ca-1.pem yubico-intermediate.pem \
+    > yubico-fido-ca.pem
+sudo install -m 644 yubico-fido-ca.pem /etc/psagent/certs/yubico-fido-ca.pem
+```
+
+Pfad in `PSAGENT_YUBICO_FIDO_CA_PATH` eintragen, danach die Container neu erstellen
+(`server-einrichten.md`, Schritt 5.2). Fehlt die Einstellung, lässt sich für Admin und
+PSA-Sachkundige kein YubiKey einrichten. Schon freigegebene YubiKeys melden weiter an.
+
+### 3.2 Ersten YubiKey einrichten und freigeben
+
+1. Einrichtungslink ausstellen: Nutzerverwaltung → Person → „Neuen Einrichtungslink ausstellen“,
+   oder auf dem Server:
 
    ```bash
-   cd /tmp/yubico
-   cat yubico-fido-ca-1.pem yubico-fido-ca-2.pem yubico-ca-1.pem yubico-intermediate.pem \
-       > yubico-fido-ca.pem
-   sudo install -m 644 yubico-fido-ca.pem /etc/psagent/certs/yubico-fido-ca.pem
+   sudo /opt/psagent/v2/deploy/manage.sh passkey_einrichtung <Benutzername>
    ```
 
-   Pfad in `PSAGENT_YUBICO_FIDO_CA_PATH` eintragen.
-2. Unter „Konto“ den YubiKey als Passkey einrichten. Der Browser fragt, ob die Website Marke
-   und Modell des Schlüssels sehen darf: zulassen. Ein schon vorher eingerichteter Passkey zählt
-   nicht; dann denselben YubiKey noch einmal einrichten (z. B. „YubiKey 1 (bescheinigt)“).
-3. Den ersten YubiKey auf dem Server freigeben. Erst dann bestätigt er Änderungen; so kann
-   niemand mit einer übernommenen Sitzung einen eigenen YubiKey unterschieben:
+2. Die Person öffnet den Link und richtet ihren YubiKey ein. Fragt der Browser, ob die Website
+   Marke und Modell des Schlüssels sehen darf: zulassen. Kommt keine Bescheinigung an, lehnt der
+   Server ab, und der Link bleibt gültig.
+3. Auf dem Server freigeben. Vorher ist keine Anmeldung möglich:
 
    ```bash
    sudo /opt/psagent/v2/deploy/manage.sh yubikey_freigeben <Benutzername>   # zeigt die Kandidaten
    sudo /opt/psagent/v2/deploy/manage.sh yubikey_freigeben <Benutzername> --passkey <Nummer>
    ```
 
-   Nur den Passkey freigeben, den man eben selbst eingerichtet hat (Bezeichnung und Uhrzeit).
-4. Den Reserve-YubiKey unter „Konto“ einrichten. Dabei fragt der Browser zuerst den schon
-   freigegebenen YubiKey; der neue ist dann gleich freigegeben.
+   Nur freigeben, was die Person eben selbst eingerichtet hat: Bezeichnung und Uhrzeit mit ihr
+   abgleichen.
 
-Ohne freigegebenen YubiKey geht in der Nutzerverwaltung keine Änderung; dann bleiben nur die
-Verwaltungsbefehle auf dem Server.
+Nach einem **Rollenwechsel** zu Admin oder PSA-Sachkundig gilt dasselbe: Die Sitzungen der Person
+enden, ihre bisherigen Passkeys zählen nicht mehr. War es derselbe YubiKey, richtet sie ihn über
+den Link noch einmal ein. Der alte Eintrag lässt sich danach unter „Konto“ widerrufen.
+
+### 3.3 Zweiten YubiKey als Reserve anmelden
+
+Jedes dieser Konten braucht zwei YubiKeys. Mit dem ersten anmelden, dann „Konto“ → Bezeichnung
+(z. B. „YubiKey 2, Reserve“) → „Passkey hinzufügen“. Der Browser fragt zuerst den schon
+freigegebenen YubiKey, dann den neuen; der neue ist gleich freigegeben. Einmal mit der Reserve
+anmelden und sie getrennt vom ersten aufbewahren.
+
+Den letzten freigegebenen YubiKey kann man im eigenen Konto nicht widerrufen.
+
+### 3.4 YubiKey verloren
+
+- **Reserve vorhanden:** mit ihr anmelden, den verlorenen unter „Konto“ widerrufen, einen neuen
+  als Reserve einrichten (3.3).
+- **Keine Reserve, ein anderer Admin ist da:** Er widerruft den verlorenen YubiKey in der
+  Nutzerverwaltung (bei anderen Personen geht das auch mit dem letzten), dann 3.2.
+- **Keine Reserve, kein anderer Admin:** 3.2 mit den Befehlen auf dem Server, danach den
+  verlorenen unter „Konto“ widerrufen. Nötig ist nur der Zugang zum Server per SSH.
+
+Das Signaturzertifikat auf dem verlorenen YubiKey extra widerrufen (Abschnitt 5).
+
+### 3.5 Vor dem Einspielen von #96 (einmalig)
+
+Mit dem Einspielen enden die laufenden Sitzungen aller Admins und PSA-Sachkundigen. Danach zählt
+nur noch ein freigegebener YubiKey. Vorher:
+
+1. SSH-Zugang zum Server prüfen; er ist der Notweg, falls ein YubiKey fehlt.
+2. 3.1 erledigen. Diese Ausgabe darf nicht leer sein und muss die Zertifikate zeigen:
+
+   ```bash
+   cd /opt/psagent/v2/deploy
+   sudo docker compose --env-file /etc/psagent/image.env exec app \
+       sh -c 'head -n 2 "$PSAGENT_YUBICO_FIDO_CA_PATH"'
+   ```
+
+3. Für jedes aktive Konto mit Rolle Admin oder PSA-Sachkundig: Steht in der Nutzerverwaltung bei
+   einem Passkey „(YubiKey, bescheinigt)“? Wenn ja, `yubikey_freigeben <Benutzername>` aufrufen
+   und noch nicht freigegebene freigeben. „Keine bescheinigten YubiKeys ohne Freigabe“ heißt
+   dann: schon freigegeben.
+4. Hat ein Konto keinen bescheinigten YubiKey, nach dem Einspielen 3.2 ausführen. Vorher geht es
+   mit einem schon als Passkey eingetragenen YubiKey nicht: Die alte Version lässt denselben
+   Schlüssel nicht ein zweites Mal zu.
+
+Danach: anmelden und unter „Nutzer verwalten“ nachsehen, bei wem „kein freigegebener YubiKey“
+steht. Die Version bringt keine Migration mit; zurück geht es wie in `server-einrichten.md`,
+Abschnitt 8.
 
 ## 4. Aufnehmen (Admin)
 

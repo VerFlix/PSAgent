@@ -12,7 +12,7 @@
       <td><a href="{% url 'accounts:user_detail' account.pk %}">{{ account.get_full_name|default:account.username }}</a></td>
       <td>{{ account.username }}</td>
       <td>{{ account.get_role_display }}</td>
-      <td>{{ account.active|length }}</td>
+      <td>{{ account.active|length }}{% if account.is_active and account.requires_yubikey and not account.approved_yubikeys %} <span class="hint">(kein freigegebener YubiKey)</span>{% endif %}</td>
       <td>{% if account.is_active %}aktiv{% else %}deaktiviert{% endif %}</td>
     </tr>
   {% endfor %}

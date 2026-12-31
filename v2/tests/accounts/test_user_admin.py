@@ -30,6 +30,7 @@ from accounts.services import (
 )
 from core.append_only import AppendOnlyError
 from tests.accounts.conftest import MakeUser
+from tests.yubikey_client import give_yubikey
 
 pytestmark = pytest.mark.django_db
 
@@ -430,12 +431,13 @@ def test_only_admin_revokes_passkeys_of_others(role: Role, make_user: MakeUser) 
 
 
 def test_admin_keeps_own_last_passkey(admin: User) -> None:
-    """Sonst sperrte sich der Admin aus; mit einem zweiten Passkey geht es."""
-    first = _passkey(admin, "YubiKey 1")
+    """Sonst sperrte sich der Admin aus; mit einem zweiten YubiKey geht es."""
+    give_yubikey(admin)
+    first = admin.passkeys.get()
 
-    with pytest.raises(AccountError, match="letzter Passkey"):
+    with pytest.raises(AccountError, match="letzte freigegebene YubiKey"):
         revoke_passkey(first, actor=admin, reason="Test")
-    _passkey(admin, "YubiKey 2")
+    give_yubikey(admin)
     revoke_passkey(first, actor=admin, reason="Schlüssel verloren")
 
     first.refresh_from_db()

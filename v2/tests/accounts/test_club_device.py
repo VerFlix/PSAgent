@@ -18,7 +18,7 @@ from accounts.enrollment import create_token
 from accounts.models import ClubDevice, EnrollmentToken, Passkey, Role, User
 from accounts.net import client_ip
 from tests.accounts.conftest import MakeUser
-from tests.accounts.softkey import SoftKey
+from tests.accounts.softkey import FakeFidoRoot, SoftKey
 from tests.yubikey_client import login_with_yubikey
 
 pytestmark = pytest.mark.django_db
@@ -145,20 +145,25 @@ def enroll(client: Client, token: str, key: SoftKey) -> Any:
     )
 
 
-def test_enrollment_link_sets_up_first_passkey(client: Client, admin: User) -> None:
+def test_enrollment_link_sets_up_first_passkey(
+    client: Client, admin: User, fido_root: FakeFidoRoot
+) -> None:
+    """Angemeldet ist ein Admin danach noch nicht: Erst gibt der Server den YubiKey frei (#96)."""
     token = create_token(admin)
 
-    response = enroll(client, token, SoftKey())
+    response = enroll(client, token, fido_root.yubikey())
 
     assert response.status_code == 200
     assert Passkey.objects.get().user == admin
-    assert client.session["_auth_user_id"] == str(admin.pk)
+    assert "_auth_user_id" not in client.session
     assert EnrollmentToken.objects.get().used_at is not None
 
 
-def test_enrollment_link_works_only_once(client: Client, admin: User) -> None:
+def test_enrollment_link_works_only_once(
+    client: Client, admin: User, fido_root: FakeFidoRoot
+) -> None:
     token = create_token(admin)
-    enroll(client, token, SoftKey())
+    enroll(client, token, fido_root.yubikey())
     client.logout()
 
     assert client.get(reverse("accounts:enroll", args=[token])).status_code == 404
@@ -166,7 +171,9 @@ def test_enrollment_link_works_only_once(client: Client, admin: User) -> None:
     assert Passkey.objects.count() == 1
 
 
-def test_failed_enrollment_keeps_link_unused(client: Client, admin: User) -> None:
+def test_failed_enrollment_keeps_link_unused(
+    client: Client, admin: User, fido_root: FakeFidoRoot
+) -> None:
     """Scheitert die Einrichtung, bleibt der Link gültig und es entsteht kein Passkey."""
     token = create_token(admin)
     lazy = SoftKey(user_verified=False)
@@ -181,10 +188,12 @@ def test_failed_enrollment_keeps_link_unused(client: Client, admin: User) -> Non
     assert response.status_code == 400
     assert not Passkey.objects.exists()
     assert EnrollmentToken.objects.get().used_at is None
-    assert enroll(client, token, SoftKey()).status_code == 200
+    assert enroll(client, token, fido_root.yubikey()).status_code == 200
 
 
-def test_second_enrollment_with_same_link_is_rejected(client: Client, admin: User) -> None:
+def test_second_enrollment_with_same_link_is_rejected(
+    client: Client, admin: User, fido_root: FakeFidoRoot
+) -> None:
     """Zwei Einrichtungen mit demselben Link: die zweite scheitert, es bleibt ein Passkey."""
     token = create_token(admin)
     first = Client()
@@ -195,7 +204,9 @@ def test_second_enrollment_with_same_link_is_rejected(client: Client, admin: Use
     def finish(c: Client, options: dict[str, Any]) -> Any:
         return c.post(
             reverse("accounts:enroll_finish", args=[token]),
-            data=json.dumps({"credential": SoftKey().register(options), "name": "YubiKey"}),
+            data=json.dumps(
+                {"credential": fido_root.yubikey().register(options), "name": "YubiKey"}
+            ),
             content_type="application/json",
         )
 

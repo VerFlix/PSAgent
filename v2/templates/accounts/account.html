@@ -4,13 +4,18 @@
 <h1>Konto</h1>
 <section class="card">
   <h2>Passkeys</h2>
+  {% if user.requires_yubikey %}
+    <p>Als Admin oder PSA-Sachkundige*r melden Sie sich nur mit einem freigegebenen YubiKey an. Richten Sie einen
+      zweiten YubiKey als Reserve ein; ohne Reserve hilft bei Verlust nur ein Befehl auf dem Server. Fragt der
+      Browser, ob die Website Marke und Modell des Schlüssels sehen darf: zulassen.</p>
+  {% endif %}
   {% if passkeys %}
     <div class="table-scroll"><table class="list">
       <thead><tr><th>Bezeichnung</th><th>angelegt</th><th>zuletzt benutzt</th><th></th></tr></thead>
       <tbody>
       {% for passkey in passkeys %}
         <tr>
-          <td>{{ passkey.name }}{% if passkey.yubikey_attested %} <span class="hint">(YubiKey, bescheinigt)</span>{% endif %}</td>
+          <td>{{ passkey.name }}{% if passkey.yubikey_attested %} <span class="hint">(YubiKey, bescheinigt)</span>{% endif %}{% if user.requires_yubikey and passkey not in yubikeys %} <span class="hint">– nicht für die Anmeldung{% if passkey.yubikey_attested %}, noch nicht freigegeben{% endif %}</span>{% endif %}</td>
           <td>{{ passkey.created_at|date:"d.m.Y" }}</td>
           <td>{{ passkey.last_used_at|date:"d.m.Y H:i"|default:"–" }}</td>
           <td>

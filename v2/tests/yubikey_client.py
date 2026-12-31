@@ -14,10 +14,12 @@ import json
 from typing import Any
 from urllib.parse import urlsplit
 
+import pytest
 from django.test import Client
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 
+from accounts import webauthn
 from accounts.confirm import FIELD
 from accounts.models import Passkey, User
 from tests.accounts.softkey import SoftKey
@@ -75,6 +77,15 @@ def give_yubikey(user: User, key: SoftKey | None = None) -> SoftKey:
         yubikey_approved_at=timezone.now(),
     )
     return key
+
+
+def accept_attestation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Browser-Tests: Die Bescheinigung von Yubico gilt als geprüft (#96).
+
+    Der virtuelle Schlüssel des Browsers hat keine; ihre Prüfung testet `tests/accounts`.
+    """
+    monkeypatch.setattr(webauthn, "yubico_fido_roots", lambda: [b"Testdaten"])
+    monkeypatch.setattr(webauthn, "_attested_by_yubico", lambda *args: True)
 
 
 def login_with_yubikey(client: Client, user: User) -> SoftKey:

@@ -62,7 +62,8 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   keines von beiden hat. htmx-Teilanfragen werden genauso geprüft; ohne Anmeldung antworten sie
   mit `401` und `HX-Redirect` zur Anmeldung.
 - **Öffentlich** sind nur Anmeldung (Passwort, Passkey und an der Theke QR-Code mit PIN), Abmeldung, der Einrichtungslink
-  (Passkey oder, außer für Admin und PSA-Sachkundige, eigenes Passwort), `/healthz` und das
+  (Passkey oder, außer für Admin und PSA-Sachkundige, eigenes Passwort; für diese beiden Rollen zählt nur
+  ein bescheinigter und freigegebener YubiKey, #96), `/healthz` und das
   Skript des Service Workers für die Offline-Kopie der Notfallmappe (`/notbetrieb/sw.js`, ohne
   Daten).
 

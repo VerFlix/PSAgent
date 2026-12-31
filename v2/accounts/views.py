@@ -2,8 +2,9 @@
 
 Rechte im Server (`accounts.rights`): Jede Ansicht trägt `requires(...)` oder `public`.
 Öffentlich sind nur Anmeldung, Abmeldung und der Einrichtungslink; Vereinsgeräte verwaltet nur
-ein Admin. Über den Einrichtungslink richten Admin und PSA-Sachkundige einen Passkey ein, die
-übrigen Rollen wahlweise einen Passkey oder ein eigenes Passwort (#67).
+ein Admin. Über den Einrichtungslink richten Admin und PSA-Sachkundige einen YubiKey ein, mit dem
+sie sich nach der Freigabe auf dem Server anmelden (#96), die übrigen Rollen wahlweise einen
+Passkey oder ein eigenes Passwort (#67).
 """
 
 import json
@@ -222,7 +223,8 @@ def account(request: HttpRequest) -> HttpResponse:
     user = _current_user(request)
     context: dict[str, Any] = {
         "passkeys": user.passkeys.filter(revoked_at__isnull=True),
-        "has_yubikey": webauthn.yubikeys(user).exists(),
+        "has_yubikey": bool(yubikeys := set(webauthn.yubikeys(user))),
+        "yubikeys": yubikeys,
         "device_form": DeviceForm(),
     }
     if has_right(user, Right.MANAGE_USERS):
@@ -312,9 +314,15 @@ def show_photos(request: HttpRequest) -> HttpResponse:
 def passkey_register_options(request: HttpRequest) -> HttpResponse:
     _not_in_pin_session(request)
     user = _current_user(request)
-    return HttpResponse(
-        webauthn.registration_options(user, request.session), content_type="application/json"
-    )
+    return _registration_options(request, user)
+
+
+def _registration_options(request: HttpRequest, user: User) -> HttpResponse:
+    try:
+        options = webauthn.registration_options(user, request.session)
+    except webauthn.PasskeyError as error:
+        return _error(str(error))
+    return HttpResponse(options, content_type="application/json")
 
 
 @requires(Right.ACCOUNT)
@@ -394,10 +402,7 @@ def enroll_options(request: HttpRequest, token: str) -> HttpResponse:
     entry = find_token(token)
     if entry is None:
         return _error("Der Einrichtungslink ist ungültig oder abgelaufen.", status=404)
-    return HttpResponse(
-        webauthn.registration_options(entry.user, request.session),
-        content_type="application/json",
-    )
+    return _registration_options(request, entry.user)
 
 
 @public
@@ -407,6 +412,8 @@ def enroll_finish(request: HttpRequest, token: str) -> JsonResponse:
 
     Der Link wird zuerst gesperrt; scheitert die Einrichtung, bleibt er unbenutzt. Eine
     gleichzeitige zweite Anfrage findet ihn danach als benutzt.
+
+    Bei YubiKey-Pflicht (#96) meldet der Link nicht an: Erst gibt der Server den YubiKey frei.
     """
     data = _json_body(request)
     try:
@@ -414,12 +421,19 @@ def enroll_finish(request: HttpRequest, token: str) -> JsonResponse:
             entry = find_token(token, lock=True)
             if entry is None:
                 return _error("Der Einrichtungslink ist ungültig oder abgelaufen.", status=404)
-            webauthn.register(
+            passkey = webauthn.register(
                 entry.user, data.get("credential", {}), str(data.get("name", "")), request.session
             )
             mark_used(entry)
     except webauthn.PasskeyError as error:
         return _error(str(error))
+    if entry.user.requires_yubikey:
+        messages.success(
+            request,
+            f"YubiKey „{passkey.name}“ eingerichtet. {webauthn.approval_needed(entry.user)}. "
+            "Danach können Sie sich hier anmelden.",
+        )
+        return JsonResponse({"redirect": reverse("accounts:login")})
     login(request, entry.user, backend=SESSION_BACKEND)
     messages.success(request, "Passkey eingerichtet. Sie sind angemeldet.")
     return JsonResponse({"redirect": reverse("accounts:account")})
@@ -438,7 +452,7 @@ def enroll_password(request: HttpRequest, token: str) -> HttpResponse:
             return render(request, "accounts/enroll_invalid.html", status=404)
         account = entry.user
         if account.requires_passkey:
-            raise PermissionDenied("Admin und PSA-Sachkundige melden sich nur mit Passkey an.")
+            raise PermissionDenied("Admin und PSA-Sachkundige melden sich nur mit YubiKey an.")
         form = SetPasswordForm(account, request.POST)
         if not form.is_valid():
             context = _enroll_page(token, account, form)

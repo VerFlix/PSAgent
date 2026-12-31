@@ -132,10 +132,14 @@ class User(AbstractUser):
         Django bindet jede Sitzung an diesen Wert und beendet sie, sobald er sich ändert. Den
         Sitzungsstand erhöhen Rollenwechsel und Passkey-Widerruf (`end_sessions`); so enden
         auch Sitzungen, die ohne Passwort, also per Passkey, geöffnet wurden.
+
+        Für Admin und PSA-Sachkundige geht zusätzlich ein, dass ihre Sitzung die YubiKey-Pflicht
+        voraussetzt (#96): Ältere Sitzungen, etwa mit einem Handy-Passkey, enden so mit dem
+        Einspielen.
         """
         return salted_hmac(
             "psagent.accounts.User.get_session_auth_hash",
-            f"{self.password}|{self.session_epoch}",
+            f"{self.password}|{self.session_epoch}{'|yubikey' if self.requires_yubikey else ''}",
             secret=secret,
             algorithm="sha256",
         ).hexdigest()
@@ -149,6 +153,15 @@ class User(AbstractUser):
     def requires_passkey(self) -> bool:
         """Admin und PSA-Sachkundige melden sich nur mit Passkey an (Konzept, Abschnitt 5)."""
         return self.role in (Role.ADMIN, Role.PPE_EXPERT)
+
+    @property
+    def requires_yubikey(self) -> bool:
+        """Ihr Passkey muss ein bescheinigter und freigegebener YubiKey sein (#96).
+
+        Maßgeblich ist die Rolle, nicht die gültige Sachkunde: Rechte ab PSA-Sachkundig hängen
+        an der Rolle, und ein Ablaufdatum soll die Art der Anmeldung nicht ändern.
+        """
+        return self.requires_passkey
 
     @property
     def stamp(self) -> str:

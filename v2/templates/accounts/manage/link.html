@@ -7,6 +7,7 @@
   <label for="enroll-link">Link</label>
   <input id="enroll-link" value="{{ link }}" readonly>
   <p>Nur persönlich weitergeben, nicht über offene Kanäle: Wer den Link hat, richtet den Zugang ein.</p>
+  {% if account.requires_yubikey %}<p>Die Person braucht dafür ihren YubiKey. Danach gibt ihn der Server frei, vorher ist keine Anmeldung möglich: <code>manage.py yubikey_freigeben {{ account.username }}</code></p>{% endif %}
 </section>
 <p><a href="{% url 'accounts:user_detail' account.pk %}">Zum Konto</a></p>
 {% endblock %}
