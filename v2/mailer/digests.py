@@ -7,12 +7,14 @@ Anzahlen und Fehlerart, keine Adresse.
 
 import logging
 from collections.abc import Sequence
+from datetime import date, datetime, time
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
 from django.core.validators import validate_email
 from django.urls import reverse
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -57,3 +59,8 @@ def send_each(subject: str, body: str, addresses: Sequence[str]) -> None:
             logger.warning("Sammelmail nicht gesendet: %s", type(error).__name__)
     if failed:
         raise DigestError(f"Sammelmail an {failed} von {len(addresses)} Adresse(n) gescheitert.")
+
+
+def day_start(day: date) -> datetime:
+    """Beginn des Tages nach deutscher Zeit."""
+    return timezone.make_aware(datetime.combine(day, time.min))

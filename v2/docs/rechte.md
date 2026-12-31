@@ -69,8 +69,21 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 - **Menü** (`psagent/menu.py`, #286): Jeder Punkt fragt das Recht ab, das die Ansicht dahinter mit
   `requires(Right…)` verlangt. So kann das Menü nicht mehr zeigen, als der Server erlaubt.
 
+- **Startseite** (`psagent/start.py`, #237): Jeder Teil fragt das Recht der Liste dahinter ab
+  (`tests/test_start.py`, auch die verbotenen Fälle):
+
+  | Teil der Startseite | Recht |
+  | --- | --- |
+  | freie Teile, Zeitstrahl mit Anzahlen statt Namen | Eigenes Konto und Startseite |
+  | überfällige Rückgaben, Abholungen, Rückgaben heute, Namen im Zeitstrahl | Reservieren, ausgeben, zurücknehmen |
+  | Teile ohne gültige Prüfung, gesperrte und neue Teile, Prüfungen je Woche | Teile anlegen, Beschreibung, Fotos und GAL pflegen |
+  | Runden ohne Signatur, offene Runde, Knopf „Prüfmodus“ | Prüfungsrunde (nur mit Sachkunde) |
+  | Stand des Mailversands | E-Mail-Erinnerungen für alle ein- und ausschalten |
+
 ## Festlegungen, die das Konzept offenlässt
 
+- Prüfungen auf der Startseite (Felix, 30.12.2026): ab Trainer/Materialwart, auch ohne Sachkunde.
+  Knöpfe zum Prüfen und Signieren erscheinen weiter nur mit gültiger Sachkunde.
 - Kontaktdaten ändern (Felix, 16.10.2026): Bei Reservierung und Ausgabe dürfen Verleiher
   Kontaktdaten eingeben oder überschreiben, ohne die bisherigen Werte zu sehen. Leere Felder
   bleiben unverändert. Angezeigt wird nur, was für die Ausgabe fehlt, und seit wann die Daten

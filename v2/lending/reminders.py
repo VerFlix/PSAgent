@@ -32,6 +32,7 @@ from lending.models import (
     Reminder,
     ReminderSwitch,
 )
+from mailer.digests import day_start
 from privacy.notice import retention_notice
 
 logger = logging.getLogger(__name__)
@@ -162,3 +163,40 @@ def run(on: date | None = None, *, dry_run: bool = False) -> list[Due]:
         )
         result.append(entry)
     return result
+
+
+def stuck(on: date) -> bool:
+    """Hätte der Lauf vom Vortag etwas senden müssen, das noch nicht rausging? (#237)
+
+    Im Zweifel nein: Es zählt nur, was schon vor dem Vortag so war. Wer gestern etwas erfasst,
+    eingeschaltet oder eine Adresse geändert hat, bekommt keine falsche Warnung.
+    """
+    before = day_start(on - timedelta(days=1))
+    switch = ReminderSwitch.objects.filter(booking__isnull=True).first()
+    if switch is not None and (not switch.enabled or switch.at >= before):
+        return False
+    entries = [
+        entry
+        for entry in due(on - timedelta(days=1))
+        if all(
+            loan.created_at < before
+            and all(reminder.sent_at < before for reminder in loan.reminders.all())
+            for loan, _ in entry.loans
+        )
+    ]
+    switches: dict[int | None, ReminderSwitch] = {}
+    for own in ReminderSwitch.objects.filter(booking__in=[entry.booking for entry in entries]):
+        switches.setdefault(own.booking_id, own)  # der jüngste zuerst
+    reachable = set(
+        BorrowerContact.objects.filter(
+            borrower__in=[entry.booking.borrower_id for entry in entries],
+            email__contains="@",
+            updated_at__lt=before,
+        ).values_list("borrower_id", flat=True)
+    )
+    return any(
+        entry.booking.borrower_id in reachable
+        and (own is None or (own.enabled and own.at < before))
+        for entry in entries
+        for own in [switches.get(entry.booking.pk)]
+    )
