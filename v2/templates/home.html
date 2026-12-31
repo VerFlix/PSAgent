@@ -1,7 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Start{% endblock %}
+{% block width %}wide{% endblock %}
 {% block content %}
-<h1>Willkommen, {{ user.get_full_name|default:user.username }}</h1>
+<div class="page-head">
+  <div>
+    <h1>Willkommen, {{ user.get_full_name|default:user.username }}</h1>
+    <p class="hint">{{ today|date:"l, j. F Y" }} · <a href="{% url 'inventory:part_list' %}?status=free">{{ free }} Teil{{ free|pluralize:"e" }} heute frei</a></p>
+  </div>
+  {% if may_lend %}
+  <p class="actions">
+    {% if may_inspect %}<a class="button" href="{% url 'inspections:round_mode' %}">{% include "_icon.html" with name="shield" %}Prüfmodus</a>{% endif %}
+    <a class="button primary" href="{% url 'lending:new_booking' %}">{% include "_icon.html" with name="plus" %}Neuer Vorgang</a>
+  </p>
+  {% endif %}
+</div>
 {% if own_expiry %}
   <p class="message warning" role="status">{% if own_expiry.expired %}Deine Sachkunde ist am {{ own_expiry.until|date:"d.m.Y" }} abgelaufen. Prüfen, Signieren, Entsperren und Aussondern gehen erst wieder mit einer neuen Sachkunde.{% else %}Deine Sachkunde gilt noch bis {{ own_expiry.until|date:"d.m.Y" }} ({{ own_expiry.days_left }} Tag{{ own_expiry.days_left|pluralize:"e" }}). Bitte rechtzeitig verlängern und den Nachweis dem Admin geben.{% endif %}</p>
 {% endif %}
@@ -9,20 +21,98 @@
   <p class="message warning" role="status">Die Altdaten sind übernommen, aber noch nicht besiegelt. Bitte vor der ersten Buchung das <a href="{% url 'legacy:seal' %}">Import-Siegel signieren</a>.</p>
 {% endif %}
 {% if expiring %}
-  <section class="card">
-    <h2>Sachkunde läuft ab</h2>
+  <section class="message warning">
+    <h2 class="message-title">Sachkunde läuft ab</h2>
     <ul class="plain">
       {% for notice in expiring %}<li><a href="{% url 'accounts:user_detail' notice.user.pk %}">{{ notice.user.get_full_name|default:notice.user.username }}</a>: {% if notice.expired %}abgelaufen am {{ notice.until|date:"d.m.Y" }}{% else %}gültig bis {{ notice.until|date:"d.m.Y" }} (noch {{ notice.days_left }} Tag{{ notice.days_left|pluralize:"e" }}){% endif %}</li>{% endfor %}
     </ul>
     <p class="hint">Verlängern heißt: in der Nutzerverwaltung einen neuen Eintrag anlegen (docs/runbooks/sachkunde.md).</p>
   </section>
 {% endif %}
-<p><a href="{% url 'inventory:part_list' %}">Teile</a></p>
-{% if may_lend %}<p><a href="{% url 'lending:overview' %}">Ausleihen</a> · <a href="{% url 'lending:new_booking' %}">Reservieren oder ausgeben</a></p>
-<p><a href="{% url 'emergency:index' %}">Notbetrieb und Notfallmappe</a></p>{% endif %}
-<p><a href="{% url 'lending:calendar' %}">Kalender und Verfügbarkeit</a></p>
-<p><a href="{% url 'inspections:next_due' %}">Nächste Prüfungen</a> · <a href="{% url 'inspections:reports' %}">Prüfberichte</a>{% if may_inspect %} · <a href="{% url 'inspections:round_mode' %}">Prüfmodus</a>{% endif %}</p>
-<p><a href="{% url 'accounts:account' %}">Konto und Passkeys</a></p>
-{% if may_hold %}<p><a href="{% url 'privacy:index' %}">Datenschutz und Löschfristen</a></p>{% endif %}
-{% if may_manage_users %}<p><a href="{% url 'accounts:users' %}">Nutzer verwalten</a></p>{% endif %}
+
+{% if may_lend %}
+<div class="start">
+<div{% if inspections %} class="start-columns"{% endif %}>
+  <section class="card" aria-labelledby="aufgaben">
+    <h2 id="aufgaben">Jetzt dran</h2>
+    {% if tasks %}
+    <ul class="tasks">
+      {% for task in tasks %}
+      <li class="task">
+        <span class="task-icon task-{{ task.tone }}">{% include "_icon.html" with name=task.icon %}</span>
+        <div class="task-text"><strong>{{ task.title }}</strong><span class="task-detail" title="{{ task.detail }}">{{ task.detail }}</span></div>
+        <a class="button{% if task.primary %} primary{% endif %}" href="{{ task.url }}" aria-label="{{ task.button }}: {{ task.title }}">{{ task.button }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="hint">Gerade steht nichts an.</p>
+    {% endif %}
+  </section>
+  {% if inspections %}
+  <div class="start-side">
+    <section class="card" aria-labelledby="pruefungen">
+      <h2 id="pruefungen">Prüfungen bis {{ inspections.until|date:"j. F" }}</h2>
+      {# Die Zahl steht in jeder Zeile; der Balken ist nur ein Bild dazu. #}
+      <table class="weeks">
+        <thead class="visually-hidden"><tr><th scope="col">fällig</th><th scope="col">Teile</th></tr></thead>
+        <tbody>
+        {% for bar in inspections.bars %}<tr>
+          <th scope="row">{{ bar.label }}</th>
+          <td><span class="week"><svg class="week-bar{% if bar.late %} late{% endif %}" aria-hidden="true" focusable="false">{% if bar.count %}<rect width="{{ bar.width }}" height="100%" rx="4"/>{% endif %}</svg><strong>{{ bar.count }}</strong></span></td>
+        </tr>{% endfor %}
+        </tbody>
+      </table>
+      <p><a class="button" href="{{ inspections.url }}">{% if inspections.total == 1 %}Das Teil{% elif inspections.total %}Alle {{ inspections.total }} Teile{% else %}Liste{% endif %} ansehen</a></p>
+    </section>
+    {% if mail %}
+    <section class="card" aria-labelledby="mailversand">
+      <h2 id="mailversand">E-Mail-Versand</h2>
+      <ul class="mail">
+        {% for line in mail %}
+        <li><a href="{% url line.view %}">{{ line.label }}</a>
+          {% if line.stuck %}<span class="status status-locked">hängt</span>{% elif line.on %}<span class="status status-released">an</span>{% else %}<span class="status">aus</span>{% endif %}
+          <span class="hint">{% if line.last %}zuletzt gesendet {{ line.last|date:"d.m.Y, H:i" }}{% else %}noch nie gesendet{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+      {% if mail_stuck %}<p class="message error">Eine fällige Mail ist seit gestern nicht rausgegangen. Auf dem Server nachsehen (docs/runbooks/mail-m365.md).</p>{% endif %}
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+</div>
+{% endif %}
+
+<section id="zeitstrahl" class="card fortnight" aria-labelledby="zeitstrahl-titel">
+  <div class="page-head">
+    <h2 id="zeitstrahl-titel">{% if timeline.current %}Diese und nächste Woche{% else %}{{ timeline.axis.first|date:"d.m." }} bis {{ timeline.axis.last|date:"d.m.Y" }}{% endif %}</h2>
+    <nav class="actions" aria-label="Zeitstrahl">
+      <a class="button" href="?datum={{ timeline.previous|date:'Y-m-d' }}#zeitstrahl" aria-label="Eine Woche zurück">‹</a>
+      <a class="button" href="{% url 'home' %}#zeitstrahl">Heute</a>
+      <a class="button" href="?datum={{ timeline.next|date:'Y-m-d' }}#zeitstrahl" aria-label="Eine Woche weiter">›</a>
+      <a class="button" href="{% url 'lending:calendar' %}">{% include "_icon.html" with name="calendar" %}Kalender</a>
+    </nav>
+  </div>
+  {% if timeline.empty %}<p class="hint">In diesen zwei Wochen steht nichts an.</p>{% endif %}
+  <ol class="days">
+    <li class="day day-labels" aria-hidden="true"><span></span>{% for cell in timeline.days.0.cells %}<span class="cell-label">{% include "_icon.html" with name=cell.icon %}{{ cell.name }}</span>{% endfor %}</li>
+    {% for day in timeline.days %}
+    <li class="day{% if day.today %} today{% endif %}{% if day.weekend %} weekend{% endif %}{% if day.empty %} empty{% endif %}">
+      <p class="day-name"><time datetime="{{ day.date|date:'Y-m-d' }}">{{ day.date|date:"D" }} <strong>{{ day.date|date:"j." }}</strong><span class="day-month">{{ day.date|date:"n." }}</span></time>{% if day.today %}<span class="day-today"> heute</span>{% endif %}</p>
+      {% for cell in day.cells %}
+      <div class="cell cell-{{ cell.icon }}">
+        {% if cell.chips %}
+        <span class="cell-name">{{ cell.name }}</span>
+        <ul>
+          {% for chip in cell.chips %}<li>{% include "_chip.html" %}</li>{% endfor %}
+          {% if cell.more %}<li><details><summary>{{ cell.more|length }} weitere</summary><ul>{% for chip in cell.more %}<li>{% include "_chip.html" %}</li>{% endfor %}</ul></details></li>{% endif %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
 {% endblock %}

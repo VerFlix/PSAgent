@@ -10,7 +10,7 @@ from accounts.models import Role
 from inventory.services import create_product
 from legacy import seal
 from legacy.models import SignedImportSeal
-from tests.e2e.conftest import assert_fits_width, sign_in
+from tests.e2e.conftest import assert_fits_width, open_from_menu, sign_in
 from tests.e2e.test_round_e2e import qualify
 from tests.signing import sign_pdf, signing_environment, yubikey_of
 
@@ -64,7 +64,7 @@ def test_223_viewer_sees_the_seal_but_cannot_sign(page: Page, site: str) -> None
 
     page.goto(f"{site}/")
     expect(page.get_by_role("link", name="Import-Siegel signieren")).to_have_count(0)
-    page.get_by_role("main").get_by_role("link", name="Prüfberichte").click()
+    open_from_menu(page, "Prüfberichte")
     page.get_by_role("link", name="Import-Siegel des Altbestands").click()
 
     expect(page.get_by_text("Signieren darf nur, wer gültige Sachkunde hat.")).to_be_visible()

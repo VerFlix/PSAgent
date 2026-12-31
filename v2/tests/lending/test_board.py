@@ -374,3 +374,51 @@ def test_queries_do_not_grow_with_the_bookings(
     add(12)
 
     assert load() == few
+
+
+# --- Nur eine Gruppe (#237) ---
+
+
+def test_only_one_group_and_the_filter_stays_when_moving(
+    client: Client, lender: User, out: Lend, make_part: MakePart
+) -> None:
+    out(-9, -2)
+    out(-2, 0)
+    out(-2, 5)
+    reserve(create_borrower("Noa Probe"), [make_part()], TODAY - DAY, TODAY + DAY, actor=lender)
+    reserve(create_borrower("Ilo Exempel"), [make_part()], TODAY + DAY, TODAY + DAY, actor=lender)
+
+    def headings(only: str) -> list[str]:
+        return re.findall(r"<h2>([^<]+)</h2>", page_of(client, lender, nur=only))
+
+    assert headings("ueberfaellig") == ["Überfällig (1)"]
+    assert headings("zurueck") == ["Heute zurück (1)"]
+    assert headings("abholen") == ["Zum Abholen (1)"]
+    assert headings("quatsch") == ["Überfällig (1)", "Unterwegs (2)", "Reserviert (2)"]
+    page = page_of(client, lender, nur="abholen")
+    axis = page.split('<div class="board">')[1]
+    links = re.findall(r'href="(\?[^"]+|/verleih/(?:\?[^"]*)?)"', axis)
+    assert links and all("nur=abholen" in link for link in links)
+    assert "Alle Ausleihen anzeigen" in page
+    assert "nur=" not in page_of(client, lender)
+
+
+def test_booking_overdue_and_due_today_counts_once(client: Client, lender: User, out: Lend) -> None:
+    """Ein Teil fehlt, ein anderes ist heute dran: Der Vorgang steht unter „Überfällig“."""
+    booking = out(-9, -2, count=2)
+    extend(booking, TODAY, lender, count=1)
+
+    found = show()
+
+    assert len(found.overdue) == 1 and found.returns == []
+
+
+def test_trip_that_is_partly_out_can_wait_for_the_rest(
+    lender: User, borrower: Borrower, make_part: MakePart
+) -> None:
+    booking = reserve(borrower, [make_part(), make_part()], TODAY, TODAY + DAY, actor=lender)
+    check_out([booking.loans.order_by("pk")[0]], **checkout_kwargs(lender))
+
+    [trip] = show().pickups
+
+    assert trip.lent and [phase.parts for phase in trip.waiting] == [1]

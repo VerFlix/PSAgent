@@ -20,7 +20,7 @@ wird nichts gespeichert; der nächste Lauf nennt dieselben Sperren noch einmal.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.db.models import QuerySet
@@ -29,10 +29,11 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
+from core.models import ChainLink
 from inventory import damage_photos
 from inventory.models import EventKind, LockDigestRun, LockDigestSetting, PartEvent
 from inventory.timeline import actor_name
-from mailer.digests import DigestError, absolute_link, clean_recipients, send_each
+from mailer.digests import DigestError, absolute_link, clean_recipients, day_start, send_each
 
 SETTINGS_URL = "inventory:lock_digest_settings"
 
@@ -177,3 +178,18 @@ def send_test(*, actor: User | None) -> int:
     )
     send_each("PSAgent: Testmail der Sammelmail zu neuen Sperren", body, addresses)
     return len(addresses)
+
+
+def stuck(on: date) -> bool:
+    """Kennt PSAgent seit vorgestern eine Sperre, die in keiner Mail stand? Im Zweifel nein (#237).
+
+    Es zählt der Zeitpunkt der Erfassung (Hash-Kette): Eine nacherfasste Sperre trägt das Datum
+    vom Papier.
+    """
+    before = day_start(on - timedelta(days=1))
+    setting = current()
+    if setting is None or not enabled() or setting.at >= before:
+        return False
+    keys = [str(pk) for pk in _new_events().values_list("pk", flat=True)]
+    links = ChainLink.objects.filter(table=PartEvent._meta.label, row_pk__in=keys)
+    return links.filter(at__lt=before).exists()

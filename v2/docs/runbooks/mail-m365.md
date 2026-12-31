@@ -139,6 +139,17 @@ Einrichten als Admin unter „Verwaltung“ → „Sammelmail zu neuen Sperren�
 Mail nennt keine Entleiher. Scheitert eine der beiden Sammelmails, läuft die andere trotzdem;
 `erinnerungen` endet dann mit Fehler.
 
+**Stand auf der Startseite (#237):** Admins sehen dort immer, ob Erinnerungen und Sammelmails an
+sind und wann zuletzt eine Mail rausging. „hängt“ heißt: Der Lauf von gestern hätte etwas senden
+müssen, es ging aber nichts raus. Dann
+
+1. den letzten Lauf ansehen: `systemctl status psagent-erinnerungen.timer` und
+   `journalctl -u psagent-befehl@erinnerungen --since "2 days ago"`,
+2. die Meldung unten nachschlagen,
+3. steht dort kein Fehler beim Versand, die E-Mail-Adresse am genannten Vorgang prüfen.
+
+Der Hinweis verschwindet, sobald die Mail rausgegangen ist.
+
 ## Fehlerbilder
 
 | Meldung | Ursache |

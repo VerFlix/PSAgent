@@ -78,12 +78,36 @@ class Trip:
             not phase.lent and phase.start <= phase.today <= phase.end for phase in self.phases
         )
 
+    @property
+    def waiting(self) -> list[Phase]:
+        """Reserviert, aber nicht abgeholt, obwohl der erste Tag da oder schon vorbei ist."""
+        return [phase for phase in self.phases if not phase.lent and phase.start <= phase.today]
+
+    @property
+    def due_today(self) -> list[Phase]:
+        return [phase for phase in self.phases if phase.lent and phase.end == phase.today]
+
 
 @dataclass(frozen=True)
 class Board:
     overdue: list[Trip]
     out: list[Trip]
     reserved: list[Trip]
+
+    @property
+    def trips(self) -> list[Trip]:
+        return [*self.overdue, *self.out, *self.reserved]
+
+    @property
+    def pickups(self) -> list[Trip]:
+        """Zum Abholen wie an der Theke unter „Heute“: ab dem ersten Tag, am längsten zuerst."""
+        found = [trip for trip in self.trips if trip.waiting]
+        return sorted(found, key=lambda trip: min(phase.start for phase in trip.waiting))
+
+    @property
+    def returns(self) -> list[Trip]:
+        """Heute zurück; ein schon überfälliger Vorgang steht nur unter „Überfällig“."""
+        return [trip for trip in self.out if trip.due_today]
 
     @property
     def trips_out(self) -> int:

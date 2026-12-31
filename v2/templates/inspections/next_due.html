@@ -7,7 +7,7 @@
   {% for field in form %}<div class="field">{% include "inventory/_field.html" %}</div>{% endfor %}
   <button type="submit">Filtern</button>
 </form>
-{% if limit %}<p class="hint">Fällig bis {{ limit|date:"d.m.Y" }}.</p>{% endif %}
+{% if first or limit %}<p class="hint">Fällig{% if first %} ab {{ first|date:"d.m.Y" }}{% endif %}{% if limit %} bis {{ limit|date:"d.m.Y" }}{% endif %}.</p>{% endif %}
 {% if rows %}
 <div class="table-scroll"><table class="list">
   <thead><tr><th>Teil</th><th>EI</th><th>Status</th><th>nächste Prüfung</th></tr></thead>
