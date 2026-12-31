@@ -60,11 +60,17 @@ def _month(anchor: date, axis: Axis) -> dict[str, Any]:
 @requires(Right.LEND)
 @require_GET
 def overview(request: HttpRequest) -> HttpResponse:
-    """Parität 18: was überfällig, unterwegs und reserviert ist, eine Zeile je Vorgang (#288)."""
+    """Parität 18: was überfällig, unterwegs und reserviert ist, eine Zeile je Vorgang (#288).
+
+    `nur` beschränkt die Liste (`board.FILTERS`), zum Beispiel für die Startseite (#237).
+    """
     day = parse_day(request.GET.get("datum", ""))
     month = parse_day(request.GET.get("monat", ""))
     axis = Axis.around(services.today(), AXIS_WEEKS, day)
     found = board.build(axis, extend=has_right(request.user, Right.EXTEND))
+    only = request.GET.get("nur", "")
+    only = only if only in board.FILTERS else ""
+    shown = found.only(only) if only else found
     context = {
         "axis": axis,
         "previous": axis.first - 2 * WEEK,
@@ -72,10 +78,17 @@ def overview(request: HttpRequest) -> HttpResponse:
         "month": {**_month(month or day or axis.today, axis), "open": month is not None},
         "weekdays": WEEKDAYS,
         "board": found,
+        "only": only,
+        "only_label": board.FILTERS[only][0] if only else "",
+        "shown": shown.trips,
         "groups": [
-            ("Überfällig", found.overdue, "Nichts überfällig."),
-            ("Unterwegs", found.out, "Sonst ist nichts unterwegs."),
-            ("Reserviert", found.reserved, "Keine Reservierungen."),
+            group
+            for group in (
+                ("Überfällig", shown.overdue, "Nichts überfällig."),
+                ("Unterwegs", shown.out, "Sonst ist nichts unterwegs."),
+                ("Reserviert", shown.reserved, "Keine Reservierungen."),
+            )
+            if group[1] or not only
         ],
         "reminders_on": reminders.enabled(),
     }

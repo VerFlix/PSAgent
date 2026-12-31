@@ -35,11 +35,13 @@
   {% include "inventory/_photo_switch.html" %}
 </div>
 <section class="card">
-  <p>Keine offene Prüfungsrunde.</p>
+  {% if running %}<p>{{ running }} läuft noch.</p>
+  <p><a class="button" href="{% url 'inspections:round_mode' %}">Weiter prüfen</a></p>
+  {% else %}<p>Keine offene Prüfungsrunde.</p>
   <form method="post" action="{% url 'inspections:round_start' %}">
     {% csrf_token %}
     <button type="submit" class="primary">Prüfungsrunde beginnen</button>
-  </form>
+  </form>{% endif %}
 </section>
 {% if unsigned %}
 <section class="card">

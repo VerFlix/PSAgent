@@ -374,3 +374,53 @@ def test_queries_do_not_grow_with_the_bookings(
     add(12)
 
     assert load() == few
+
+
+# --- Auswahl für die Startseite (#237) ---
+
+
+def test_filters_show_only_matching_bookings(
+    client: Client, lender: User, borrower: Borrower, make_part: MakePart, out: Lend
+) -> None:
+    out(-5, -1), out(-5, 0), out(-1, 4)
+    for first in (-1, 0, 1):
+        reserve(borrower, [make_part()], TODAY + max(first, 0) * DAY, TODAY + 6 * DAY, actor=lender)
+
+    def listed(only: str) -> list[str]:
+        client.force_login(lender)
+        shown = client.get(reverse("lending:overview"), {"nur": only}).context["shown"]
+        return [trip.phases[0].note for trip in shown]
+
+    assert listed("ueberfaellig") == ["überfällig seit 1 Tag"]
+    assert listed("zurueck") == ["heute zurück"]
+    assert listed("abholen") == ["heute abholen", "heute abholen"]
+    assert len(listed("")) == len(listed("quatsch")) == 6
+
+
+def test_filtered_page_says_so_and_keeps_the_filter_while_browsing(
+    client: Client, lender: User, out: Lend
+) -> None:
+    out(-5, -1)
+    out(-1, 4)
+
+    page = page_of(client, lender, nur="ueberfaellig")
+
+    assert "Nur überfällig: 1 von 2 Vorgängen." in page and "Alle zeigen" in page
+    assert "Überfällig (1)" in page and "Unterwegs (" not in page and "Reserviert (" not in page
+    links = re.findall(r'href="(\?datum=[^"]+)"', page)
+    assert len(links) > 30 and all(link.endswith("&amp;nur=ueberfaellig") for link in links)
+    unfiltered = page_of(client, lender)
+    assert "nur=" not in unfiltered and "Alle zeigen" not in unfiltered
+
+
+def test_booking_counts_for_every_filter_that_fits(
+    client: Client, lender: User, borrower: Borrower, make_part: MakePart
+) -> None:
+    """Halb ausgegeben und überfällig, halb noch abzuholen: zwei verschiedene Aufgaben."""
+    booking = reserve(borrower, [make_part(), make_part()], TODAY, TODAY, actor=lender)
+    check_out(list(booking.loans.all()[:1]), **checkout_kwargs(lender))
+
+    found = show()
+
+    assert len(found.only("abholen").trips) == len(found.only("zurueck").trips) == 1
+    assert found.only("ueberfaellig").trips == []

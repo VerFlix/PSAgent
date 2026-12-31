@@ -33,6 +33,7 @@ class DueForm(forms.Form):
             *STATUSES,
         ],
     )
+    von = forms.DateField(label="fällig ab", required=False, widget=IsoDateInput)
     bis = forms.DateField(label="fällig bis", required=False, widget=IsoDateInput)
     schnell = forms.ChoiceField(
         label="Schnellwahl",
@@ -57,14 +58,19 @@ def _rank(row: dict[str, Any]) -> tuple[int, date, str]:
 @requires(Right.VIEW_AVAILABILITY)
 @require_GET
 def next_due(request: HttpRequest) -> HttpResponse:
-    """Parität 6: Liste „Nächste Prüfungen“ mit Filter; je Teil führt ein Link zur Zeitleiste."""
+    """Parität 6: Liste „Nächste Prüfungen“ mit Filter; je Teil führt ein Link zur Zeitleiste.
+
+    Teile ohne erste Prüfung stehen auch unter „fällig bis“ und „in den nächsten 30 Tagen“, denn sie
+    warten schon. Nicht dabei sind sie mit „fällig ab“ und unter „überfällig“: Ihr Termin fehlt.
+    """
     form = DueForm(request.GET or None)
     data = form.cleaned_data if form.is_valid() else {}
     current = lending.today()
-    limit = data.get("bis")
+    start, limit = data.get("von"), data.get("bis")
+    overdue = data.get("schnell") == "ueberfaellig"
     if data.get("schnell") == "30":
         limit = current + timedelta(days=30)
-    elif data.get("schnell") == "ueberfaellig":
+    elif overdue:
         limit = current - timedelta(days=1)
 
     parts = search_parts(
@@ -83,6 +89,8 @@ def next_due(request: HttpRequest) -> HttpResponse:
         due = None if no_ppe else due_by_part[part.pk]
         if limit is not None and (no_ppe or (due is not None and due > limit)):
             continue
+        if (start is not None or overdue) and (due is None or (start and due < start)):
+            continue
         rows.append(
             {
                 "part": part,
@@ -94,5 +102,5 @@ def next_due(request: HttpRequest) -> HttpResponse:
             }
         )
     rows.sort(key=_rank)
-    context = {"form": form, "rows": rows, "today": current, "limit": limit}
+    context = {"form": form, "rows": rows, "today": current, "start": start, "limit": limit}
     return render(request, "inspections/next_due.html", context)

@@ -44,7 +44,6 @@ from inspections.models import (
     InspectionRound,
     Outcome,
     RoundEvent,
-    RoundEventKind,
     RoundPhoto,
     RoundProtocol,
     SkippedEffect,
@@ -236,10 +235,13 @@ def _announce_binder(request: HttpRequest) -> None:
 @requires(Right.INSPECT)
 @require_GET
 def round_mode(request: HttpRequest) -> HttpResponse:
-    """Prüfmodus: die offene Runde, sonst der Knopf zum Beginnen und die letzten Runden."""
+    """Prüfmodus: die offene Runde, sonst der Knopf zum Beginnen und was noch zu signieren ist.
+
+    `ansicht=signieren` zeigt die Runden ohne Signatur auch, während schon die nächste läuft.
+    """
     actor = _actor(request)
     round_ = services.open_round(actor)
-    if round_ is not None:
+    if round_ is not None and request.GET.get("ansicht") != "signieren":
         rows = services.collected(round_)
         part = None
         if request.GET.get("ansicht") != "liste":
@@ -256,13 +258,11 @@ def round_mode(request: HttpRequest) -> HttpResponse:
         response = HttpResponse(headers={"HX-Redirect": reverse("inspections:round_mode")})
         patch_vary_headers(response, ["HX-Request"])
         return response
-    closed = (
-        InspectionRound.objects.filter(inspector=actor, events__kind=RoundEventKind.CLOSED)
-        .exclude(events__kind__in=[RoundEventKind.SIGNED, RoundEventKind.CANCELLED])
-        .annotate(has_protocol=Exists(RoundProtocol.objects.filter(round=OuterRef("pk"))))
-        .order_by("-started_at")[:10]
+    closed = services.unsigned_rounds(actor).annotate(
+        has_protocol=Exists(RoundProtocol.objects.filter(round=OuterRef("pk")))
     )
-    return render(request, "inspections/round.html", {"round": None, "unsigned": closed})
+    context = {"round": None, "running": round_, "unsigned": closed}
+    return render(request, "inspections/round.html", context)
 
 
 @requires(Right.INSPECT)
