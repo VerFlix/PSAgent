@@ -22,6 +22,7 @@ from core.axis import DAY, WEEK, monday
 from inspections import services as inspections
 from inventory import listing
 from inventory.listing import Row
+from inventory.models import PartStatus
 from lending import board as loans
 from lending import services as lending
 from lending.board import Board, Trip
@@ -180,7 +181,8 @@ PART_TASKS = {
 def _parts(rows: list[Row], status: str, *, to_round: bool = False) -> list[Task]:
     """Höchstens eine Zeile; sie zählt mit demselben Filter wie die Teileliste.
 
-    `to_round`: Ein einzelnes Teil geht mit einem Klick in die eigene Prüfungsrunde.
+    `to_round`: Ein einzelnes Teil geht mit einem Klick in die eigene Prüfungsrunde, außer es ist
+    gesperrt; dann zuerst nachsehen, warum.
     """
     test = next(test for value, _, test in listing.STATUS_FILTERS if value == status)
     found = [row for row in rows if test(row)]
@@ -189,7 +191,7 @@ def _parts(rows: list[Row], status: str, *, to_round: bool = False) -> list[Task
     icon, tone, title, detail = PART_TASKS[status]
     if len(found) == 1:
         text = _single_part(found[0], status)
-        if to_round:
+        if to_round and found[0].status != PartStatus.LOCKED:
             url = reverse("inspections:part_to_round", args=[found[0].part.pk])
             return [Task(icon, tone, *text, url, "In Runde legen", post=True)]
         url = reverse("inventory:part_detail", args=[found[0].part.pk])

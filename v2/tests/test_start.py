@@ -419,12 +419,19 @@ def test_without_qualification_a_single_part_only_opens(role: Role, client: Clie
     assert open_round(user) is None
 
 
-def test_locked_part_opens_even_with_qualification(client: Client) -> None:
+@pytest.mark.parametrize(
+    ("due", "rows"),
+    [(FAR, 1), (TODAY - DAY, 2), (None, 2)],  # die letzten beiden stehen in zwei Zeilen
+    ids=["Prüfung gültig", "überfällig", "neu"],
+)
+def test_locked_part_opens_even_with_qualification(
+    due: date | None, rows: int, client: Client
+) -> None:
     """Erst nachsehen, warum es gesperrt ist."""
-    record_event(part("TST-E-1"), EventKind.LOCKED, actor=None, comment="Naht auffällig")
+    record_event(part("TST-E-1", due=due), EventKind.LOCKED, actor=None, comment="Naht auffällig")
     signed_in(client, Role.PPE_EXPERT, qualified=True)
 
-    assert [task.button for task in tasks(client)] == ["Teil öffnen"]
+    assert [(task.button, task.post) for task in tasks(client)] == [("Teil öffnen", False)] * rows
 
 
 # --- Runden ---
