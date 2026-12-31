@@ -89,6 +89,18 @@ def test_parity_6_filter_by_date_status_and_search(client: Client, parts: object
     assert "Gurt später" in by_search and "Helm bald" not in by_search
 
 
+def test_parity_6_from_date_hides_earlier_and_undated_parts(client: Client, parts: object) -> None:
+    """So öffnet der Zeitstrahl der Startseite genau einen Tag (#237)."""
+    login(client)
+    day = in_days(10).isoformat()
+
+    html = page(client, von=day, bis=day)
+
+    assert "Helm bald" in html and "Schlinge neu" not in html and "Seil überfällig" not in html
+    assert "Schlinge neu" in page(client, bis=day)  # ohne „ab“ wie bisher
+    assert f"Fällig ab {in_days(10):%d.%m.%Y} bis {in_days(10):%d.%m.%Y}." in html
+
+
 def test_parity_6_no_ppe_parts_are_listed_last(client: Client, parts: object) -> None:
     rope = create_product({"designation": "Bandschlinge ohne PSA", "ei": "TST-N7"})
     record_event(rope, EventKind.NO_PPE_SET, actor=None)

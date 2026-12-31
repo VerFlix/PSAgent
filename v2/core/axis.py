@@ -20,6 +20,15 @@ WEEK = timedelta(days=7)
 EARLIEST, LATEST = date(2000, 1, 1), date(2099, 12, 31)
 
 
+def parse_day(value: str) -> date | None:
+    """Datum aus der Adresse; None bei allem, was kein sinnvolles Datum ist."""
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return day if EARLIEST <= day <= LATEST else None
+
+
 def monday(day: date) -> date:
     return day - day.weekday() * DAY
 

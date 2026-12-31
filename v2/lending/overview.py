@@ -6,6 +6,7 @@ Suche nach dem Namen erscheinen erst ab Verleiher.
 """
 
 import calendar
+from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
@@ -16,7 +17,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from accounts.rights import Right, has_right, requires
-from core.axis import EARLIEST, LATEST, WEEK, Axis
+from core.axis import EARLIEST, LATEST, WEEK, Axis, parse_day
 from core.widgets import IsoDateInput
 from inventory.models import Part
 from inventory.services import search_parts
@@ -29,19 +30,16 @@ MONTHS = (
     "Juli", "August", "September", "Oktober", "November", "Dezember",
 )  # fmt: skip
 AXIS_WEEKS = 5
+# Nur eine Gruppe (`?nur=…`), so öffnet sie die Startseite (#237).
+ONLY: dict[str, Callable[[board.Board], tuple[str, list[board.Trip], str]]] = {
+    "ueberfaellig": lambda found: ("Überfällig", found.overdue, "Nichts überfällig."),
+    "abholen": lambda found: ("Zum Abholen", found.pickups, "Heute ist nichts zum Abholen."),
+    "zurueck": lambda found: ("Heute zurück", found.returns, "Heute ist keine Rückgabe fällig."),
+}
 
 
 def _loans() -> Any:
     return Loan.objects.select_related("part", "booking__borrower__contact")
-
-
-def _day(value: str) -> date | None:
-    """Datum aus der Adresse; None bei allem, was kein sinnvolles Datum ist."""
-    try:
-        day = date.fromisoformat(value)
-    except ValueError:
-        return None
-    return day if EARLIEST <= day <= LATEST else None
 
 
 def _month(anchor: date, axis: Axis) -> dict[str, Any]:
@@ -70,10 +68,18 @@ def _month(anchor: date, axis: Axis) -> dict[str, Any]:
 @require_GET
 def overview(request: HttpRequest) -> HttpResponse:
     """Parität 18: was überfällig, unterwegs und reserviert ist, eine Zeile je Vorgang (#288)."""
-    day = _day(request.GET.get("datum", ""))
-    month = _day(request.GET.get("monat", ""))
+    day = parse_day(request.GET.get("datum", ""))
+    month = parse_day(request.GET.get("monat", ""))
     axis = Axis.around(services.today(), AXIS_WEEKS, day)
     found = board.build(axis, extend=has_right(request.user, Right.EXTEND))
+    only = request.GET.get("nur", "")
+    if only not in ONLY:
+        only = ""
+    groups = [
+        ("Überfällig", found.overdue, "Nichts überfällig."),
+        ("Unterwegs", found.out, "Sonst ist nichts unterwegs."),
+        ("Reserviert", found.reserved, "Keine Reservierungen."),
+    ]
     context = {
         "axis": axis,
         "previous": axis.first - 2 * WEEK,
@@ -81,11 +87,9 @@ def overview(request: HttpRequest) -> HttpResponse:
         "month": {**_month(month or day or axis.today, axis), "open": month is not None},
         "weekdays": WEEKDAYS,
         "board": found,
-        "groups": [
-            ("Überfällig", found.overdue, "Nichts überfällig."),
-            ("Unterwegs", found.out, "Sonst ist nichts unterwegs."),
-            ("Reserviert", found.reserved, "Keine Reservierungen."),
-        ],
+        "groups": [ONLY[only](found)] if only else groups,
+        "only": only,
+        "keep": f"&nur={only}" if only else "",  # Filter bleibt beim Blättern
         "reminders_on": reminders.enabled(),
     }
     return render(request, "lending/overview.html", context)
