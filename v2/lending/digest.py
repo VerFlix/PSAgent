@@ -18,7 +18,7 @@ erneut.
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.template.loader import render_to_string
@@ -29,7 +29,7 @@ from lending import services
 from lending.models import Booking, DigestRun, DigestSetting, Loan, LoanStatus
 from mailer.digests import MAX_RECIPIENTS as MAX_RECIPIENTS
 from mailer.digests import DigestError as DigestError
-from mailer.digests import absolute_link, send_each
+from mailer.digests import absolute_link, day_start, send_each
 from mailer.digests import clean_recipients as clean_recipients
 
 
@@ -160,3 +160,17 @@ def send_test(*, actor: User | None) -> int:
     subject = "PSAgent: Testmail der Sammelmail zu überfälligen Ausleihen"
     send_each(subject, body, addresses)
     return len(addresses)
+
+
+def stuck(on: date) -> bool:
+    """Fehlt die Sammelmail von gestern, obwohl etwas überfällig war? Im Zweifel nein (#237)."""
+    yesterday = on - timedelta(days=1)
+    before = day_start(yesterday)
+    setting = current()
+    if setting is None or not enabled() or setting.at >= before:
+        return False
+    if DigestRun.objects.filter(day__gte=yesterday).exists():
+        return False
+    # „Ende <= gestern“ heißt letzter Tag vor gestern (`services.overdue_bookings`).
+    late = Loan.objects.filter(status=LoanStatus.LENT, period__endswith__lte=yesterday)
+    return late.filter(created_at__lt=before).exists()

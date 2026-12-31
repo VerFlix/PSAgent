@@ -46,6 +46,11 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Symbol und kurzem Wort, am Handy hinter „Menü“. Es zeigt nur, was die Person darf; Anmeldung,
   Theke und Theke-Geräte haben keines. Die Zahlen an „Ausleihen“ und „Nächste Prüfungen“ sind
   die überfälligen Einträge der Liste dahinter (bei „Ausleihen“ Vorgänge, nicht Teile).
+- Startseite (`psagent/start.py`, #237): Aufgaben je Rolle, das Dringendste zuerst, daneben die
+  Prüfungen der nächsten 30 Tage je Woche, darunter ein Zeitstrahl über zwei Wochen
+  (`psagent/timeline.py`), beim Admin der Mailversand (`psagent/mail_status.py`). Die Zahlen kommen
+  aus denselben Funktionen wie die Listen dahinter (`lending.board`, `inventory.listing`), nie aus
+  einer eigenen Abfrage. Am Theke-Gerät bleibt die Theke die Startseite.
 - Neue Seite: Sie bekommt das Menü von selbst. Gehört sie zu einem anderen Punkt als die übrigen
   Seiten ihres Bereichs, den Namen der Ansicht dort unter `section` eintragen. Listen setzen in der
   Vorlage `{% block width %}wide{% endblock %}`; alles andere bleibt in lesbarer Breite.

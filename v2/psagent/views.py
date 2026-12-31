@@ -16,28 +16,28 @@ from accounts.rights import Right, has_right, public, requires
 from counter.views import is_counter
 from legacy import seal
 from lending import reminders
-from psagent import backup, menu
+from psagent import backup, menu, start
 
 
 @requires(Right.ACCOUNT)
 @require_GET
 def home(request: HttpRequest) -> HttpResponse:
-    """Startseite nach der Anmeldung; am Theke-Gerät die Theke (#127)."""
+    """Startseite nach der Anmeldung (#237); am Theke-Gerät die Theke (#127)."""
     if is_counter(request):
         return redirect("counter:home")
-    user = request.user if isinstance(request.user, User) else None
+    user = request.user
+    assert isinstance(user, User)  # noqa: S101 – von requires() geprüft
     return render(
         request,
         "home.html",
         {
-            "may_manage_users": has_right(request.user, Right.MANAGE_USERS),
-            "may_lend": has_right(request.user, Right.LEND),
-            "may_hold": has_right(request.user, Right.ERASURE_HOLD),
-            "may_inspect": has_right(request.user, Right.INSPECT),
+            "may_lend": has_right(user, Right.LEND),
+            "may_inspect": has_right(user, Right.INSPECT),
             # Nach dem Import: Hinweis, bis das Siegel signiert ist (#223).
-            "seal_open": has_right(request.user, Right.IMPORT_SEAL) and seal.awaiting_signature(),
-            "own_expiry": expiry.expiry(user) if user else None,
-            "expiring": expiry.overview(user) if user and user.has_role(Role.ADMIN) else [],
+            "seal_open": has_right(user, Right.IMPORT_SEAL) and seal.awaiting_signature(),
+            "own_expiry": expiry.expiry(user),
+            "expiring": expiry.overview(user) if user.has_role(Role.ADMIN) else [],
+            **start.context(user, request.GET),
         },
     )
 

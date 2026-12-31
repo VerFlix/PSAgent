@@ -203,6 +203,15 @@ def open_round(actor: User) -> InspectionRound | None:
     )
 
 
+def unsigned_rounds(actor: User) -> QuerySet[InspectionRound]:
+    """Eigene abgeschlossene Runden, die noch auf die Signatur warten; neueste zuerst."""
+    return (
+        InspectionRound.objects.filter(inspector=actor, events__kind=RoundEventKind.CLOSED)
+        .exclude(events__kind__in=[RoundEventKind.SIGNED, RoundEventKind.CANCELLED])
+        .order_by("-started_at")
+    )
+
+
 # --- Prüfmodus: Teile sammeln (Parität 7) ---
 
 

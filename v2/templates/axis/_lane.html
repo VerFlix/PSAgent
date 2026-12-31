@@ -1,10 +1,10 @@
-{# Eine Zeile der Zeitachse; braucht `lane` (core.axis.Lane) und `axis/_head.html` auf derselben Seite. #}
+{# Eine Zeile der Zeitachse; braucht `lane` (core.axis.Lane) und `axis/_head.html` auf derselben Seite. `keep` hängt gewählte Filter an die Adresse. #}
 <div class="lane">
   <svg aria-hidden="true" focusable="false">
     <use href="#axis-grid"/>
     {% for strip in lane.strips %}<rect class="bar bar-{{ strip.kind }}" x="{{ strip.x }}" y="22%" width="{{ strip.width }}" height="56%" rx="5"{% if strip.kind == "late" %} fill="url(#axis-hatch)"{% endif %}/>{% endfor %}
     <use href="#axis-now"/>
   </svg>
-  {% if lane.earlier %}<a class="lane-link" href="?datum={{ lane.earlier|date:'Y-m-d' }}">‹ ab {{ lane.earlier|date:"d.m.Y" }}</a>{% endif %}
-  {% if lane.later %}<a class="lane-link later" href="?datum={{ lane.later|date:'Y-m-d' }}">ab {{ lane.later|date:"d.m.Y" }} ›</a>{% endif %}
+  {% if lane.earlier %}<a class="lane-link" href="?datum={{ lane.earlier|date:'Y-m-d' }}{{ keep }}">‹ ab {{ lane.earlier|date:"d.m.Y" }}</a>{% endif %}
+  {% if lane.later %}<a class="lane-link later" href="?datum={{ lane.later|date:'Y-m-d' }}{{ keep }}">ab {{ lane.later|date:"d.m.Y" }} ›</a>{% endif %}
 </div>

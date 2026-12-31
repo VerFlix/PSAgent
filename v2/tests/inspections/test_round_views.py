@@ -61,6 +61,26 @@ def test_scanned_value_gives_the_ei(scanned: str, expected: str) -> None:
     assert scanned_ei(scanned) == expected
 
 
+def test_unsigned_rounds_are_reachable_beside_an_open_round(
+    expert_client: Client, inspector: User, make_part: MakePart
+) -> None:
+    """Weg von der Startseite zum Signieren (#237); der Prüfmodus zeigt sonst die offene Runde."""
+    waiting = services.start_round(actor=inspector)
+    services.record_result(
+        waiting, make_part(), Outcome.PASSED, actor=inspector, next_due=in_days(365)
+    )
+    services.close_round(waiting, actor=inspector)
+    open_ = services.start_round(actor=inspector)
+    url = reverse("inspections:round_mode")
+    protocol = reverse("inspections:round_protocol", args=[waiting.pk])
+
+    page = expert_client.get(url, {"ansicht": "signatur"}).content.decode()
+
+    assert protocol in page and "Prüfungsrunde beginnen" not in page
+    assert f"#{open_.pk}" in page and "Weiter prüfen" in page
+    assert protocol not in expert_client.get(url).content.decode()
+
+
 def test_parity_7_start_and_continue(expert_client: Client, inspector: User) -> None:
     page = expert_client.get(reverse("inspections:round_mode")).content.decode()
     assert "Prüfungsrunde beginnen" in page

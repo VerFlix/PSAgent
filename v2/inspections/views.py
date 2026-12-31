@@ -33,6 +33,7 @@ class DueForm(forms.Form):
             *STATUSES,
         ],
     )
+    von = forms.DateField(label="fällig ab", required=False, widget=IsoDateInput)
     bis = forms.DateField(label="fällig bis", required=False, widget=IsoDateInput)
     schnell = forms.ChoiceField(
         label="Schnellwahl",
@@ -61,7 +62,7 @@ def next_due(request: HttpRequest) -> HttpResponse:
     form = DueForm(request.GET or None)
     data = form.cleaned_data if form.is_valid() else {}
     current = lending.today()
-    limit = data.get("bis")
+    first, limit = data.get("von"), data.get("bis")
     if data.get("schnell") == "30":
         limit = current + timedelta(days=30)
     elif data.get("schnell") == "ueberfaellig":
@@ -83,6 +84,8 @@ def next_due(request: HttpRequest) -> HttpResponse:
         due = None if no_ppe else due_by_part[part.pk]
         if limit is not None and (no_ppe or (due is not None and due > limit)):
             continue
+        if first is not None and (due is None or due < first):
+            continue
         rows.append(
             {
                 "part": part,
@@ -94,5 +97,5 @@ def next_due(request: HttpRequest) -> HttpResponse:
             }
         )
     rows.sort(key=_rank)
-    context = {"form": form, "rows": rows, "today": current, "limit": limit}
+    context = {"form": form, "rows": rows, "today": current, "first": first, "limit": limit}
     return render(request, "inspections/next_due.html", context)

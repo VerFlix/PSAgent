@@ -1,0 +1,2 @@
+{# Eintrag im Zeitstrahl der Startseite; braucht `chip` (psagent.timeline.Chip). #}
+{% if chip.url %}<a class="entry{% if chip.late %} late{% endif %}" href="{{ chip.url }}"><strong>{{ chip.label }}</strong> {{ chip.text }}</a>{% else %}<span class="entry{% if chip.late %} late{% endif %}"><strong>{{ chip.label }}</strong> {{ chip.text }}</span>{% endif %}
