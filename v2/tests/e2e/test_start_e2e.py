@@ -95,7 +95,7 @@ def test_all_tasks_are_visible_on_a_laptop(page: Page, site: str, lend: Lend) ->
     assert "überfällig" in rows.first.inner_text()
     for number in range(7):
         expect(rows.nth(number)).to_be_in_viewport(ratio=1)
-        expect(rows.nth(number).get_by_role("link")).to_be_in_viewport(ratio=1)
+        expect(rows.nth(number).locator(".button")).to_be_in_viewport(ratio=1)
     expect(page.get_by_role("table")).to_be_in_viewport(ratio=1)
     assert_fits_width(page)
     picture(page, "laptop")

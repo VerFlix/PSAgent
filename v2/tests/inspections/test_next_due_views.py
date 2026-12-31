@@ -77,6 +77,16 @@ def test_parity_6_quick_filter_overdue(client: Client, parts: object) -> None:
     assert "Helm bald" not in html and "Gurt später" not in html
 
 
+def test_parity_6_overdue_leaves_out_parts_without_first_inspection(
+    client: Client, parts: object
+) -> None:
+    """„überfällig“ zeigt genau die Teile, die der Zähler im Menü nennt (#237)."""
+    login(client)
+
+    assert "Schlinge neu" not in page(client, schnell="ueberfaellig")
+    assert "Schlinge neu" in page(client, schnell="30")
+
+
 def test_parity_6_filter_by_date_status_and_search(client: Client, parts: object) -> None:
     login(client)
 
