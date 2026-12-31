@@ -40,8 +40,10 @@
       {% for task in tasks %}
       <li class="task">
         <span class="task-icon task-{{ task.tone }}">{% include "_icon.html" with name=task.icon %}</span>
-        <div class="task-text"><strong>{{ task.title }}</strong><span class="task-detail" title="{{ task.detail }}">{{ task.detail }}</span></div>
-        <a class="button{% if task.primary %} primary{% endif %}" href="{{ task.url }}" aria-label="{{ task.button }}: {{ task.title }}">{{ task.button }}</a>
+        <div class="task-text"><strong>{{ task.title }}</strong>{% if task.names %}<span class="task-detail names">{{ task.detail }}{% for name in task.names %} <a href="{{ name.url }}">{{ name.text }}</a>{% if name.note %} {{ name.note }}{% endif %}{% if not forloop.last %},{% endif %}{% endfor %}{% if task.more %} und {{ task.more }} weitere{% endif %}</span>
+          {% else %}<span class="task-detail" title="{{ task.detail }}">{{ task.detail }}</span>{% endif %}</div>
+        {% if task.post %}<form method="post" action="{{ task.url }}">{% csrf_token %}<button type="submit" class="button" aria-label="{{ task.button }}: {{ task.title }}">{{ task.button }}</button></form>
+        {% else %}<a class="button{% if task.primary %} primary{% endif %}" href="{{ task.url }}" aria-label="{{ task.button }}: {{ task.title }}">{{ task.button }}</a>{% endif %}
       </li>
       {% endfor %}
     </ul>
@@ -58,7 +60,7 @@
         <thead class="visually-hidden"><tr><th scope="col">fällig</th><th scope="col">Teile</th></tr></thead>
         <tbody>
         {% for bar in inspections.bars %}<tr>
-          <th scope="row">{{ bar.label }}</th>
+          <th scope="row">{% if bar.url %}<a href="{{ bar.url }}">{{ bar.label }}</a>{% else %}{{ bar.label }}{% endif %}</th>
           <td><span class="week"><svg class="week-bar{% if bar.late %} late{% endif %}" aria-hidden="true" focusable="false">{% if bar.count %}<rect width="{{ bar.width }}" height="100%" rx="4"/>{% endif %}</svg><strong>{{ bar.count }}</strong></span></td>
         </tr>{% endfor %}
         </tbody>

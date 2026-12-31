@@ -78,7 +78,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   | freie Teile, Zeitstrahl mit Anzahlen statt Namen | Eigenes Konto und Startseite |
   | überfällige Rückgaben, Abholungen, Rückgaben heute, Namen im Zeitstrahl | Reservieren, ausgeben, zurücknehmen |
   | Teile ohne gültige Prüfung, gesperrte und neue Teile, Prüfungen je Woche | Teile anlegen, Beschreibung, Fotos und GAL pflegen |
-  | Runden ohne Signatur, offene Runde, Knopf „Prüfmodus“ | Prüfungsrunde (nur mit Sachkunde) |
+  | Runden ohne Signatur, offene Runde, Knöpfe „Prüfmodus“ und „In Runde legen“ | Prüfungsrunde (nur mit Sachkunde) |
   | Stand des Mailversands | E-Mail-Erinnerungen für alle ein- und ausschalten |
 
 ## Festlegungen, die das Konzept offenlässt

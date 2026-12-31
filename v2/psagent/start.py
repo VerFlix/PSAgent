@@ -22,6 +22,7 @@ from core.axis import DAY, WEEK, monday
 from inspections import services as inspections
 from inventory import listing
 from inventory.listing import Row
+from inventory.models import PartStatus
 from lending import board as loans
 from lending import services as lending
 from lending.board import Board, Trip
@@ -35,8 +36,20 @@ AHEAD = timedelta(days=30)
 
 
 @dataclass(frozen=True)
+class Name:
+    """Ein Vorgang oder Teil, den eine gemeinsame Zeile nennt, mit dem Weg dorthin."""
+
+    text: str
+    url: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class Task:
-    """Eine Zeile der Aufgabenliste. `tone` färbt nur das Symbol; der Titel sagt alles."""
+    """Eine Zeile der Aufgabenliste. `tone` färbt nur das Symbol; der Titel sagt alles.
+
+    Mit `names` steht `detail` davor, und `more` zählt die übrigen.
+    """
 
     icon: str
     tone: str
@@ -45,13 +58,14 @@ class Task:
     url: str
     button: str
     primary: bool = False
+    post: bool = False  # Der Knopf ändert etwas und schickt deshalb ein Formular.
+    names: tuple[Name, ...] = ()
+    more: int = 0
 
 
-def _named(names: Sequence[str]) -> str:
-    """„A, B, C und 2 weitere“."""
-    shown = ", ".join(names[:NAMED])
-    rest = len(names) - NAMED
-    return f"{shown} und {rest} weitere" if rest > 0 else shown
+def _shared(names: Sequence[Name]) -> dict[str, Any]:
+    """Für eine gemeinsame Zeile: „A, B, C und 2 weitere“, jeder Name mit Link."""
+    return {"names": tuple(names[:NAMED]), "more": max(len(names) - NAMED, 0)}
 
 
 def _days(count: int) -> str:
@@ -125,14 +139,17 @@ def _bookings(
     if len(trips) <= SINGLE:
         return [single(trip) for trip in trips]
     names = [
-        f"{_name(trip)} seit {_days(late)}" if (late := trip.phases[0].days_late) else _name(trip)
+        Name(
+            _name(trip),
+            reverse("lending:booking_detail", args=[trip.booking.pk]),
+            f"seit {_days(late)}" if (late := trip.phases[0].days_late) else "",
+        )
         for trip in trips
     ]
     sample = single(trips[0])
     url = f"{reverse('lending:overview')}?nur={only}"
-    return [
-        Task(sample.icon, sample.tone, f"{len(trips)} {title}", _named(names), url, "Liste öffnen")
-    ]
+    heading = f"{len(trips)} {title}"
+    return [Task(sample.icon, sample.tone, heading, "", url, "Liste öffnen", **_shared(names))]
 
 
 # --- Bestand ---
@@ -155,25 +172,34 @@ def _single_part(row: Row, status: str) -> tuple[str, str]:
 
 # Wert des Filters in der Teileliste, Symbol, Farbe, Titel und Zusatz für mehrere Teile
 PART_TASKS = {
-    "due": ("shield", "soon", "Teile ohne gültige Prüfung", "Bis zur Prüfung nicht verleihbar: "),
+    "due": ("shield", "soon", "Teile ohne gültige Prüfung", "Bis zur Prüfung nicht verleihbar:"),
     "locked": ("lock", "late", "Teile sind gesperrt", ""),
     "new": ("box", "soon", "neue Teile sind noch nicht freigegeben", ""),
 }
 
 
-def _parts(rows: list[Row], status: str) -> list[Task]:
-    """Höchstens eine Zeile; sie zählt mit demselben Filter wie die Teileliste."""
+def _parts(rows: list[Row], status: str, *, to_round: bool = False) -> list[Task]:
+    """Höchstens eine Zeile; sie zählt mit demselben Filter wie die Teileliste.
+
+    `to_round`: Ein einzelnes Teil geht mit einem Klick in die eigene Prüfungsrunde, außer es ist
+    gesperrt; dann zuerst nachsehen, warum.
+    """
     test = next(test for value, _, test in listing.STATUS_FILTERS if value == status)
     found = [row for row in rows if test(row)]
     if not found:
         return []
     icon, tone, title, detail = PART_TASKS[status]
     if len(found) == 1:
+        text = _single_part(found[0], status)
+        if to_round and found[0].status != PartStatus.LOCKED:
+            url = reverse("inspections:part_to_round", args=[found[0].part.pk])
+            return [Task(icon, tone, *text, url, "In Runde legen", post=True)]
         url = reverse("inventory:part_detail", args=[found[0].part.pk])
-        return [Task(icon, tone, *_single_part(found[0], status), url, "Teil öffnen")]
-    names = _named([_eis(row) for row in found])
+        return [Task(icon, tone, *text, url, "Teil öffnen")]
+    names = [Name(_eis(row), reverse("inventory:part_detail", args=[row.part.pk])) for row in found]
     url = f"{reverse('inventory:part_list')}?status={status}"
-    return [Task(icon, tone, f"{len(found)} {title}", f"{detail}{names}", url, "Liste öffnen")]
+    heading = f"{len(found)} {title}"
+    return [Task(icon, tone, heading, detail, url, "Liste öffnen", **_shared(names))]
 
 
 # --- Prüfungsrunden ---
@@ -232,10 +258,11 @@ def tasks(user: User, board: Board, rows: list[Row]) -> list[Task]:
     return [
         *(late if lend else []),
         *(_unsigned(user) if inspect else []),
-        *(_parts(rows, "due") if stock else []),
+        *(_parts(rows, "due", to_round=inspect) if stock else []),
         *([*pickups, *returns] if lend else []),
         *(_open_round(user) if inspect else []),
-        *([*_parts(rows, "locked"), *_parts(rows, "new")] if stock else []),
+        *(_parts(rows, "locked") if stock else []),
+        *(_parts(rows, "new", to_round=inspect) if stock else []),
     ]
 
 
@@ -247,6 +274,7 @@ class Bar:
     label: str
     count: int
     width: str  # als Text: Django schriebe Zahlen in der Vorlage sonst mit Komma
+    url: str = ""  # genau diese Teile unter „Nächste Prüfungen“
     late: bool = False
 
 
@@ -271,20 +299,28 @@ def due_per_week(rows: Iterable[Row], today: date) -> Inspections:
     until = today + AHEAD
     days = [row.next_due for row in rows if row.next_due is None or row.next_due <= until]
     dated = [day for day in days if day is not None]
-    counts = [("überfällig", sum(day < today for day in dated))]
-    if len(days) > len(dated):
-        counts.insert(0, ("erste Prüfung offen", len(days) - len(dated)))
+    counts = [("überfällig", sum(day < today for day in dated), "schnell=ueberfaellig")]
+    if len(days) > len(dated):  # Dafür kennt die Liste keinen Filter, also ohne Link.
+        counts.insert(0, ("erste Prüfung offen", len(days) - len(dated), ""))
     first, label = today, "diese Woche"
     while first <= until:
         last = min(monday(first) + WEEK - DAY, until)
-        counts.append((label or _span(first, last), sum(first <= day <= last for day in dated)))
+        count = sum(first <= day <= last for day in dated)
+        counts.append((label or _span(first, last), count, f"von={first}&bis={last}"))
         first, label = last + DAY, ""
-    highest = max(count for _, count in counts) or 1
+    highest = max(count for _, count, _ in counts) or 1
+    listing_url = reverse("inspections:next_due")
     bars = [
-        Bar(name, count, f"{100 * count / highest:.1f}%", late=name == "überfällig")
-        for name, count in counts
+        Bar(
+            name,
+            count,
+            f"{100 * count / highest:.1f}%",
+            f"{listing_url}?{query}" if count and query else "",
+            late=name == "überfällig",
+        )
+        for name, count, query in counts
     ]
-    return Inspections(until, bars, f"{reverse('inspections:next_due')}?schnell=30")
+    return Inspections(until, bars, f"{listing_url}?schnell=30")
 
 
 # --- Seite ---

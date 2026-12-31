@@ -15,7 +15,14 @@ from django.urls import reverse
 from accounts.models import Role, User
 from accounts.services import revoke_qualification
 from inspections.models import InspectionRound, Outcome
-from inspections.services import close_round, collect, record_result, start_round
+from inspections.services import (
+    close_round,
+    collect,
+    collected,
+    open_round,
+    record_result,
+    start_round,
+)
 from inventory.models import EventKind, Part
 from inventory.services import create_product, link_document, record_event
 from lending.models import Booking
@@ -262,7 +269,12 @@ def test_more_than_two_share_a_row_that_opens_exactly_that_list(
     [task] = tasks(client)
 
     assert task.title == title
-    assert task.detail.count(",") == 2 and task.detail.endswith("und 2 weitere")
+    assert len(task.names) == 3 and task.more == 2
+    assert "und 2 weitere" in client.get("/").content.decode()
+    page = client.get("/").content.decode()
+    for name in task.names:  # Die genannten Vorgänge sind einen Klick entfernt.
+        assert re.search(rf'<a href="{name.url}">{name.text}</a>', page)
+        assert name.text in client.get(name.url).content.decode()
     page = client.get(task.url).content.decode()
     assert re.findall(r"<h2>([^<]+)</h2>", page) == [heading]
     assert page.count('<li class="trip">') == 5
@@ -317,6 +329,11 @@ def test_part_counts_match_the_linked_lists(client: Client) -> None:
     for task in (due, locked, new):
         count = len(client.get(task.url).context["listing"].rows)
         assert task.title.startswith(str(count)), task.title
+        assert [name.url for name in task.names] == [
+            reverse("inventory:part_detail", args=[Part.objects.get(components__ei=name.text).pk])
+            for name in task.names
+        ]
+        assert len(task.names) == 3 and task.more == count - 3
     free = client.get(reverse("inventory:part_list"), {"status": "free"}).context["listing"].rows
     assert response.context["free"] == len(free) == 2
 
@@ -360,9 +377,61 @@ def test_inspections_per_week_add_up_to_the_list(client: Client) -> None:
     }
     listed = client.get(shown.url).context["rows"]
     assert shown.total == len(listed) == 10
+    for bar in shown.bars:  # Jede Woche öffnet genau ihre Teile.
+        if bar.url:
+            assert len(client.get(bar.url).context["rows"]) == bar.count, bar.label
+    assert [bar.label for bar in shown.bars if not bar.url] == ["erste Prüfung offen", "04.–10.01."]
     assert "Prüfungen bis 22. Januar" in response.content.decode()
     widths = {bar.label: bar.width for bar in shown.bars}
     assert widths["überfällig"] == "100.0%" and widths["04.–10.01."] == "0.0%"
+
+
+# --- Ein einzelnes Teil geht direkt in die Runde ---
+
+
+@pytest.mark.parametrize("due", [TODAY - DAY, None], ids=["überfällig", "neu"])
+def test_single_part_goes_into_the_round_with_one_click(due: date | None, client: Client) -> None:
+    user = signed_in(client, Role.PPE_EXPERT, qualified=True)
+    single = part("TST-E-1", due=due)
+
+    [task] = tasks(client)
+    assert (task.button, task.post) == ("In Runde legen", True)
+    form = client.get("/").content.decode().split(f'action="{task.url}"')[1].split("</form>")[0]
+    assert "csrfmiddlewaretoken" in form
+    client.post(task.url)
+
+    round_ = open_round(user)
+    assert round_ is not None and [found for found, _ in collected(round_)] == [single]
+
+
+@pytest.mark.parametrize("role", [Role.TRAINER, Role.PPE_EXPERT, Role.ADMIN])
+def test_without_qualification_a_single_part_only_opens(role: Role, client: Client) -> None:
+    """Verbotener Fall: kein Knopf, und der Server weist den Weg in die Runde ab."""
+    single = part("TST-E-1", due=TODAY - DAY)
+    user = signed_in(client, role)
+
+    [task] = tasks(client)
+
+    assert (task.button, task.post) == ("Teil öffnen", False)
+    assert "In Runde legen" not in client.get("/").content.decode()
+    url = reverse("inspections:part_to_round", args=[single.pk])
+    assert client.post(url).status_code == 403
+    assert open_round(user) is None
+
+
+@pytest.mark.parametrize(
+    ("due", "rows"),
+    [(FAR, 1), (TODAY - DAY, 2), (None, 2)],  # die letzten beiden stehen in zwei Zeilen
+    ids=["Prüfung gültig", "überfällig", "neu"],
+)
+def test_locked_part_opens_even_with_qualification(
+    due: date | None, rows: int, client: Client
+) -> None:
+    """Erst nachsehen, warum es gesperrt ist."""
+    record_event(part("TST-E-1", due=due), EventKind.LOCKED, actor=None, comment="Naht auffällig")
+    signed_in(client, Role.PPE_EXPERT, qualified=True)
+
+    assert [(task.button, task.post) for task in tasks(client)] == [("Teil öffnen", False)] * rows
 
 
 # --- Runden ---

@@ -584,7 +584,10 @@ html:has(.part-check :checked) { scroll-padding-bottom: 7rem; }
 .task-text { min-width: 0; line-height: 1.35; }
 .task-text strong { display: block; overflow-wrap: anywhere; }
 .task-detail { display: block; overflow: hidden; color: var(--muted); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
-.task .button { padding: 0.2rem 0.75rem; }
+/* Mit Links umbrechen statt kürzen: Ein abgeschnittener Link wäre nicht zu treffen. */
+.task-detail.names { overflow: visible; white-space: normal; }
+.task form { display: contents; }
+.task .button { margin: 0; padding: 0.2rem 0.75rem; }
 .task .button { min-height: 2.75rem; }
 @media (hover: hover) and (pointer: fine) { .task .button { min-height: 2.25rem; } }
 .weeks { width: 100%; margin-top: 0.35rem; border-collapse: collapse; }
