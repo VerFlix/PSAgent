@@ -1,0 +1,2 @@
+{# Ein Eintrag in den zwei Wochen der Startseite (#237); braucht `entry` (psagent.start.Entry). #}
+<li class="day-entry{% if entry.late %} late{% endif %}">{% if entry.url %}<a href="{{ entry.url }}" title="{{ entry.title }}">{{ entry.title }}</a>{% else %}<strong>{{ entry.title }}</strong>{% endif %}{% if entry.note %}<span>{{ entry.note }}</span>{% endif %}</li>

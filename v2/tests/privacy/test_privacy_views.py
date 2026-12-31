@@ -111,12 +111,14 @@ def test_privacy_page_lists_next_run_and_erasures(
     assert "Kim Beispiel" not in after
 
 
-def test_home_links_privacy_page_for_ppe_expert(client: Client) -> None:
+def test_administration_links_privacy_page_for_ppe_expert(client: Client) -> None:
+    """Die Startseite hat seit #237 keine Linkliste mehr; der Weg führt über „Verwaltung“."""
     login(client, Role.PPE_EXPERT)
-    assert "Datenschutz und Löschfristen" in client.get(reverse("home")).content.decode()
+    page = client.get(reverse("administration")).content.decode()
+    assert "Datenschutz und Löschfristen" in page and reverse("privacy:index") in page
 
     login(client, Role.TRAINER)
-    assert "Datenschutz und Löschfristen" not in client.get(reverse("home")).content.decode()
+    assert client.get(reverse("administration")).status_code == 403
 
 
 # --- Hinweise ---

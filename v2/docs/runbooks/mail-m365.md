@@ -139,6 +139,13 @@ Einrichten als Admin unter „Verwaltung“ → „Sammelmail zu neuen Sperren�
 Mail nennt keine Entleiher. Scheitert eine der beiden Sammelmails, läuft die andere trotzdem;
 `erinnerungen` endet dann mit Fehler.
 
+**Hinweis auf der Startseite (#237):** Hätte der Lauf vom Vortag etwas senden müssen und steht es noch
+aus, sieht der Admin „Fällige E-Mails sind nicht rausgegangen“ mit Art und Anzahl. PSAgent leitet das
+aus den verschickten Erinnerungen und Sammelmails ab, nicht aus einer Fehlermeldung. Der Hinweis
+verschwindet mit dem nächsten Lauf, der sendet. Ursache suchen: den Befehl oben mit `--probelauf`
+aufrufen, dann ohne; die Meldungen stehen unter „Fehlerbilder“. Ausgeschaltete Mails und Vorgänge ohne
+E-Mail-Adresse zählen nicht.
+
 ## Fehlerbilder
 
 | Meldung | Ursache |

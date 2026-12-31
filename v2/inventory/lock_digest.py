@@ -20,7 +20,7 @@ wird nichts gespeichert; der nächste Lauf nennt dieselben Sperren noch einmal.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.db.models import QuerySet
@@ -130,6 +130,16 @@ def new_locks() -> list[Item]:
         )
         for event in events
     ]
+
+
+def unsent(on: date) -> bool:
+    """Fehlt die Sammelmail vom Tag vor `on`, obwohl es davor schon neue Sperren gab (#237)?"""
+    setting, day = current(), on - timedelta(days=1)
+    if setting is None or not enabled() or timezone.localdate(setting.at) >= day:
+        return False
+    if LockDigestRun.objects.filter(day__gte=day).exists():
+        return False
+    return _new_events().filter(at__date__lt=day).exists()
 
 
 def _subject(count: int, on: date) -> str:

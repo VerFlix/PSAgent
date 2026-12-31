@@ -115,6 +115,15 @@ def sign_in(page: Page, site: str, role: Role = Role.LENDER, **fields: Any) -> U
     return user
 
 
+def go_by_menu(page: Page, label: str) -> None:
+    """Öffnet einen Punkt des Hauptmenüs; am Handy steht es hinter „Menü“."""
+    fold = page.locator("summary", has_text="Menü")
+    if fold.is_visible():
+        fold.click()
+    menu = page.get_by_role("navigation", name="Hauptmenü")
+    menu.get_by_role("link", name=label).click()
+
+
 def assert_fits_width(page: Page) -> None:
     """Auf dem Gerät steht nichts seitlich über (kein waagerechtes Scrollen der Seite).
 

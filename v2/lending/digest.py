@@ -18,10 +18,11 @@ erneut.
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.template.loader import render_to_string
+from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
@@ -112,6 +113,21 @@ def overdue(on: date) -> list[Entry]:
             entry.items.append(Item(name=loan.part.name, eis=eis, end=loan.end))
         entries.append(entry)
     return sorted(entries, key=lambda e: (-e.days, e.booking.pk))
+
+
+def unsent(on: date) -> bool:
+    """Fehlt die Sammelmail vom Tag vor `on`, obwohl sie fällig war (#237)?
+
+    Zeigt dem Admin, dass der Versand klemmt. War die Mail am Vortag noch nicht eingerichtet oder
+    die Ausleihe noch nicht erfasst, fehlt nichts.
+    """
+    setting, day = current(), on - timedelta(days=1)
+    if setting is None or not enabled() or timezone.localdate(setting.at) >= day:
+        return False
+    if DigestRun.objects.filter(day__gte=day).exists():
+        return False
+    late = Loan.objects.filter(status=LoanStatus.LENT, period__endswith__lte=day)
+    return late.filter(created_at__date__lt=day).exists()
 
 
 def _subject(count: int, on: date) -> str:

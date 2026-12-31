@@ -1,7 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Start{% endblock %}
+{% block width %}wide{% endblock %}
 {% block content %}
-<h1>Willkommen, {{ user.get_full_name|default:user.username }}</h1>
+<div class="start-page">
+<div class="page-head">
+  <div>
+    <h1>Willkommen, {{ user.get_full_name|default:user.username }}</h1>
+    <p class="hint">{{ start.today|date:"l, j. F Y" }} · <a href="{% url 'inventory:part_list' %}?status=free">{{ start.free }} Teil{{ start.free|pluralize:"e" }} heute frei</a></p>
+  </div>
+  {% if may_lend %}<p class="actions">
+    {% if may_inspect %}<a class="button" href="{% url 'inspections:round_mode' %}">{% include "_icon.html" with name="shield" %}Prüfmodus</a>{% endif %}
+    <a class="button primary" href="{% url 'lending:new_booking' %}">{% include "_icon.html" with name="plus" %}Neuer Vorgang</a>
+  </p>{% endif %}
+</div>
+
 {% if own_expiry %}
   <p class="message warning" role="status">{% if own_expiry.expired %}Deine Sachkunde ist am {{ own_expiry.until|date:"d.m.Y" }} abgelaufen. Prüfen, Signieren, Entsperren und Aussondern gehen erst wieder mit einer neuen Sachkunde.{% else %}Deine Sachkunde gilt noch bis {{ own_expiry.until|date:"d.m.Y" }} ({{ own_expiry.days_left }} Tag{{ own_expiry.days_left|pluralize:"e" }}). Bitte rechtzeitig verlängern und den Nachweis dem Admin geben.{% endif %}</p>
 {% endif %}
@@ -9,20 +21,55 @@
   <p class="message warning" role="status">Die Altdaten sind übernommen, aber noch nicht besiegelt. Bitte vor der ersten Buchung das <a href="{% url 'legacy:seal' %}">Import-Siegel signieren</a>.</p>
 {% endif %}
 {% if expiring %}
-  <section class="card">
-    <h2>Sachkunde läuft ab</h2>
-    <ul class="plain">
-      {% for notice in expiring %}<li><a href="{% url 'accounts:user_detail' notice.user.pk %}">{{ notice.user.get_full_name|default:notice.user.username }}</a>: {% if notice.expired %}abgelaufen am {{ notice.until|date:"d.m.Y" }}{% else %}gültig bis {{ notice.until|date:"d.m.Y" }} (noch {{ notice.days_left }} Tag{{ notice.days_left|pluralize:"e" }}){% endif %}</li>{% endfor %}
-    </ul>
-    <p class="hint">Verlängern heißt: in der Nutzerverwaltung einen neuen Eintrag anlegen (docs/runbooks/sachkunde.md).</p>
-  </section>
+  <p class="message warning"><strong>Sachkunde läuft ab:</strong> {% for notice in expiring %}<a href="{% url 'accounts:user_detail' notice.user.pk %}">{{ notice.user.get_full_name|default:notice.user.username }}</a> {% if notice.expired %}abgelaufen am {{ notice.until|date:"d.m.Y" }}{% else %}gültig bis {{ notice.until|date:"d.m.Y" }} (noch {{ notice.days_left }} Tag{{ notice.days_left|pluralize:"e" }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}. Zum Verlängern am Konto einen neuen Eintrag anlegen.</p>
 {% endif %}
-<p><a href="{% url 'inventory:part_list' %}">Teile</a></p>
-{% if may_lend %}<p><a href="{% url 'lending:overview' %}">Ausleihen</a> · <a href="{% url 'lending:new_booking' %}">Reservieren oder ausgeben</a></p>
-<p><a href="{% url 'emergency:index' %}">Notbetrieb und Notfallmappe</a></p>{% endif %}
-<p><a href="{% url 'lending:calendar' %}">Kalender und Verfügbarkeit</a></p>
-<p><a href="{% url 'inspections:next_due' %}">Nächste Prüfungen</a> · <a href="{% url 'inspections:reports' %}">Prüfberichte</a>{% if may_inspect %} · <a href="{% url 'inspections:round_mode' %}">Prüfmodus</a>{% endif %}</p>
-<p><a href="{% url 'accounts:account' %}">Konto und Passkeys</a></p>
-{% if may_hold %}<p><a href="{% url 'privacy:index' %}">Datenschutz und Löschfristen</a></p>{% endif %}
-{% if may_manage_users %}<p><a href="{% url 'accounts:users' %}">Nutzer verwalten</a></p>{% endif %}
+
+<div class="start-top">
+{% if start.tasks is not None %}
+<section class="card task-card">
+  <h2>Jetzt dran</h2>
+  {% if start.tasks %}<ul class="tasks">
+    {% for task in start.tasks %}<li>
+      <span class="task-icon tone-{{ task.tone }}">{% include "_icon.html" with name=task.icon %}</span>
+      <div class="task-text">
+        <strong>{{ task.title }}</strong>
+        <span class="hint">{% for one in task.named %}<a href="{{ one.url }}">{{ one.text }}</a>{% if one.note %} {{ one.note }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% if task.more %} und noch {{ task.more }}{% endif %}{% if task.named and task.detail %}; {% endif %}{{ task.detail }}</span>
+      </div>
+      {% if task.post %}<form method="post" action="{{ task.url }}">{% csrf_token %}<button type="submit">{{ task.button }}<span class="visually-hidden">: {{ task.context }}</span></button></form>
+      {% else %}<a class="button{% if task.primary %} primary{% endif %}" href="{{ task.url }}">{{ task.button }}{% if task.context %}<span class="visually-hidden">: {{ task.context }}</span>{% endif %}</a>{% endif %}
+    </li>{% endfor %}
+  </ul>{% else %}<p class="hint">Gerade steht nichts an.</p>{% endif %}
+</section>
+{% endif %}
+{% if start.due %}{% with due=start.due %}
+<section class="card due-card">
+  <h2>Prüfungen bis {{ due.until|date:"j. F" }}<span>{{ due.total }} Teil{{ due.total|pluralize:"e" }}</span></h2>
+  <ul class="due-weeks">
+    {% for week in due.weeks %}<li>
+      {% if week.url %}<a href="{{ week.url }}">{{ week.label }}</a>{% else %}<span>{{ week.label }}</span>{% endif %}
+      <svg aria-hidden="true" focusable="false"><rect class="due-track" width="100%" height="100%"/><rect class="{% if week.late %}due-late{% else %}due-bar{% endif %}" width="{{ week.width }}" height="100%"/></svg>
+      <b>{{ week.count }}</b>
+    </li>{% endfor %}
+  </ul>
+  <a class="button" href="{{ due.url }}">Alle ansehen</a>
+</section>
+{% endwith %}{% endif %}
+</div>
+
+<section class="card fortnight">
+  <h2>Zwei Wochen</h2>
+  <table>
+    <thead><tr><td></td>{% for day in start.days %}<th scope="col" class="{% if day.today %}today{% elif day.weekend %}weekend{% endif %}"{% if day.today %} aria-current="date"{% endif %}><span>{{ day.date|date:"D" }}</span> {{ day.date|date:"j.n." }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for line in start.lines %}<tr{% if line.icon == "shield" %} class="day-eis"{% endif %}>
+      <th scope="row"><span>{% include "_icon.html" with name=line.icon %}{{ line.label }}</span></th>
+      {% for day in line.days %}<td class="{% if day.today %}today{% elif day.weekend %}weekend{% endif %}">{% if day.entries %}<span class="day-name" aria-hidden="true">{% if day.today %}heute{% else %}{{ day.date|date:"D j.n." }}{% endif %}</span>
+        <ul>{% for entry in day.entries %}{% include "_day_entry.html" %}{% endfor %}</ul>
+        {% if day.more %}<details><summary>noch {{ day.more|length }}</summary><ul>{% for entry in day.more %}{% include "_day_entry.html" %}{% endfor %}</ul></details>{% endif %}{% endif %}</td>{% endfor %}
+    </tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if start.empty %}<p class="hint">In diesen zwei Wochen ist nichts eingetragen.</p>{% endif %}
+</section>
+</div>
 {% endblock %}

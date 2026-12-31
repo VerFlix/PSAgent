@@ -52,6 +52,11 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 - „nur eigene“ / „eigene“: nur Vorgänge, die die Person selbst angelegt oder erfasst hat.
 - „Eigenes Konto und Startseite“ steht nicht im Konzept; es beschreibt, was jede angemeldete
   Person darf (Startseite, eigene Passkeys).
+- Die Startseite zeigt je Aufgabe nur, was die Person auch in der Liste dahinter sehen darf (#237):
+  Abholungen und Rückgaben mit „Reservieren, ausgeben, zurücknehmen“, gesperrte und neue Teile mit
+  „Teile anlegen …“, fällige Prüfungen und Runden mit „Prüfungsrunde …“ (also nur mit Sachkunde),
+  den Mailversand mit dem Recht für die Erinnerungen. Viewer sehen für zwei Wochen nur die Zahl der
+  Teile je Tag, ohne Namen und ohne Link zum Vorgang.
 
 ## Wo geprüft wird
 

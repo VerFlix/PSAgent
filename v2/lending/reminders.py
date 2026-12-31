@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from django.conf import settings
 from django.core.mail import EmailMessage
 from django.template.loader import render_to_string
+from django.utils import timezone
 
 from accounts.models import User
 from accounts.rights import Right, require
@@ -107,6 +108,34 @@ def due(on: date) -> list[Due]:
             grouped[loan.booking_id].append((loan, number))
             bookings[loan.booking_id] = loan.booking
     return [Due(bookings[pk], entries) for pk, entries in grouped.items()]
+
+
+def unsent(on: date) -> int:
+    """Vorgänge, deren Erinnerung schon beim Lauf am Tag vor `on` fällig war und noch fehlt (#237).
+
+    Zeigt dem Admin, dass der Versand klemmt. Es zählt nur, was der Lauf senden musste: Vorgänge mit
+    E-Mail-Adresse und ohne ausgeschaltete Erinnerung, die er schon kannte. Ging an dem Tag eine
+    Erinnerung raus, ist die nächste erst beim folgenden Lauf dran.
+    """
+    if not enabled():
+        return 0
+    day = on - timedelta(days=1)
+
+    def missed(loan: Loan) -> bool:
+        sent = [timezone.localdate(reminder.sent_at) for reminder in loan.reminders.all()]
+        return timezone.localdate(loan.created_at) < day and all(at < day for at in sent)
+
+    bookings = [entry.booking for entry in due(day) if any(missed(loan) for loan, _ in entry.loans)]
+    reachable = set(
+        BorrowerContact.objects.filter(borrower__in=[booking.borrower_id for booking in bookings])
+        .exclude(email__regex=r"^\s*$")
+        .values_list("borrower_id", flat=True)
+    )
+    latest = ReminderSwitch.objects.filter(booking__in=bookings).order_by("at", "id")
+    switches = {switch.booking_id: switch.enabled for switch in latest}
+    return sum(
+        booking.borrower_id in reachable and switches.get(booking.pk, True) for booking in bookings
+    )
 
 
 def build(entry: Due) -> EmailMessage | None:

@@ -17,7 +17,7 @@ from emergency.models import Binder
 from inventory.services import create_product
 from lending.services import cancel, create_borrower, reserve, today
 from privacy.services import erase_borrower
-from tests.e2e.conftest import assert_fits_width, sign_in
+from tests.e2e.conftest import assert_fits_width, go_by_menu, sign_in
 from tests.helpers import adopt_inspection, make_inspector
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
@@ -32,7 +32,7 @@ def test_lender_downloads_binder(
     create_product({"designation": "Klettergurt", "ei": "TST-NB1"})
 
     page.goto(f"{site}/")
-    page.get_by_role("link", name="Notbetrieb und Notfallmappe").click()
+    go_by_menu(page, "Notbetrieb")
     expect(page.get_by_text("Noch keine Notfallmappe erzeugt.")).to_be_visible()
     assert_fits_width(page)
 

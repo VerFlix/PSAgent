@@ -49,6 +49,12 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
 - Neue Seite: Sie bekommt das Menü von selbst. Gehört sie zu einem anderen Punkt als die übrigen
   Seiten ihres Bereichs, den Namen der Ansicht dort unter `section` eintragen. Listen setzen in der
   Vorlage `{% block width %}wide{% endblock %}`; alles andere bleibt in lesbarer Breite.
+- Startseite (`psagent/start.py`, #237): links die Aufgaben nach Dringlichkeit, rechts mit Sachkunde
+  die fälligen Prüfungen je Woche für 30 Tage, darunter zwei Wochen mit Abholungen, Rückgaben und
+  Prüfungen. Bis zu zwei Aufgaben gleicher Art stehen einzeln mit direktem Knopf, ab drei in einer
+  Zeile mit Anzahl. Die Zahl führt immer zu einer Liste mit genau diesen Einträgen; dafür kennt
+  „Ausleihen“ den Zusatz `?nur=` und „Nächste Prüfungen“ das Feld „fällig ab“. Eine neue Aufgabe
+  braucht eine Liste mit demselben Filter und einen Eintrag im Test je Rolle (`tests/test_start.py`).
 - Zeitachse (`core/axis.py`, `templates/axis/`, #288): Tage als Spalten, Balken von bis, Heute-Linie.
   Gezeichnet mit SVG und Prozentangaben, weil die Content-Security-Policy Inline-Stile verbietet.
   Sie ist nur ein Bild: Zeitraum und Status stehen immer auch als Text in der Zeile.
