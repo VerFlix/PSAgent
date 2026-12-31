@@ -11,12 +11,13 @@
   // das der Hinweis, und keine Schnellwahl gilt mehr als gewählt.
   var note = form.querySelector("[data-period-changed]");
   var dates = [form.elements.start, form.elements.end];
-  var applied = form.querySelector('[name="dauer"][aria-pressed="true"]');
+  // Samstag bis Sonntag ist „1 Tag“ und „Wochenende“ zugleich.
+  var applied = form.querySelectorAll('[name="dauer"][aria-pressed="true"]');
 
   function compare() {
     var same = dates.every(function (field) { return field.value === field.defaultValue; });
     note.hidden = same;
-    if (applied) applied.setAttribute("aria-pressed", String(same));
+    applied.forEach(function (button) { button.setAttribute("aria-pressed", String(same)); });
   }
 
   var boxes = Array.from(form.querySelectorAll('input[type="checkbox"][name="teil"]'));

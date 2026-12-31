@@ -174,6 +174,28 @@ def test_changed_dates_point_to_the_check(page: Page, site: str) -> None:
     expect(note).to_be_hidden()
 
 
+def test_changed_dates_clear_every_quick_choice(page: Page, site: str) -> None:
+    """Samstag bis Sonntag ist „1 Tag“ und „Wochenende“ zugleich; danach stimmt keines mehr."""
+    sign_in(page, site, Role.LENDER)
+    stock(1)
+    today = timezone.localdate()
+    saturday = today + timedelta(days=(5 - today.weekday()) % 7 + 7)
+    sunday = saturday + timedelta(days=1)
+    page.goto(f"{site}/verleih/neu/?start={saturday.isoformat()}&end={sunday.isoformat()}")
+    both = [page.get_by_role("button", name=name) for name in ("1 Tag", "Wochenende")]
+    for button in both:
+        expect(button).to_have_attribute("aria-pressed", "true")
+
+    page.get_by_label("bis einschließlich").fill((sunday + timedelta(days=9)).isoformat())
+    for button in both:
+        expect(button).to_have_attribute("aria-pressed", "false")
+
+    page.get_by_label("bis einschließlich").fill(sunday.isoformat())
+    for button in both:
+        expect(button).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_role("button", name="1 Woche")).to_have_attribute("aria-pressed", "false")
+
+
 def test_booking_below_the_material_on_phone_and_tablet(device_page: Page, site: str) -> None:
     page = device_page
     viewport = page.viewport_size
