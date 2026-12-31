@@ -1,0 +1,3 @@
+{# Gewähltes Teil im Vorgang (#290). Ohne `row` die Vorlage, die static/js/vorgang.js ausfüllt. #}
+{# „×“ sendet ohne JavaScript das Formular ab; der Server nimmt das Teil aus der Auswahl. #}
+<li><span><strong data-name>{{ row.part.name }}</strong><span class="hint" data-info>{% if row %}{% include "inventory/_eis.html" with part=row.part %}{% if row.sizes %} · Größe {{ row.sizes }}{% endif %}{% endif %}</span></span><button type="submit" name="weg" value="{{ row.part.pk }}" formnovalidate aria-label="{% if row %}{{ row.part.name }}, {% include "inventory/_eis.html" with part=row.part %} entfernen{% endif %}">{% include "_icon.html" with name="cross" %}</button></li>

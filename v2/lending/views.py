@@ -85,10 +85,14 @@ def _sizes(part: Part) -> str:
 
 
 def _rows(start: date, end: date, query: str, chosen: set[int]) -> list[dict[str, Any]]:
-    """Teile im Bestand mit Verfügbarkeit im Zeitraum (Parität 13), Foto und Größe (#222)."""
+    """Teile im Bestand mit Verfügbarkeit im Zeitraum (Parität 13), Foto und Größe (#222).
+
+    Nicht verfügbare stehen mit ihrem Grund unter den übrigen (#290).
+    """
     found, outside = _candidates(query, chosen)
     parts = [*outside, *found]
     reasons = services.unavailability_by_part(parts, start, end)
+    parts.sort(key=lambda part: bool(reasons[part.pk]))
     photos = photos_for(parts)
     return [
         {
@@ -181,6 +185,17 @@ def _send_receipt(booking: Booking, kind: ReceiptKind) -> tuple[int, str]:
         return messages.WARNING, str(error)
 
 
+def _problems(form: PeriodForm | BorrowerForm) -> list[dict[str, str]]:
+    """Alle Meldungen eines Formulars; am Handy steht der Vorgang weit unter dem Material (#290)."""
+    found = [{"text": str(error)} for error in form.non_field_errors()]
+    for field in form.visible_fields():
+        found += [
+            {"text": str(error), "label": str(field.label), "field": field.id_for_label}
+            for error in field.errors
+        ]
+    return found
+
+
 def _page(
     request: HttpRequest,
     period: PeriodForm,
@@ -188,15 +203,22 @@ def _page(
     chosen: set[int],
     status: int = 200,
 ) -> HttpResponse:
-    context: dict[str, Any] = {"period": period, "borrower_form": borrower_form}
+    context: dict[str, Any] = {
+        "period": period,
+        "borrower_form": borrower_form,
+        "problems": [*_problems(period), *_problems(borrower_form)],
+    }
     if period.is_valid():
         data = period.cleaned_data
         rows = _rows(data["start"], data["end"], data["q"].strip(), chosen)
         # Nicht freie Teile haben kein Häkchen; die Auswahl schrumpft deshalb nicht wortlos.
         dropped = [row for row in rows if row["chosen"] and row["reasons"]]
-        context.update({"rows": rows, "dropped": dropped})
+        selection = [row for row in rows if row["chosen"] and not row["reasons"]]
+        context.update({"rows": rows, "dropped": dropped, "selection": selection})
     else:
-        context["kept"] = _parts(list(chosen))
+        context["selection"] = [
+            {"part": part, "sizes": _sizes(part)} for part in _parts(list(chosen))
+        ]
     selected = str(borrower_form["borrower"].value() or "")
     if selected.isdigit():
         borrower = Borrower.objects.filter(pk=int(selected), contact__isnull=False).first()
@@ -222,7 +244,8 @@ def new_booking(request: HttpRequest) -> HttpResponse:
 
     Alles steht in einem Formular: Es gilt der Zeitraum, der zu sehen ist (#270), und „Verfügbarkeit
     anzeigen“ behält Auswahl und Angaben (#275). Personendaten gehen dabei nur per POST, nie in
-    die Adresse der Seite.
+    die Adresse der Seite. Die Schnellwahl für den Zeitraum (`dauer`) und „×“ an einem gewählten
+    Teil (`weg`) zeigen ebenso nur an (#290).
     """
     if request.method == "GET":
         period = PeriodForm(request.GET) if "start" in request.GET else None
@@ -232,10 +255,11 @@ def new_booking(request: HttpRequest) -> HttpResponse:
         preselected = {int(value) for value in request.GET.getlist("teil") if value.isdigit()}
         return _page(request, period, BorrowerForm(), preselected)
 
-    period = PeriodForm(request.POST)
+    period = PeriodForm.with_quick_period(request.POST)
     borrower_form = BorrowerForm(request.POST)
     chosen = _chosen(request)
-    if request.POST.get("action") == "show":
+    if request.POST.get("action") == "show" or request.POST.keys() & {"dauer", "weg"}:
+        chosen = [pk for pk in chosen if str(pk) != request.POST.get("weg")]
         # Ungebunden: Fehlt der Entleiher noch, ist das hier kein Fehler.
         entered = BorrowerForm(initial=request.POST.dict())
         return _page(

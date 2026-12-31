@@ -155,6 +155,15 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Seriennummer und bei Bedarf eine eigene Größe dazu; Enter springt zur nächsten Zeile, auch mit
   einem Handscanner. Es entstehen alle Teile oder keines, alle „neu, nicht freigegeben“; „keine PSA“
   gibt es nur am einzelnen Teil. Danach kommen alle QR-Etiketten in einem PDF.
+- Reservieren und ausgeben am PC (#290, `/verleih/neu/`, ab Verleiher): links das Material, rechts fest
+  der Vorgang mit Zeitraum, gewählten Teilen, Entleiher und den Knöpfen. Zeitraum, Anzahl und Knöpfe
+  bleiben zu sehen, die Mitte scrollt in sich; das geht ab 1024 px Breite für beides und 544 px
+  Fensterhöhe. Sonst (Handy, Tablet) steht der Vorgang unter dem Material, und eine Leiste am unteren
+  Rand zeigt Anzahl und Zeitraum und führt dorthin. Nicht verfügbare Teile stehen mit Grund am Ende
+  der Liste. Die Schnellwahl rechnet ab „von“: „1 Tag“ bis zum nächsten Tag, „1 Woche“ bis zum gleichen
+  Wochentag (wie an der Theke), „Wochenende“ von Freitag bis Sonntag. Schnellwahl, „×“ an einem
+  gewählten Teil, „Filtern“ und „Verfügbarkeit anzeigen“ sind Knöpfe desselben Formulars und gehen
+  ohne JavaScript; gebucht wird erst mit „Reservieren“ oder nach „Weiter zur Ausgabe“.
 - Mitgliedsausweis (#125): Der Strichcode des DAV-Ausweises findet bei Reservierung und Ausgabe
   die verbundene Person (Suchfeld, Handscanner oder Kamera des Tablets). Gespeichert ist nur die
   Mitgliedsnummer (Sektion/Ortsgruppe/Mitglied, 11 Ziffern), lokal am Entleiher. Der Strichcode
