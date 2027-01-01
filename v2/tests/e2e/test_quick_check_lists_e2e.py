@@ -16,7 +16,8 @@ def test_draft_preview_and_release_on_every_device(device_page: Page, site: str)
     page = device_page
     qualify(sign_in(page, site, Role.PPE_EXPERT))
     page.goto(site)
-    open_from_menu(page, "Kurzkontrolle")
+    open_from_menu(page, "Modelle")
+    page.get_by_role("link", name="Kurzkontrolle je Materialart").click()
     page.get_by_role("link", name="Klettersteigset (KS)").click()
 
     page.get_by_label("Worauf ist zu achten?").first.fill("Testpunkt Bandfalldämpfer")
