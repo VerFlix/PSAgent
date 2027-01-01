@@ -23,6 +23,10 @@ compose=(docker compose --project-directory "$here" --env-file "$etc/image.env")
 db=("${compose[@]}" exec -T -u postgres db)
 app=("${compose[@]}" exec -T app)
 
+if "$here/uebung.sh"; then
+    echo "Übungsinstanz (#226): keine Sicherung." >&2
+    exit 0
+fi
 if [[ -e "$etc/sicherung/probe" ]]; then
     echo "Probebetrieb ($etc/sicherung/probe): keine Sicherung." >&2
     exit 0

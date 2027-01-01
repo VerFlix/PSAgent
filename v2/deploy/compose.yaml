@@ -27,13 +27,14 @@ services:
     logging: *logging
     # Jeder WAL-Abschnitt geht verschlüsselt nach Unraid, spätestens nach 60 Sekunden (#23). Im
     # Probebetrieb (Datei /etc/psagent/sicherung/probe, siehe wiederherstellen.sh) verwirft
-    # PostgreSQL die Abschnitte, damit eine Probe nie in die echte Sicherung schreibt.
+    # PostgreSQL die Abschnitte, damit eine Probe nie in die echte Sicherung schreibt, ebenso auf
+    # der Übungsinstanz (PSAGENT_TRAINING=1, #226).
     command:
       - postgres
       - -c
       - archive_mode=on
       - -c
-      - archive_command=test -e /etc/psagent/sicherung/probe || wal-g wal-push %p
+      - archive_command=test -e /etc/psagent/sicherung/probe || test "$$PSAGENT_TRAINING" = 1 || wal-g wal-push %p
       - -c
       - archive_timeout=60
     # psagent.env für die WAL-G-Werte, db.env zuletzt: Ihr POSTGRES_PASSWORD (Besitzer) gilt. Es

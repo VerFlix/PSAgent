@@ -25,6 +25,10 @@ if [[ ! "$name" =~ ^[a-z_]+$ ]]; then
     echo "melden.sh: unbekannter Name „$name“; keine Meldung." >&2
     exit 0
 fi
+if "$(dirname "${BASH_SOURCE[0]}")/uebung.sh"; then
+    echo "melden.sh: Übungsinstanz (#226); keine Meldung." >&2
+    exit 0
+fi
 variable="PSAGENT_PUSH_${name^^}"
 config="${PSAGENT_ETC:-/etc/psagent}/monitoring.env"
 wert() { # nur den einen Wert lesen, die Datei nie ausführen

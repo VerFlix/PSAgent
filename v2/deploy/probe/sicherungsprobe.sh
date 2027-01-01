@@ -21,6 +21,8 @@
 #   6. Datenbank leeren und künstliche Altdaten übernehmen (#223): altdaten-import.sh mit Probelauf
 #      und Import; prüfen: Bestand, GAL-Dateien, Import-Siegel, zweiter Import abgelehnt, bei
 #      voller Platte nichts übernommen
+#   7. Übungsinstanz (#226): Zurücksetzen bricht ab, solange Einstellung oder Marke fehlt; danach
+#      einrichten und zurücksetzen; prüfen: keine Sicherung, kein WAL, kein Kettenkopf
 #
 # Nie auf dem Server ausführen: Das Skript legt /etc/psagent und /var/lib/psagent neu an. Es bricht
 # ab, wenn es dort etwas findet, das nicht von einer früheren Probe stammt.
@@ -357,5 +359,38 @@ if ((code != 2)) || ! grep -q "Import-Siegel: Noch nicht signiert" <<<"$output";
 fi
 if "$deploy/altdaten-import.sh" "$altdaten" --import; then die "Ein zweiter Import lief durch."; fi
 [[ "$(bestand)" == "$teile $siegel" ]] || die "Der zweite Import hat etwas geändert."
+
+step "7. Übungsinstanz: abbrechen, einrichten, zurücksetzen (#226)"
+uebung="$deploy/uebung-zuruecksetzen.sh"
+vorher="$(bestand)"
+if "$uebung"; then die "Zurücksetzen lief ohne PSAGENT_TRAINING=1."; fi
+echo "PSAGENT_TRAINING=1" >>/etc/psagent/psagent.env
+if "$uebung"; then die "Zurücksetzen lief auf einer nicht markierten Datenbank."; fi
+if "$uebung" --einrichten; then die "Eine Datenbank mit Daten wurde als Übung markiert."; fi
+[[ "$(bestand)" == "$vorher" ]] || die "Ein abgebrochenes Zurücksetzen hat etwas geändert."
+# Nur mit der Marke, ohne die Einstellung, prüft der letzte Schritt unten.
+"${compose[@]}" stop app
+"${compose[@]}" exec -T -u postgres db psql -v ON_ERROR_STOP=1 -q \
+    -c 'drop schema public cascade' -c 'create schema public' </dev/null
+find /var/lib/psagent/media -mindepth 1 -delete
+# Die Zugänge gelten nur für diese Wegwerf-Datenbank; trotzdem nicht ins Protokoll.
+"$uebung" --einrichten >"$work/uebung.txt" || die "Die Übungsinstanz ließ sich nicht einrichten."
+[[ "$(grep -c ' Passwort ' "$work/uebung.txt")" == 3 ]] || die "Zugänge der Übungskonten fehlen."
+vorher="$(bestand)"
+[[ "$vorher" == *" 1" && "$vorher" != "0 "* ]] || die "Die Übung hat keinen Bestand: $vorher"
+"$uebung" >/dev/null || die "Das Zurücksetzen ist gescheitert."
+[[ "$(bestand)" == "$vorher" ]] || die "Nach dem Zurücksetzen: $(bestand) statt $vorher."
+# Nichts verlässt das Gerät: keine Sicherung, kein WAL, kein Kettenkopf.
+wal_before="$(find "$store/wal_005" -type f | wc -l)"
+"${compose[@]}" exec -T -u postgres db psql -Atc 'select pg_switch_wal()' </dev/null >/dev/null
+sleep 5
+[[ "$(find "$store/wal_005" -type f | wc -l)" == "$wal_before" ]] || die "Die Übung schreibt in die Sicherung."
+output="$("$deploy/sicherung.sh" 2>&1)"
+grep -q "Übungsinstanz" <<<"$output" || die "sicherung.sh läuft auf der Übungsinstanz."
+output="$("${manage[@]}" kettenkopf </dev/null 2>&1)"
+grep -q "keine Zeugen-Mail" <<<"$output" || die "kettenkopf läuft auf der Übungsinstanz."
+sed -i '/^PSAGENT_TRAINING=/d' /etc/psagent/psagent.env
+if "$uebung"; then die "Zurücksetzen lief mit Marke, aber ohne PSAGENT_TRAINING=1."; fi
+[[ "$(bestand)" == "$vorher" ]] || die "Ein abgebrochenes Zurücksetzen hat etwas geändert."
 
 step "Probe bestanden"
