@@ -219,6 +219,8 @@ def resolve(part: Part, answers: Mapping[str, Answer]) -> list[ResultCheck]:
             )
         if len(comment) > MAX_COMMENT:
             raise CheckPointError(f"{part}: höchstens {MAX_COMMENT} Zeichen je Prüfpunkt.")
+        if "\x00" in comment:
+            raise CheckPointError(f"{part}: Der Kommentar enthält unzulässige Zeichen.")
         checks.append(
             ResultCheck(
                 source=point.source,

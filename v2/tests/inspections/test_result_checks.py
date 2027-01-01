@@ -166,6 +166,7 @@ def test_answers_are_kept_with_the_wording(harness: Part, inspector: User) -> No
         ({0: Answer("conspicuous", "  ")}, "braucht einen Kommentar"),
         ({0: Answer("skipped")}, "braucht eine Begründung"),
         ({0: Answer("conspicuous", "x" * 501)}, "höchstens 500 Zeichen"),
+        ({0: Answer("conspicuous", "a\x00b")}, "unzulässige Zeichen"),
     ],
 )
 def test_incomplete_answers_are_refused(
