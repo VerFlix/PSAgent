@@ -32,6 +32,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | E-Mail-Erinnerungen bei Überfälligkeit für alle ein- und ausschalten | ✓ | – | – | – | – |
 | Sammelmail zu überfälligen Ausleihen: schalten, Empfänger pflegen, Testmail | ✓ | – | – | – | – |
 | Sammelmail zu neuen Sperren: schalten, Empfänger pflegen, Testmail | ✓ | – | – | – | – |
+| Sammelmail zu fälligen Prüfungen: schalten, Empfänger und Vorlauf pflegen, Testmail | ✓ | – | – | – | – |
 | Höchstzahl und Höchstdauer der Verlängerungen einstellen | ✓ | – | – | – | – |
 | An der Theke anmelden (QR-Code + PIN oder Passwort), dort höchstens Verleiher-Rechte | – | – | ✓ | ✓ | – |
 | Eigene PIN setzen, eigenen QR-Code drucken (Theke) | – | – | ✓ | ✓ | – |
@@ -117,6 +118,11 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Sammelmail zu überfälligen Ausleihen; Schalter und Empfänger pflegt nur der Admin, jede Änderung
   mit YubiKey. Jede Sperre zählt (PC, Theke, PSA-Prüfung). Die Mail nennt Teil, EI, wer gesperrt
   hat, Kommentar und Stand jetzt, aber keine Entleiher. Die Testmail braucht keine Bestätigung.
+- Sammelmail zu fälligen Prüfungen (#244, Felix, 31.12.2026): eigene Empfängerliste; Schalter,
+  Empfänger und Vorlauf (7 bis 365 Tage, ohne Änderung 30) pflegt nur der Admin, jede Änderung mit
+  YubiKey. Die Mail nennt Teil, EI, Datum, „gesperrt“ und „verliehen bis“, aber weder Personen noch
+  Kommentare. Gesperrte und nie geprüfte Teile stehen drin, ausgesonderte und „keine PSA“ nicht.
+  Die Testmail braucht keine Bestätigung.
 - Ausleihe verlängern (#129, Felix, 01.11. und 04.11.2026): ab Verleiher, wie die Ausgabe,
   auch vor der Fälligkeit und bei Überfälligkeit, ohne Unterschrift; Grund zum Antippen
   (telefonisch, persönlich, per E-Mail), Kommentar freiwillig, auf Wunsch Bestätigung per Mail.

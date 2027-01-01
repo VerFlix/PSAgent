@@ -1,0 +1,14 @@
+{% autoescape off %}Anstehende PSA-Prüfungen, Stand {{ on|date:"d.m.Y" }}{% if club %} ({{ club }}){% endif %}
+
+{% for section in sections %}{{ section.title }} ({{ section.total }})
+{% for item in section.items %}- {{ item.name }}{% if item.eis %} (EI {{ item.eis }}){% endif %}{% if item.notes %}: {{ item.notes }}{% endif %}
+{% empty %}siehe Liste in PSAgent
+{% endfor %}{% if section.items and section.rest %}… und {{ section.rest }} weitere
+{% endif %}
+{% endfor %}Diese Teile in PSAgent: {{ list_link }}
+
+Verleihbar ist ein Teil nur, wenn die Rückgabe vor der nächsten Prüfung liegt. Überfällige Teile
+und Teile ohne Prüfung sind es nicht. Diese Mail nennt keine Personen.
+
+Empfänger, Vorlauf und Schalter: {{ settings_link }}
+{% endautoescape %}

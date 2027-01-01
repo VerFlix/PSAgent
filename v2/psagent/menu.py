@@ -88,6 +88,7 @@ ENTRIES = (
             "lending:digest_settings",
             "lending:extension_limits",
             "inventory:lock_digest_settings",
+            "inspections:due_digest_settings",
         ),
     ),
 )
@@ -230,6 +231,11 @@ AREAS: tuple[tuple[str, tuple[Link, ...]], ...] = (
                 "Sammelmail zu neuen Sperren",
                 "inventory:lock_digest_settings",
                 "Einmal täglich an Vereinsadressen, wenn etwas gesperrt wurde",
+            ),
+            Link(
+                "Sammelmail zu fälligen Prüfungen",
+                "inspections:due_digest_settings",
+                "Montags an Vereinsadressen, wenn PSA-Prüfungen anstehen",
             ),
         ),
     ),

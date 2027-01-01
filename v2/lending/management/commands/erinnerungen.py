@@ -1,10 +1,10 @@
 """Verwaltungsbefehl: Erinnerungen bei Überfälligkeit und Sammelmails senden (täglicher Timer).
 
-Erinnerungen an Entleiher (#72), die Sammelmail zu überfälligen Ausleihen (#128) und die
-Sammelmail zu neuen Sperren (#141) haben je einen eigenen Schalter. Die Ausgabe nennt Vorgänge
-nur mit Nummer und Empfänger nur als Anzahl, damit im Protokoll des Timers keine Namen oder
-Adressen stehen. Scheitert eine Sammelmail, läuft die andere trotzdem, und der Befehl endet mit
-Fehler; das meldet der Herzschlag des Timers an das Monitoring (#24).
+Erinnerungen an Entleiher (#72) und die Sammelmails zu überfälligen Ausleihen (#128), neuen
+Sperren (#141) und fälligen PSA-Prüfungen (#244, nur montags) haben je einen eigenen Schalter. Die
+Ausgabe nennt Vorgänge nur mit Nummer und Empfänger nur als Anzahl, damit im Protokoll des Timers
+keine Namen oder Adressen stehen. Scheitert eine Sammelmail, laufen die anderen trotzdem, und der
+Befehl endet mit Fehler; das meldet der Herzschlag des Timers an das Monitoring (#24).
 """
 
 from datetime import date
@@ -12,6 +12,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
+from inspections import due_digest
 from inventory import lock_digest
 from lending import digest, reminders
 from mailer.digests import DigestError
@@ -24,7 +25,9 @@ def _bookings(number: int, *, dative: bool = False) -> str:
 
 
 class Command(BaseCommand):
-    help = "Sendet fällige E-Mail-Erinnerungen und die Sammelmails (überfällig, neue Sperren)."
+    help = (
+        "Sendet fällige E-Mail-Erinnerungen und die Sammelmails (überfällig, Sperren, Prüfungen)."
+    )
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
@@ -42,6 +45,7 @@ class Command(BaseCommand):
         for label, step in (
             ("Sammelmail", self._digest),
             ("Sammelmail zu Sperren", self._lock_digest),
+            ("Sammelmail zu Prüfungen", self._due_digest),
         ):
             try:
                 step(on, dry_run)
@@ -91,3 +95,18 @@ class Command(BaseCommand):
             )
         else:
             self.stdout.write(f"Sammelmail zu Sperren: nicht gesendet ({result.reason}).")
+
+    def _due_digest(self, on: date | None, dry_run: bool) -> None:
+        result = due_digest.run(on, dry_run=dry_run)
+        if result.sent:
+            self.stdout.write(
+                f"Sammelmail zu Prüfungen: {result.parts} Teil(e) "
+                f"an {result.recipients} Adresse(n) gesendet."
+            )
+        elif dry_run and result.parts:
+            self.stdout.write(
+                f"Probelauf: Sammelmail zu Prüfungen mit {result.parts} Teil(en) "
+                f"an {result.recipients} Adresse(n)."
+            )
+        else:
+            self.stdout.write(f"Sammelmail zu Prüfungen: nicht gesendet ({result.reason}).")

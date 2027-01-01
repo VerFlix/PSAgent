@@ -99,7 +99,8 @@ def test_privacy_page_lists_next_run_and_erasures(
     client: Client, booking: Booking, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     login(client, Role.PPE_EXPERT)
-    later = TODAY.replace(year=TODAY.year + 4, month=1, day=1)
+    # Die Vorgänge tragen das echte Datum, nicht `TODAY`; die Frist selbst prüft test_retention.py.
+    later = services.erasure_date(services.last_activity(booking.borrower))
     monkeypatch.setattr("privacy.services.today", lambda: later)
 
     before = client.get(reverse("privacy:index")).content.decode()
