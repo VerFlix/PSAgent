@@ -69,14 +69,14 @@ class AmountsForm(forms.Form):
         """Ist etwas gewünscht? Auch eine falsche Eingabe zählt, sonst fiele sie nicht auf."""
         return not self.is_valid() or any(self.cleaned_data.values())
 
-    def choose(self, free: Mapping[str, list[Offer]], chosen: Collection[int]) -> Choice:
-        """Die nächsten freien Teile zu den Wünschen, zusätzlich zu den schon gewählten."""
+    def choose(self, free: Mapping[str, list[Offer]], taken: Collection[int]) -> Choice:
+        """Die nächsten freien Teile zu den Wünschen, ohne `taken` (z. B. schon gewählte)."""
         wishes = [
             Wish(kind, wanted, amount)
             for name, (kind, wanted) in self._cells.items()
             if (amount := self.cleaned_data.get(name))
         ]
-        found = list(zip(wishes, stock.pick(wishes, free, chosen), strict=True))
+        found = list(zip(wishes, stock.pick(wishes, free, taken), strict=True))
         lacking = [(wish, wish.amount - len(offers)) for wish, offers in found]
         return Choice(
             parts=frozenset(offer.part.pk for _, offers in found for offer in offers),

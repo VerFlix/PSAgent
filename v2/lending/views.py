@@ -205,8 +205,10 @@ def _page(
     chosen: set[int],
     status: int = 200,
     amounts: AmountsForm | None = None,
+    removed: frozenset[int] = frozenset(),
 ) -> HttpResponse:
-    """Die Seite zum Zeitraum; aus eingetragenen Anzahlen werden dabei gewählte Teile (#290)."""
+    """Die Seite zum Zeitraum; aus eingetragenen Anzahlen werden dabei gewählte Teile (#290),
+    nur nicht die eben mit „×“ entfernten (`removed`)."""
     amounts = amounts or AmountsForm()
     context: dict[str, Any] = {
         "period": period,
@@ -218,7 +220,7 @@ def _page(
         data = period.cleaned_data
         free = stock.offers_by_kind(amounts.kinds, data["end"], start=data["start"])
         if amounts.is_valid():
-            choice = amounts.choose(free, chosen)
+            choice = amounts.choose(free, chosen | removed)
             chosen = chosen | choice.parts
             context["choice"] = choice
             amounts = AmountsForm()
@@ -280,7 +282,7 @@ def new_booking(request: HttpRequest) -> HttpResponse:
     chosen = _chosen(request)
     shows = request.POST.get("action") == "show" or request.POST.keys() & {"dauer", "weg"}
     if shows or amounts.entered():
-        chosen = [pk for pk in chosen if str(pk) != request.POST.get("weg")]
+        removed = frozenset(pk for pk in chosen if str(pk) == request.POST.get("weg"))
         # Ungebunden: Fehlt der Entleiher noch, ist das hier kein Fehler.
         entered = BorrowerForm(initial=request.POST.dict())
         fine = period.is_valid() and amounts.is_valid()
@@ -291,7 +293,13 @@ def new_booking(request: HttpRequest) -> HttpResponse:
                 "„Reservieren“ oder „Weiter zur Ausgabe“ wählen.",
             )
         return _page(
-            request, period, entered, set(chosen), status=200 if fine else 400, amounts=amounts
+            request,
+            period,
+            entered,
+            set(chosen) - removed,
+            status=200 if fine else 400,
+            amounts=amounts,
+            removed=removed,
         )
     if not (period.is_valid() and borrower_form.is_valid()):
         return _page(request, period, borrower_form, set(chosen), status=400)

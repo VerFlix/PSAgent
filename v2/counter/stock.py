@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 from counter import kinds
 from counter.kinds import Kind
-from inventory.models import Component, Part, normalize_ei
+from inventory.models import Component, EventKind, Part, normalize_ei
 from inventory.sizes import ADULT, KIDS, size_label, sizes_covering
 from lending import services
 
@@ -64,8 +64,9 @@ def offers(kind: Kind, end: date, *, start: date | None = None) -> list[Offer]:
 def offers_by_kind(
     wanted: Sequence[Kind], end: date, *, start: date | None = None
 ) -> dict[str, list[Offer]]:
-    """Wie `offers`, für viele Arten auf einmal (Schlüssel: Kürzel), nur Arten mit Teilen."""
-    parts = list(kinds.parts_of(*wanted).prefetch_related("components"))
+    """Wie `offers`, für viele Arten auf einmal (Schlüssel: Kürzel), nur Arten mit Bestand."""
+    in_stock = kinds.parts_of(*wanted).exclude(events__kind=EventKind.RETIRED)
+    parts = list(in_stock.prefetch_related("components"))
     against = services.unavailability_by_part(parts, start or services.today(), end)
     found: dict[str, list[Offer]] = {}
     for kind in wanted:

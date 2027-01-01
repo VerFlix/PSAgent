@@ -10,13 +10,13 @@ from django.test.utils import CaptureQueriesContext
 from counter import kinds, stock
 from counter.kinds import Kind
 from counter.stock import Wish
-from inventory.models import Part
-from inventory.services import create_system
+from inventory.models import EventKind, Part
+from inventory.services import create_system, record_event
 from inventory.sizes import SIZES, covers
 from lending.models import Borrower
 from lending.services import reserve
 from tests.counter.conftest import DAY, NEXT_DUE, TODAY, MakePart
-from tests.helpers import adopt_inspection
+from tests.helpers import adopt_inspection, make_inspector
 
 pytestmark = pytest.mark.django_db
 
@@ -78,6 +78,15 @@ def test_offers_of_all_kinds_match_each_kind(make_part: MakePart) -> None:
     for code, offers in found.items():
         assert offers == stock.offers(kind(code), end)
     assert stock.offers(kind("LVS"), end) == []
+
+
+def test_kind_with_only_retired_parts_is_gone(make_part: MakePart) -> None:
+    """Ausgesondertes ist kein Bestand; Gesperrtes schon, davon ist nur gerade nichts frei."""
+    inspector = make_inspector()
+    record_event(make_part("DAV-HL-KS-1"), EventKind.RETIRED, actor=inspector, comment="Riss")
+    record_event(make_part("DAV-HL-H-1"), EventKind.LOCKED, actor=inspector, comment="Kratzer")
+
+    assert stock.offers_by_kind(kinds.all_kinds(), TODAY + DAY) == {"H": []}
 
 
 def test_offers_of_no_kind(make_part: MakePart) -> None:

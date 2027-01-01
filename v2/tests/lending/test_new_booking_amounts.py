@@ -155,6 +155,18 @@ def test_changed_period_keeps_chosen_amounts(
     assert "ist im Zeitraum bereits vergeben" in html
 
 
+def test_removed_part_is_not_chosen_again(lender_client: Client, material: Material) -> None:
+    """Ohne JavaScript: „×“ bei eingetragener Anzahl ersetzt das Teil, statt es wieder zu wählen."""
+    first, second, _third = material("KS-1"), material("KS-2"), material("KS-3")
+
+    html = post(lender_client, **data(first, second, weg=first.pk, **amounts(KS=1)))
+    assert sorted(eis(html)) == ["KS-2", "KS-3"]
+
+    # Gilt nur für diesen Klick: Wer danach noch eines will, bekommt auch dieses.
+    html = post(lender_client, **{**form_data(html, "start"), **amounts(KS=1)})
+    assert sorted(eis(html)) == ["KS-1", "KS-2", "KS-3"]
+
+
 # --- Anzeige ---
 
 
