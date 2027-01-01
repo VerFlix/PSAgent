@@ -1,17 +1,20 @@
-"""Ende-zu-Ende: „Unsicher“ bei Ausgabe und Rückgabe an der Theke (#234)."""
+"""Ende-zu-Ende: „Unsicher“ bei Ausgabe und Rückgabe an der Theke, dann „Zu entscheiden“ (#234)."""
 
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from django.test import override_settings
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from accounts.models import Role
+from inventory.lock_reasons import FixedReason, lock_text
 from inventory.models import DamagePhoto, EventKind, PartEvent
+from inventory.services import record_event
 from lending.models import Loan, LoanStatus
 from tests.e2e.conftest import assert_fits_width, sign_in
 from tests.e2e.test_damage_photos_e2e import add
+from tests.e2e.test_round_e2e import qualify
 from tests.e2e.test_theke_e2e import (
     TABLET,
     choose_period,
@@ -113,3 +116,34 @@ def test_return_fits_on_a_phone(device_page: Page, site: str) -> None:
     device_page.goto(f"{site}/theke/rueckgabe/{loan.booking_id}/")
     device_page.get_by_label("Unsicher bei DAV-HL-H-31").check()
     assert_fits_width(device_page)
+
+
+@pytest.mark.parametrize("device_page", ["Desktop", "Handy", "Tablet"], indirect=True)
+def test_expert_decides(device_page: Page, site: str) -> None:
+    page = device_page
+    expert = sign_in(page, site, Role.PPE_EXPERT)
+    qualify(expert)
+    parts = [ready_part(f"DAV-HL-H-{number}", f"Helm {number}") for number in (1, 2, 3)]
+    for part in parts:
+        text = lock_text(FixedReason.UNSURE, "Riemen ausgefranst?")
+        record_event(part, EventKind.LOCKED, actor=expert, comment=text)
+    page.goto(f"{site}/teile/zu-entscheiden/")
+    assert_fits_width(page)
+
+    def card(number: int) -> Locator:
+        return page.get_by_role("region", name=f"Helm {number}")
+
+    card(1).get_by_label("Kommentar").fill("Riemen ist in Ordnung")
+    card(1).get_by_role("button", name="Entsperren").click()
+    expect(page.get_by_text("Helm 1 entsperrt.")).to_be_visible()
+    card(2).get_by_role("button", name="Zur Prüfung vormerken").click()
+    expect(card(2).get_by_text("liegt in der Prüfungsrunde")).to_be_visible()
+    card(3).get_by_label("Kommentar").fill("Riemen gerissen")
+    card(3).get_by_text("Aussondern", exact=True).first.click()
+    card(3).get_by_label("Endgültig aussondern").check()
+    assert_fits_width(page)
+    card(3).get_by_role("button", name="Aussondern").click()
+    expect(page.get_by_text("Helm 3 ausgesondert.")).to_be_visible()
+
+    assert [part.status() for part in parts] == ["released", "locked", "retired"]
+    expect(page.get_by_role("main").get_by_role("region")).to_have_count(1)

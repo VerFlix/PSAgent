@@ -2,7 +2,7 @@
 
 Wer zweifelt, muss nicht raten: Das Teil wird mit dem festen Grund „unsicher, bitte ansehen“ und
 einem Pflichtsatz gesperrt, auf Wunsch mit Foto (#220). Der Vorgang geht ohne dieses Teil weiter;
-abgemeldet wird erst nach der Ausgabe. Die Sperre hängt nie am Foto.
+abgemeldet wird erst nach der Ausgabe. Die Sperre hängt nie am Foto und nie an der Sofort-Mail.
 """
 
 from django.contrib import messages
@@ -15,7 +15,7 @@ from core.photo_files import MAX_PHOTOS
 from counter.cart import Cart, change, load
 from counter.forms import UnsureForm
 from counter.views import _actor, _line_of, _reserved
-from inventory import damage_photos
+from inventory import damage_photos, unsure_mail
 from inventory.damage_photo_views import take_uploads
 from inventory.lock_reasons import FixedReason, lock_text
 from inventory.models import EventKind, Part
@@ -54,13 +54,15 @@ def checkout_unsure(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         text = lock_text(FixedReason.UNSURE, form.cleaned_data["comment"])
         try:
-            record_event(part, EventKind.LOCKED, actor=actor, comment=text)
+            lock = record_event(part, EventKind.LOCKED, actor=actor, comment=text)
         except InventoryError as error:  # inzwischen schon gesperrt oder ausgesondert
             messages.error(request, str(error))
             return _go_on(request, pk)
         messages.success(request, f"Gesperrt: {part.name}. {LOCK_STORAGE}")
         for problem in filter(None, [*photo_errors, damage_photos.attach(part, actor=actor)]):
             messages.warning(request, f"Gesperrt, aber ohne dieses Foto: {problem}")
+        if problem := unsure_mail.notify([lock]):
+            messages.warning(request, problem)
         return _go_on(request, pk)
     context = {
         "part": part,

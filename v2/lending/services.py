@@ -22,7 +22,7 @@ from django.utils import timezone
 from accounts.models import User
 from accounts.rights import Right, require
 from inspections.services import next_inspections_due
-from inventory.models import EventKind, Part
+from inventory.models import EventKind, Part, PartEvent
 from inventory.services import record_event
 from lending.models import (
     ACTIVE_STATUSES,
@@ -466,11 +466,12 @@ def return_loans(
     comment: str = "",
     lock_comment: str | None = None,
     locks: Mapping[int, str] | None = None,
-) -> None:
+) -> list[PartEvent]:
     """Nimmt Teile zurück; mit `lock_comment` wird das Teil zugleich gesperrt (Parität 17).
 
     `lock_comment` sperrt alle Teile mit demselben Kommentar. `locks` sperrt nur die genannten
-    Ausleihen (Schlüssel: Ausleihe), jede mit ihrem eigenen.
+    Ausleihen (Schlüssel: Ausleihe), jede mit ihrem eigenen. Gibt die neuen Sperren zurück; ein
+    schon gesperrtes Teil behält seine.
     """
     require(actor, Right.LEND)
     if lock_comment is not None:
@@ -482,6 +483,7 @@ def return_loans(
             raise LendingError("Bitte den Grund der Sperre angeben.")
     _require_status(loans, LoanStatus.LENT)
     signed = _signature(signature, signer_name)
+    locked = []
     for loan in loans:
         _transition(loan, LoanStatus.LENT, LoanStatus.RETURNED)
         LoanEvent.objects.create(
@@ -493,7 +495,10 @@ def return_loans(
             signature=signed,
         )
         if loan.pk in locks and not loan.part.is_locked():
-            record_event(loan.part, EventKind.LOCKED, actor=actor, comment=locks[loan.pk])
+            locked.append(
+                record_event(loan.part, EventKind.LOCKED, actor=actor, comment=locks[loan.pk])
+            )
+    return locked
 
 
 @transaction.atomic
