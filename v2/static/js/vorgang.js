@@ -1,6 +1,6 @@
-// Neuer Vorgang (#290): Die Liste „Gewählte Teile“ und die Anzahl folgen den Häkchen, „×“ nimmt eines
-// weg. Ohne JavaScript macht das der Server: „×“, Schnellwahl und „Verfügbarkeit anzeigen“ sind
-// gewöhnliche Knöpfe des Formulars. Gebucht wird hier nichts.
+// Neuer Vorgang (#290): Die Liste „Gewählte Teile“, die Anzahl und „n frei“ bei „Nach Menge wählen“
+// folgen den Häkchen, „×“ nimmt eines weg. Ohne JavaScript macht das der Server: „×“, Schnellwahl und
+// „Verfügbarkeit anzeigen“ sind gewöhnliche Knöpfe des Formulars. Gebucht wird hier nichts.
 (function () {
   "use strict";
 
@@ -25,6 +25,17 @@
   var none = form.querySelector("[data-chosen-none]");
   var blank = form.querySelector("[data-chosen-template]").content.firstElementChild;
 
+  // „n frei“ vom Server gilt für die Häkchen, mit denen die Seite kam.
+  var free = Array.from(form.querySelectorAll("[data-free]"), function (note) {
+    return {
+      note: note,
+      count: parseInt(note.textContent, 10),
+      boxes: boxes.filter(function (box) {
+        return (box.dataset.amounts || "").split(" ").includes(note.dataset.free);
+      }),
+    };
+  });
+
   function entry(box) {
     var item = blank.cloneNode(true);
     var button = item.querySelector("button");
@@ -42,6 +53,12 @@
     none.hidden = chosen.length > 0;
     var text = chosen.length === 1 ? "1 Teil gewählt" : chosen.length + " Teile gewählt";
     form.querySelectorAll("[data-chosen-count]").forEach(function (count) { count.textContent = text; });
+    free.forEach(function (one) {
+      var count = one.boxes.reduce(function (sum, box) {
+        return sum + Number(box.defaultChecked) - Number(box.checked);
+      }, one.count);
+      one.note.textContent = count + " frei";
+    });
   }
 
   form.addEventListener("input", compare);

@@ -26,7 +26,6 @@ from counter.cart import Cart, Line, change, clear, load, save
 from counter.forms import ContactForm, PersonForm
 from inventory.models import Part
 from inventory.photos import photos_for
-from inventory.sizes import ADULT, KIDS, size_label
 from lending import members, receipts, services
 from lending.forms import CheckoutForm
 from lending.models import Booking, Borrower, BorrowerContact, Loan, LoanStatus
@@ -34,7 +33,6 @@ from lending.receipts import ReceiptKind
 from lending.services import LendingError
 
 DURATIONS = config.DURATIONS
-WANTED = [*ADULT, *KIDS, stock.NO_SIZE]  # Größen-Tasten für Gurte; "" = ohne Größenangabe
 MORE = (
     ("Reservieren", "lending:new_booking"),
     ("Person anlegen", "lending:borrower_create"),
@@ -204,10 +202,6 @@ def _quick(code: str) -> kinds.Kind | None:
     return kind if kind is not None and kind.quick else None
 
 
-def _wanted_label(wanted: str) -> str:
-    return f"Größe {size_label(wanted)}" if wanted else "ohne Größenangabe"
-
-
 def _change_parts(cart: Cart, end: date, post: QueryDict) -> Notice | None:
     """Eine Änderung in Schritt 2; gibt einen Hinweis zurück, wenn etwas nicht geht."""
     taken = set(cart.part_ids())
@@ -216,11 +210,13 @@ def _change_parts(cart: Cart, end: date, post: QueryDict) -> Notice | None:
     if "groesse" in post:
         code, _, wanted = post.get("groesse", "").partition(":")
         kind = _quick(code)
-        if kind is None or not kind.sized or wanted not in WANTED:
+        if kind is None or not kind.sized or wanted not in stock.WANTED:
             return Notice("error", "Unbekannte Art oder Größe.")
         match = stock.for_size(stock.offers(kind, end), wanted, taken)
         if not match:
-            return Notice("error", f"{kind.label} ({_wanted_label(wanted)}): {until} keiner frei.")
+            return Notice(
+                "error", f"{kind.label} ({stock.wanted_label(wanted)}): {until} keiner frei."
+            )
         cart.lines.append(Line(match[0].part.pk, kind.code, wanted))
         return None
 
@@ -234,7 +230,7 @@ def _change_parts(cart: Cart, end: date, post: QueryDict) -> Notice | None:
                     del cart.lines[position]
                     break
             return None
-        free = [offer for offer in stock.offers(quick, end) if offer.part.pk not in taken]
+        free = stock.candidates(stock.offers(quick, end), None, taken)
         if not free:
             return Notice("error", f"{quick.label}: {until} keins mehr frei.")
         cart.lines.append(Line(free[0].part.pk, quick.code))
@@ -276,10 +272,8 @@ def _swap_offers(cart: Cart, end: date, line: Line) -> list[stock.Offer] | Notic
     available = stock.offers(kind, end)
     what = kind.label
     if line.wanted is not None:
-        what = f"{kind.label} ({_wanted_label(line.wanted)})"
-        found = stock.for_size(available, line.wanted, others)
-    else:
-        found = [offer for offer in available if offer.part.pk not in others]
+        what = f"{kind.label} ({stock.wanted_label(line.wanted)})"
+    found = stock.candidates(available, line.wanted, others)
     if all(offer.part.pk == line.part for offer in found):
         return Notice("info", f"Kein anderes Teil frei: {what} bis {end:%d.%m.%Y}.")
     return found
@@ -334,7 +328,7 @@ def _line_rows(cart: Cart, end: date) -> list[dict[str, Any]]:
         size = component.size if component else ""
         if line.wanted is not None:
             fit = "passt genau" if size == line.wanted else stock.describe_size(size)
-            note = f"{_wanted_label(line.wanted)} · Vorschlag, {fit}"
+            note = f"{stock.wanted_label(line.wanted)} · Vorschlag, {fit}"
         elif kind is not None:
             note = "Vorschlag – anderes Teil? Tauschen oder scannen"
         else:
@@ -369,10 +363,10 @@ def _parts_context(cart: Cart, end: date) -> dict[str, Any]:
                     "value": wanted,
                     # Auf dem schmalen Knopf kurz („K1“), vorgelesen ausgeschrieben (#214).
                     "label": wanted or "ohne",
-                    "aria": _wanted_label(wanted),
+                    "aria": stock.wanted_label(wanted),
                     "free": len(stock.for_size(available, wanted, taken)),
                 }
-                for wanted in WANTED
+                for wanted in stock.WANTED
             ]
         cards.append(card)
     rows = _line_rows(cart, end)
@@ -436,7 +430,7 @@ def swap_options(request: HttpRequest, pk: int) -> HttpResponse:
     context = {
         "line": line,
         "kind": _quick(line.kind),
-        "wanted": _wanted_label(line.wanted) if line.wanted is not None else "",
+        "wanted": stock.wanted_label(line.wanted) if line.wanted is not None else "",
         "exact_first": bool(line.wanted),
         "end": cart.end,
         "tiles": [

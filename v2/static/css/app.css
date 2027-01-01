@@ -654,11 +654,26 @@ a.entry:hover { text-decoration: underline; }
 .booking-area { container: booking / inline-size; margin-top: 0.75rem; }
 .booking h2 { margin: 0; font-size: 1.25rem; }
 .booking ul.message { margin: 0 0 0.75rem; list-style: none; }
+.booking-parts > p.message { margin: 0.5rem 0; }
 .booking h3 { margin: 0; font-size: 1rem; }
 .booking-filter { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; margin: 0.5rem 0; }
 .booking-filter > div { flex: 1 1 14rem; max-width: 24rem; }
 .booking-filter label { margin-top: 0; }
 .booking-filter button { margin: 0; }
+/* Nach Menge: je Größe ein schmales Feld; Arten ohne Größen stehen in einer Zeile nebeneinander. */
+.booking-amounts { display: flex; flex-wrap: wrap; gap: 0.6rem 0.75rem; margin: 0.5rem 0 1rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--card); }
+.booking-amounts > :is(h3, .amount-sized, .amount-pick) { flex: 1 0 100%; }
+.amount-sized { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr)); gap: 0.4rem; }
+.amount-name { grid-column: 1 / -1; margin: 0; font-weight: 600; }
+.amount { display: flex; flex-direction: column; }
+.amount label { margin: 0; line-height: 1.3; }
+.amount-sized .amount label { font-weight: 400; }
+.amount input { width: 100%; min-width: 4.75rem; max-width: 7rem; margin: 0.15rem 0; padding: 0.45rem 0.5rem; }
+.amount input:not(:placeholder-shown) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.amount input[aria-invalid] { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.amount .hint { font-size: 0.875rem; line-height: 1.3; }
+.amount-pick { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; }
+.amount-pick :is(button, p) { margin: 0; }
 /* Gewählte Zeile: Häkchen und Balken am Rand, nicht nur eine andere Farbe. */
 .booking tr:has(> td > .check:checked) td { background: var(--card); }
 .booking tr:has(> td > .check:checked) td:first-child { box-shadow: inset 0.25rem 0 0 var(--accent); }
