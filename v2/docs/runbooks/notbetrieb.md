@@ -27,7 +27,8 @@ Formulare mit fortlaufender Nummer:
 
 1. **Offline-Kopie prüfen:** Auf jedem Vereinsgerät (Theke-Tablet, Vereins-PC) einmal
    angemeldet „Notbetrieb“ öffnen; dort muss „Offline gespeichert: <Datum>“ stehen. Lesezeichen auf
-   `https://psagent.<tailnet>.ts.net/notbetrieb/mappe/neueste.pdf` anlegen. Auf anderen Geräten
+   `https://psagent.<tailnet>.ts.net/notbetrieb/mappe/neueste.pdf` anlegen, am Theke-Tablet in
+   Chrome: Die Theke im Vollbild hat keine Adresszeile (`../theke.md`). Auf anderen Geräten
    „Auf diesem Gerät offline bereithalten“ antippen oder die PDF speichern. Diese Kopie
    aktualisiert sich nicht von selbst. Wird sie nicht mehr gebraucht oder endet das Amt, dort
    „Offline-Kopie von diesem Gerät entfernen“ antippen, solange das Recht zum Verleihen noch gilt.

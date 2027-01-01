@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Anmelden{% endblock %}
+{% block head %}{% include "counter/_webapp.html" %}{% endblock %}
 {% block content %}
 <h1>Anmelden</h1>
 {% if counter_form %}{% include "accounts/_counter_login_form.html" %}

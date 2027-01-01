@@ -84,3 +84,49 @@ unter „Autofill und Passwörter“). Dort
 **War schon etwas gespeichert?** Dann gilt es als bekannt: Die Person setzt am PC eine neue PIN
 und druckt eine neue QR-Karte („Konto“; die alte Karte gilt danach nicht mehr). Bei einem
 gespeicherten Passwort stellt der Admin einen neuen Einrichtungslink aus, über den sie ein neues setzt.
+
+## Theke-Tablet einrichten: Vollbild (#157)
+
+Die Theke lässt sich in Chrome als App installieren. Ihr Symbol öffnet sie im Vollbild, ohne
+Adress- und Tableiste. Es bleibt Chrome: Kamera-Scan, Vereinsgerät und Offline-Notfallmappe
+laufen weiter. Ein Kiosk-Modus ist das nicht, man kann die App verlassen (Festlegung Felix,
+05.11.2026).
+
+Zuerst „Theke-Gerät einrichten“ (oben) ganz durchgehen, in Chrome. Danach am Tablet:
+
+1. **Installieren:** In Chrome `https://psagent.<tailnet>.ts.net/theke/` öffnen, Dreipunkt-Menü →
+   „App installieren“ (oder „Zum Startbildschirm hinzufügen“ → „Installieren“). Chrome bietet
+   „PSAgent Theke“ nur an, wenn das Gerät als „Theke“ festgelegt ist. Anderswo lässt sich über das
+   Chrome-Menü zwar jede Seite von Hand als App ablegen, aber ohne Symbol und Vollbild der Theke.
+2. **Symbol „Theke“** auf den Startbildschirm oder ins Dock legen, andere Symbole dort wegräumen.
+3. **Notfallmappe griffbereit halten:** Im Vollbild gibt es keine Adresszeile. Ist der Server
+   nicht erreichbar, kommt man aus der Theke nicht zur Offline-Kopie. Darum in Chrome (nicht in der
+   Theke) das Lesezeichen aus `runbooks/notbetrieb.md`, Abschnitt 1, anlegen und das Chrome-Symbol
+   neben der Theke lassen.
+4. **Größer stellen:** In den Android-Einstellungen unter „Display“ die „Anzeigegröße“ und die
+   „Schriftgröße“ eine Stufe erhöhen. Die Theke passt ab 960 px Breite ohne seitliches Scrollen.
+5. **Akku schonen:** Das Tablet hängt dauernd am Strom. In den Akku-Einstellungen den Akkuschutz
+   einschalten (begrenzt das Laden, oft auf 80 %). Nicht jedes Tablet hat ihn.
+6. **Freiwillig, App anheften:** Unter „Sicherheit“ einschalten und die Theke in der Übersicht der
+   letzten Apps anheften. Dann verlässt sie niemand aus Versehen. Die Offline-Notfallmappe ist so
+   lange nicht erreichbar; wer an der Theke steht, muss das Lösen kennen.
+
+**Zurück** geht es im Vollbild mit der Zurück-Geste (vom Rand wischen) oder über „Start“ bzw.
+„PSAgent“ oben links.
+
+**Prüfen** (am Tablet noch nicht nachgestellt; Bezeichnungen können je nach Gerät abweichen):
+
+- [ ] Chrome bietet die Installation an, das Symbol ist das weiße Schild auf Grün.
+- [ ] Das Symbol öffnet die Theke ohne Adress- und Tableiste, auch nach dem Abmelden.
+- [ ] Anmelden mit QR-Karte (Kamera) und PIN.
+- [ ] Eine Ausgabe mit Kamera-Scan und Unterschrift, danach die Rückgabe.
+- [ ] **Bildschirmtastatur:** Beim Anlegen einer Person auch das unterste Feld antippen. Es muss
+      über der Tastatur zu sehen sein. Es gibt Berichte, dass sie im Vollbild Felder verdeckt. Dann
+      in `counter/webapp.py` bei `display` und `display_override` auf `standalone` wechseln: auch
+      ohne Adress- und Tableiste, nur die Statuszeile von Android bleibt sichtbar.
+- [ ] Die GAL eines Teils öffnen und mit der Zurück-Geste wieder in die Theke kommen.
+- [ ] Flugmodus: Das Lesezeichen in Chrome öffnet die Offline-Notfallmappe.
+
+**Ändert sich Name, Symbol oder Anzeigeart,** übernimmt Chrome das nicht sofort. Schneller geht es,
+die App zu entfernen und neu zu installieren. Dabei **nicht** die Website-Daten löschen: Daran
+hängen das Festlegen als Vereinsgerät und die Offline-Kopie.

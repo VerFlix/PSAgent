@@ -37,6 +37,7 @@ PUBLIC = {
     "accounts:enroll_password",
     "emergency:service_worker",  # nur das Skript, keine Daten
     "healthz",
+    "manifest",  # Theke als Web-App (#157): keine Daten, Chrome lädt es ohne Cookies
 }
 
 

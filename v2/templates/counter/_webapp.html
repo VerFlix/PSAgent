@@ -1,0 +1,2 @@
+{# Theke als Web-App (#157). Nur am Theke-Gerät: Am PC soll Chrome keine Installation anbieten. #}
+{% if request.club_device.counter %}<link rel="manifest" href="{% url 'manifest' %}">{% endif %}
