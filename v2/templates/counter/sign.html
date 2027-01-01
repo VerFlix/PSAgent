@@ -10,12 +10,13 @@
     {% for row in rows %}
       <li class="line">
         {% include "inventory/_photo_thumb.html" with part=row.part photo=row.photo only %}
-        {% if row.loan %}
+        {% if row.loan and not row.locked %}
           <label class="check big what"><input type="checkbox" name="ausleihe" value="{{ row.loan.pk }}"{% if row.loan.pk in chosen %} checked{% endif %}> <span><strong>{% include "inventory/_eis.html" with part=row.part only %}</strong> {{ row.part.name }} · bis {{ row.loan.end|date:"d.m.Y" }}</span></label>
         {% else %}
-          <span class="what"><strong>{% include "inventory/_eis.html" with part=row.part only %}</strong> {{ row.part.name }}</span>
+          <span class="what"><strong>{% include "inventory/_eis.html" with part=row.part only %}</strong> {{ row.part.name }}{% if row.locked %} <span class="note">gesperrt, bleibt hier</span>{% endif %}</span>
         {% endif %}
         {% include "counter/_gal.html" with part=row.part %}
+        {% if not row.locked %}<a class="button" href="{% url 'counter:checkout_unsure' row.part.pk %}" aria-label="Unsicher bei {% include "inventory/_eis.html" with part=row.part only %}">Unsicher</a>{% endif %}
       </li>
     {% endfor %}
   </ul>

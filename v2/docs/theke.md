@@ -19,7 +19,7 @@ Theke-Gerät ist sie für Touch vergrößert (Knöpfe mindestens 48 px).
 | Reservierungen anderer ändern oder stornieren | nur eigene: „Vorgänge“ → Vorgang → stornieren |
 | Entleiher anlegen, auch ohne Ausleihe | **Ausgabe → Entleiher → Neue Person anlegen**; „Person anlegen“ |
 | Mitgliedsausweis mit Entleiher verbinden | **Ausgabe → Entleiher** (Ausweis scannen, neue Person); „Mitgliedsausweis verbinden“ |
-| Sperren, jederzeit (mit Pflichtkommentar) | **Schaden melden**; **Rückgabe** mit Schaden |
+| Sperren, jederzeit (mit Pflichtkommentar) | **Schaden melden**; **Rückgabe** mit Schaden; **„Unsicher“** bei Ausgabe und Rückgabe |
 | Ausleihen nacherfassen (Notbetrieb) | „Notbetrieb“ → nacherfassen (eigene) |
 | Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen | „Prüfberichte“ |
 | An der Theke anmelden (QR-Code + PIN oder Passwort), dort höchstens Verleiher-Rechte | Anmeldeseite des Theke-Geräts: **QR-Karte per Kamera** (oder Handscanner) und PIN, oder Passwort |
@@ -37,6 +37,10 @@ Weitere Wege an der Theke:
   „Schaden“ angekreuzt ist. „Schaden melden“ zeigt zuerst das Foto des Teils zum Vergleichen. Das
   Foto steht danach in der Zeitleiste der Teileseite und im Prüfmodus beim Hinweis „ist gesperrt“.
   Gesperrt wird immer, auch wenn ein Foto scheitert. Der Kommentar bleibt Pflicht wie bisher.
+- **Unsicher** (#234): vor der Unterschrift an jedem Teil und bei der Rückgabe je Teil neben „Schaden“.
+  Wer zweifelt, schreibt einen Satz dazu (Pflicht), auf Wunsch mit Foto. Nur dieses Teil wird
+  gesperrt, mit dem Grund „unsicher, bitte ansehen“; die übrigen gehen normal raus oder zurück. Bei
+  einer Ausgabe läuft der Vorgang ohne das Teil weiter, eine Reservierung dafür bleibt stehen.
 - **Tauschen** (#218): in „Teile“ zeigt der Knopf alle Teile, die für die Zeile frei sind, als
   Bilder; bei Gurten nur passende Größen, genau passende zuerst. Antippen übernimmt das Teil,
   „Abbrechen“ lässt die Zeile, wie sie ist. Der Server prüft das Teil dabei erneut. Von Hand

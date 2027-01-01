@@ -163,6 +163,9 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   „Sonstiges“ braucht es einen Kommentar. „Schaden melden“ (ab Verleiher, Recht „Sperren“)
   verlangt Grund und Kommentar. Der Grund steht als Text im Sperrkommentar, z. B. „Sturz
   belastet: …“. Eine Benachrichtigung der PSA-Sachkundigen ist für später vorgemerkt (#141).
+- „Unsicher“ an der Theke (#234): gehört zu „Sperren …“ (ab Verleiher), mit Pflichtsatz. Der feste
+  Grund „unsicher, bitte ansehen“ steht vorn im Sperrkommentar (`inventory/lock_reasons.py`).
+  Entsperren und aussondern weiter nur mit gültiger Sachkunde.
 - Nutzer verwalten (#67): Ein Admin nimmt sich nicht selbst die Admin-Rolle und deaktiviert
   sich nicht selbst; das letzte aktive Admin-Konto bleibt erhalten. Rollenwechsel, Deaktivieren,
   Reaktivieren, Einrichtungslinks und vom Admin widerrufene Passkeys stehen im nur anhängbaren

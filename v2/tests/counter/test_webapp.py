@@ -30,6 +30,7 @@ LINK = re.compile(r'<link rel="manifest" href="([^"]+)">')
 # die übrigen liefern nur Seitenteile oder leiten weiter.
 PAGES = ["home", "checkout_period", "checkout_reservations", "returns", "damage_report", "today"]
 NO_PAGE = {
+    "checkout_unsure",  # braucht eine laufende Ausgabe
     "checkout_new",
     "part_suggestions",
     "swap_options",

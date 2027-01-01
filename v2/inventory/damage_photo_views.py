@@ -4,7 +4,7 @@
 - Danach sieht sie jede angemeldete Rolle, wie den Kommentar der Sperre in der Zeitleiste.
 
 `?theke=1` sagt, dass der Kasten auf einer Seite der Theke steht: Dort gibt es keinen Schalter
-„Fotos anzeigen“ (#221), die Bilder stehen immer da.
+„Fotos anzeigen“ (#221), die Bilder stehen immer da. `neutral=1` nennt ihn „Foto dazu“ (#234).
 """
 
 from django.contrib import messages
@@ -60,6 +60,7 @@ def _box(request: HttpRequest, part: Part, errors: list[str]) -> HttpResponse:
         "max_photos": MAX_PHOTOS,
         "photo_errors": errors,
         "at_counter": at_counter,
+        "neutral": "neutral" in request.GET,
     }
     return render(request, "inventory/_damage_photos.html", context)
 
