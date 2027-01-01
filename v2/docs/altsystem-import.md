@@ -55,6 +55,9 @@ Import-Siegel signieren.
 Der Import bricht ab, wenn die Zieldatenbank schon Teile, GAL-Dokumente, Entleiher,
 Ausleihen, Prüfungsrunden oder Altberichte enthält. Benutzerkonten dürfen schon angelegt sein.
 
+Vorher einmal am Gerät geprobt wird er auf der Übungsinstanz, mit künstlichen Altdaten
+(`docs/runbooks/uebungsinstanz.md`, #226).
+
 Den Ablauf spielt die CI mit künstlichen Altdaten durch (`deploy/probe/sicherungsprobe.sh`,
 Schritt 6), ohne die Signatur mit einem echten YubiKey.
 
