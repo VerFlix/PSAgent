@@ -18,6 +18,7 @@ urlpatterns = [
     path("pruefung/", include("inspections.urls")),
     path("altbestand/", include("legacy.urls")),
     path("notbetrieb/", include("emergency.urls")),
+    path("inventur/", include("stocktake.urls")),
     path("datenschutz/", include("privacy.urls")),
     path("healthz", views.healthz, name="healthz"),
     path("verwaltung/", views.administration, name="administration"),

@@ -62,6 +62,16 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
 - Zeitachse (`core/axis.py`, `templates/axis/`, #288): Tage als Spalten, Balken von bis, Heute-Linie.
   Gezeichnet mit SVG und Prozentangaben, weil die Content-Security-Policy Inline-Stile verbietet.
   Sie ist nur ein Bild: Zeitraum und Status stehen immer auch als Text in der Zeile.
+- Inventur (#227, App `stocktake`, `/inventur/`, Knopf in der Teileliste): Trainer/Materialwart beginnt
+  sie für den ganzen Bestand oder eine Art, ab Verleiher scannen alle gleichzeitig. Jeder Scan liegt
+  zuerst im Speicher des Handys (`static/js/inventur.js`) und wird dort erst gelöscht, wenn der
+  Server ihn bestätigt hat; eine Kennung je Scan verhindert doppeltes Zählen. Das Ergebnis rechnet
+  `stocktake/results.py` aus Scans und Stand der Teile aus. Nur eine Inventur läuft zur Zeit.
+  Direkt am Scan trägt Trainer/Materialwart eine fehlende Größe nach und öffnet die Fotos; was übrig
+  bleibt, steht unter `/inventur/ohne-groesse/` als Liste. Vorgemerkte Etiketten stehen auf der Seite
+  der Inventur zum Drucken bereit (`stocktake/supplements.py`). Der Abschluss sperrt alles, was die
+  Person auf der Seite als fehlend gesehen hat, als „vermisst“ und hält das Ergebnis im Protokoll
+  fest (`stocktake/report.py`, nur angehängt, auch als PDF); Personen stehen darin nur als Nummer.
 - Einstellungen für den ganzen Verein stehen unter „Verwaltung“ (`/verwaltung/`).
 - Farben und Schrift: nur die Variablen oben in `static/css/app.css`; `tests/test_colors.py` prüft
   die Kontraste.

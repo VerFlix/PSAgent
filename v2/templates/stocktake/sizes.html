@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Ohne Größe{% endblock %}
+{% block content %}
+<h1>Ohne Größe</h1>
+<p><a href="{% url 'stocktake:index' %}">Zurück zur Inventur</a></p>
+<form method="get" class="card filters">
+  <div class="field"><label for="art">Art</label>
+  <select id="art" name="art">
+    <option value="">Alle, die man nach Größe wählt</option>
+    {% for entry in kinds %}<option value="{{ entry.code }}"{% if kind == entry %} selected{% endif %}>{{ entry.label }} ({{ entry.code }})</option>{% endfor %}
+  </select></div>
+  <button type="submit">Anzeigen</button>
+</form>
+{% if page.object_list %}
+<p>{{ page.paginator.count }} {{ page.paginator.count|pluralize:"Bauteil,Bauteile" }} ohne Größe. Leer gelassene Zeilen bleiben auf der Liste.</p>
+<form method="post" class="card wrap">
+  {% csrf_token %}
+  <input type="hidden" name="art" value="{{ kind.code|default:'' }}">
+  <ul class="plain spaced">{% for component in page.object_list %}
+    <li class="size-row"><label for="groesse-{{ component.pk }}">{{ component.ei }} <span class="hint">{{ component.part.name }}</span></label>
+      <select id="groesse-{{ component.pk }}" name="groesse-{{ component.pk }}"><option value="">ohne Angabe</option>{% for value, label in sizes %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></li>{% endfor %}
+  </ul>
+  <button type="submit" class="primary">Größen speichern</button>
+</form>
+{% if page.has_other_pages %}<p>Seite {{ page.number }} von {{ page.paginator.num_pages }}{% if page.has_previous %} · <a href="?art={{ kind.code|default:'' }}&amp;seite={{ page.previous_page_number }}">vorige</a>{% endif %}{% if page.has_next %} · <a href="?art={{ kind.code|default:'' }}&amp;seite={{ page.next_page_number }}">nächste</a>{% endif %}</p>{% endif %}
+{% else %}<p>Alle haben eine Größe.</p>{% endif %}
+{% endblock %}
