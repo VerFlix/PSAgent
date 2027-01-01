@@ -40,9 +40,9 @@ class Target:
     def versions(self) -> list[CheckPointList]:
         """Alle Fassungen, neueste zuerst."""
         return list(
-            CheckPointList.objects.filter(
-                kind=self.kind, equipment_model_id=self.model_id
-            ).select_related("actor")
+            CheckPointList.objects.filter(kind=self.kind, model_id=self.model_id).select_related(
+                "actor"
+            )
         )
 
 
@@ -77,7 +77,7 @@ def _latest() -> dict[tuple[str, int | None], CheckPointList]:
     """Die geltende Fassung je Art und Modell."""
     found: dict[tuple[str, int | None], CheckPointList] = {}
     for entry in CheckPointList.objects.select_related("actor").order_by("number"):
-        found[entry.kind, entry.equipment_model_id] = entry
+        found[entry.kind, entry.model_id] = entry
     return found
 
 
@@ -138,7 +138,7 @@ def save(
         return None
     return CheckPointList.objects.create(
         kind=target.kind,
-        equipment_model_id=target.model_id,
+        model_id=target.model_id,
         label=target.label,
         number=number + 1,
         points=points,

@@ -22,7 +22,7 @@ from django.utils import timezone
 from accounts.models import User
 from core.append_only import AppendOnlyModel
 from core.photo_files import PhotoErasure, PhotoFiles
-from inventory.models import EquipmentModel, Part
+from inventory.models import Part
 
 
 class Outcome(models.TextChoices):
@@ -549,20 +549,12 @@ class CheckPointList(AppendOnlyModel):
     leere Liste heißt „keine Prüfpunkte“. Regeln und Rechte prüft `inspections.checkpoints`.
 
     Die Art ist das Kürzel aus der EI (`counter.kinds`). Modelle lassen sich löschen und
-    zusammenführen (#224), diese Einträge nicht; der Verweis hat deshalb keine Fremdschlüsselregel
-    in der Datenbank, und `label` hält den Namen von damals fest.
+    zusammenführen (#224), diese Einträge nicht; deshalb steht hier nur die Nummer des Modells ohne
+    Fremdschlüssel, und `label` hält den Namen von damals fest.
     """
 
     kind = models.CharField("Art-Kürzel", max_length=3, blank=True)
-    equipment_model = models.ForeignKey(
-        EquipmentModel,
-        on_delete=models.DO_NOTHING,
-        db_constraint=False,
-        related_name="+",
-        null=True,
-        blank=True,
-        verbose_name="Modell",
-    )
+    model_id = models.PositiveBigIntegerField("Nummer des Modells", null=True, blank=True)
     label = models.CharField("Name der Art oder des Modells", max_length=401)
     number = models.PositiveIntegerField("Fassung")
     points = models.JSONField("Prüfpunkte", default=list, blank=True)
@@ -582,8 +574,8 @@ class CheckPointList(AppendOnlyModel):
         ordering = ("-number", "-id")
         constraints = (
             models.CheckConstraint(
-                condition=(Q(equipment_model__isnull=True) & ~Q(kind=""))
-                | (Q(equipment_model__isnull=False) & Q(kind="")),
+                condition=(Q(model_id__isnull=True) & ~Q(kind=""))
+                | (Q(model_id__isnull=False) & Q(kind="")),
                 name="inspections_checkpoints_kind_or_model",
             ),
             models.CheckConstraint(
@@ -591,11 +583,11 @@ class CheckPointList(AppendOnlyModel):
             ),
             models.UniqueConstraint(
                 fields=["kind", "number"],
-                condition=Q(equipment_model__isnull=True),
+                condition=Q(model_id__isnull=True),
                 name="inspections_checkpoints_kind_once",
             ),
             models.UniqueConstraint(
-                fields=["equipment_model", "number"], name="inspections_checkpoints_model_once"
+                fields=["model_id", "number"], name="inspections_checkpoints_model_once"
             ),
         )
 
