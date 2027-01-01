@@ -49,6 +49,13 @@ TASKS: dict[Role, tuple[Task, ...]] = {
             "lending:overview",
         ),
         Task(
+            "Antworte bei einer Rückgabe mit „Unsicher“",
+            "An der Theke ein ausgeliehenes Teil zurücknehmen, „Unsicher“ ankreuzen und in einem "
+            "Satz schreiben, was dir auffällt. Wer entscheidet jetzt, und wo liegt das Teil so "
+            "lange?",
+            "counter:home",
+        ),
+        Task(
             "Reserviere zwei Klettergurte und einen Helm für nächste Woche",
             "Lege dafür eine erfundene Person an. Versuche auch ein Teil, das gesperrt ist.",
             "lending:new_booking",
@@ -88,6 +95,13 @@ TASKS: dict[Role, tuple[Task, ...]] = {
             "inventory:model_list",
         ),
         Task(
+            "Mache eine Inventur der Seile",
+            "Als Umfang nur „Seil“ wählen: Was beim Abschließen fehlt, wird als vermisst gesperrt. "
+            "Die EIs aus der Teileliste eintippen, eine davon weglassen, Ergebnis ansehen, "
+            "abschließen und das Protokoll öffnen.",
+            "stocktake:index",
+        ),
+        Task(
             "Trage bei einem Klettergurt Größe und Foto nach",
             "Das Altsystem kannte beides nicht. Kein echtes Foto einer Person verwenden.",
             "inventory:part_list",
@@ -106,9 +120,21 @@ TASKS: dict[Role, tuple[Task, ...]] = {
             "inspections:next_due",
         ),
         Task(
+            "Lege Prüfpunkte für Klettergurte an und prüfe einen Gurt damit",
+            "Zwei oder drei Punkte genügen. Im Prüfmodus braucht jeder eine Antwort: Was verlangt "
+            "„nicht geprüft“?",
+            "inspections:checkpoint_lists",
+        ),
+        Task(
             "Gib ein neues Teil frei",
             "Status „neu, nicht freigegeben“ suchen und in die Prüfungsrunde legen.",
             "inventory:part_list",
+        ),
+        Task(
+            "Entscheide über ein Teil, bei dem jemand unsicher war",
+            "Vorher als Verleiher bei einer Rückgabe „Unsicher“ antworten. Dann entsperren, zur "
+            "Prüfung vormerken oder aussondern: Was passt zum Kommentar?",
+            "inventory:decisions",
         ),
         Task(
             "Entsperre ein gesperrtes Teil",
@@ -138,5 +164,12 @@ TASKS: dict[Role, tuple[Task, ...]] = {
 
 
 def for_user(user: User) -> list[tuple[str, tuple[Task, ...]]]:
-    """Erst die Aufgaben der eigenen Rolle, dann die darunter; an der Theke bis Verleiher."""
-    return [(role.label, TASKS[role]) for role in Role if user.has_role(role)]
+    """Erst die Aufgaben der eigenen Rolle, dann die darunter; an der Theke bis Verleiher.
+
+    Prüfen hängt an der Sachkunde, nicht an der Rolle: Ohne sie fehlen die Aufgaben dazu.
+    """
+    return [
+        (role.label, TASKS[role])
+        for role in Role
+        if user.has_role(role) and (role != Role.PPE_EXPERT or user.has_valid_qualification())
+    ]

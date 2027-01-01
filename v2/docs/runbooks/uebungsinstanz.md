@@ -148,6 +148,11 @@ Das löscht **alle** Übungsdaten samt Konten, Fotos und Mails und füllt neu. D
 
 - Nach der Anmeldung führt „Aufgaben“ im Band zu den Übungsaufgaben der eigenen Rolle und der Rollen
   darunter.
+  Prüfaufgaben sieht nur, wer gültige Sachkunde hat: `uebung-psa`, nicht `uebung-admin`.
+- Reihenfolge: Erst antwortet jemand als Verleiher bei einer Rückgabe „Unsicher“, dann gibt es für
+  `uebung-psa` unter „Zu entscheiden“ etwas zu tun.
+- **Inventur nur der Seile.** Wird der ganze Bestand gewählt und abgeschlossen, sind alle nicht
+  gescannten Teile gesperrt und fehlen für die übrigen Aufgaben; dann zurücksetzen.
 - Theke üben: Ein Tablet an der Übungsadresse als Theke-Gerät festlegen (`../theke.md`). Auch das gilt
   nur bis zum nächsten Zurücksetzen. Das Tablet im DAV danach wieder auf die echte Adresse stellen.
 - Keine echten Namen, Adressen, Ausweise oder Fotos eintragen.
