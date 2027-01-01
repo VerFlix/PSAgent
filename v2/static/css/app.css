@@ -808,6 +808,29 @@ kbd { padding: 0 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem; 
   .with-keys .keys { display: block; }
 }
 
+/* Prüfpunkte (#235): je Punkt eine Zeile mit kleinen Knöpfen, der Kommentar erst bei Bedarf. */
+.checks { margin: 0 0 0.75rem; }
+.checks-head { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; justify-content: space-between; }
+.checks-head p, .checks h3 { margin: 0; }
+.checks h3 { margin-top: 0.5rem; font-size: 1rem; }
+.checks-all { display: none; min-height: 2.75rem; margin: 0; font-weight: 700; }
+.with-keys .checks-all { display: inline-block; }
+/* Zweimal „in Ordnung“ untereinander: Das Gesamtergebnis bekommt dann eine sichtbare Überschrift. */
+.checks + .choices legend { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; padding: 0.25rem 0; }
+.check-row { display: flow-root; margin: 0; padding: 0.35rem 0; border: 0; border-bottom: 1px solid var(--border); }
+.check-row legend { float: left; width: calc(100% - 31rem); padding: 0.6rem 1rem 0.35rem 0; overflow-wrap: anywhere; }
+.check-states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; float: right; width: 31rem; }
+.check-state { position: relative; display: flex; align-items: center; justify-content: center; min-height: 2.75rem; margin: 0; padding: 0.25rem; border: 1px solid var(--line-strong); border-radius: 0.5rem; font-size: 0.9375rem; font-weight: 400; line-height: 1.15; text-align: center; cursor: pointer; }
+.check-state input { position: absolute; inset: 0; width: 100%; max-width: none; min-height: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.check-state:has(:checked) { border-color: transparent; background: var(--fg); color: var(--card); font-weight: 700; }
+.check-ok:has(:checked) { background: var(--ok); color: var(--on-accent); }
+.check-conspicuous:has(:checked) { background: var(--warn); color: var(--on-accent); }
+.check-state:has(:checked) span::before { content: "✓ "; content: "✓ " / ""; }
+.check-state:has(:focus-visible) { outline: 3px solid var(--fg); outline-offset: 2px; }
+.check-comment { display: none; clear: both; margin: 0; padding-top: 0.5rem; }
+.check-row:has([data-needs-comment]:checked) .check-comment { display: block; }
+.check-comment input { max-width: none; }
+
 .result-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 22rem); gap: 0 1.5rem; align-items: start; }
 .result-comment input { max-width: none; }
 .due { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -838,6 +861,7 @@ kbd { padding: 0 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem; 
   .round-photo, .round-more { grid-row: auto; }
   .round-lock, .round-more { grid-column: 1 / -1; margin-top: 0.5rem; }
   .result-fields { display: block; }
+  .check-row legend, .check-states { float: none; width: 100%; }
 }
 @media (max-width: 40rem) {
   .round-part { gap: 0 0.75rem; }

@@ -539,6 +539,115 @@ class ResultPhotoErasure(PhotoErasure):
         return f"{self.photo} gelöscht am {timezone.localtime(self.at):%d.%m.%Y}"
 
 
+# --- Prüfpunkte (#235) ---
+
+
+class CheckPointList(AppendOnlyModel):
+    """Eine Fassung der Prüfpunkte für eine Materialart oder ein Modell (#235).
+
+    Nur angehängt: Jede Änderung ist eine neue Fassung, es gilt die mit der höchsten Nummer. Eine
+    leere Liste heißt „keine Prüfpunkte“. Regeln und Rechte prüft `inspections.checkpoints`.
+
+    Die Art ist das Kürzel aus der EI (`counter.kinds`). Modelle lassen sich löschen und
+    zusammenführen (#224), diese Einträge nicht; deshalb steht hier nur die Nummer des Modells ohne
+    Fremdschlüssel, und `label` hält den Namen von damals fest.
+    """
+
+    kind = models.CharField("Art-Kürzel", max_length=3, blank=True)
+    model_id = models.PositiveBigIntegerField("Nummer des Modells", null=True, blank=True)
+    label = models.CharField("Name der Art oder des Modells", max_length=401)
+    number = models.PositiveIntegerField("Fassung")
+    points = models.JSONField("Prüfpunkte", default=list, blank=True)
+    at = models.DateTimeField("Zeitpunkt", default=timezone.now)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="durch",
+    )
+
+    class Meta:
+        verbose_name = "Fassung der Prüfpunkte"
+        verbose_name_plural = "Fassungen der Prüfpunkte"
+        ordering = ("-number", "-id")
+        constraints = (
+            models.CheckConstraint(
+                condition=(Q(model_id__isnull=True) & ~Q(kind=""))
+                | (Q(model_id__isnull=False) & Q(kind="")),
+                name="inspections_checkpoints_kind_or_model",
+            ),
+            models.CheckConstraint(
+                condition=Q(number__gte=1), name="inspections_checkpoints_number"
+            ),
+            models.UniqueConstraint(
+                fields=["kind", "number"],
+                condition=Q(model_id__isnull=True),
+                name="inspections_checkpoints_kind_once",
+            ),
+            models.UniqueConstraint(
+                fields=["model_id", "number"], name="inspections_checkpoints_model_once"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Prüfpunkte {self.label}, Fassung {self.number}"
+
+
+class CheckState(models.TextChoices):
+    OK = "ok", "in Ordnung"
+    CONSPICUOUS = "conspicuous", "auffällig"
+    NOT_APPLICABLE = "na", "nicht anwendbar"
+    SKIPPED = "skipped", "nicht geprüft"
+
+
+# Antworten, die einen Kommentar brauchen (Felix, 01.01.2027: auch Auslassen mit Begründung).
+STATES_WITH_COMMENT = (CheckState.CONSPICUOUS, CheckState.SKIPPED)
+
+
+class ResultCheck(AppendOnlyModel):
+    """Antwort zu einem Prüfpunkt, festgehalten mit dem Prüfergebnis (#235).
+
+    `text` ist der Wortlaut, wie er bei der Prüfung galt, `source` die Fassung, aus der er stammt.
+    Die Antworten gehören zur Prüfsumme der Runde (Format 4) und stehen im signierten Protokoll.
+    """
+
+    result = models.ForeignKey(
+        InspectionResult,
+        on_delete=models.PROTECT,
+        related_name="checks",
+        verbose_name="Prüfergebnis",
+    )
+    source = models.ForeignKey(
+        CheckPointList, on_delete=models.PROTECT, related_name="+", verbose_name="Fassung"
+    )
+    position = models.PositiveSmallIntegerField("Position")
+    text = models.CharField("Prüfpunkt", max_length=200)
+    state = models.CharField("Antwort", max_length=12, choices=CheckState.choices)
+    comment = models.CharField("Kommentar", max_length=500, blank=True)
+
+    class Meta:
+        verbose_name = "Antwort zu einem Prüfpunkt"
+        verbose_name_plural = "Antworten zu Prüfpunkten"
+        ordering = ("result_id", "position")
+        constraints = (
+            models.UniqueConstraint(
+                fields=["result", "position"], name="inspections_resultcheck_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(state__in=CheckState.values), name="inspections_resultcheck_state"
+            ),
+            models.CheckConstraint(
+                condition=~Q(state__in=STATES_WITH_COMMENT) | Q(comment__regex=r"\S"),
+                name="inspections_resultcheck_comment_required",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.text}: {self.get_state_display()}"
+
+
 # Vorlauf der Sammelmail in Tagen: mindestens eine Woche, sonst liefe eine Prüfung zwischen zwei
 # Mails ab, ohne dass sie vorher in einer stand.
 MIN_LEAD_DAYS, DEFAULT_LEAD_DAYS, MAX_LEAD_DAYS = 7, 30, 365

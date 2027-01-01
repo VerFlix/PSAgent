@@ -89,6 +89,7 @@ ENTRIES = (
             "lending:extension_limits",
             "inventory:lock_digest_settings",
             "inspections:due_digest_settings",
+            "inspections:checkpoint_",
         ),
     ),
 )
@@ -201,6 +202,16 @@ AREAS: tuple[tuple[str, tuple[Link, ...]], ...] = (
                 "Datenschutz und Löschfristen",
                 "privacy:index",
                 "Löschsperren; was der nächste Lauf löscht",
+            ),
+        ),
+    ),
+    (
+        "PSA-Prüfung",
+        (
+            Link(
+                "Prüfpunkte",
+                "inspections:checkpoint_lists",
+                "Was bei der Prüfung je Materialart und Modell anzusehen ist",
             ),
         ),
     ),

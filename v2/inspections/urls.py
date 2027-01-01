@@ -2,7 +2,14 @@
 
 from django.urls import path
 
-from inspections import digest_views, photo_views, report_views, round_views, views
+from inspections import (
+    checkpoint_views,
+    digest_views,
+    photo_views,
+    report_views,
+    round_views,
+    views,
+)
 
 app_name = "inspections"
 
@@ -10,6 +17,9 @@ urlpatterns = [
     path("naechste/", views.next_due, name="next_due"),
     path("sammelmail/", digest_views.due_digest_settings, name="due_digest_settings"),
     path("sammelmail/testmail/", digest_views.due_digest_test, name="due_digest_test"),
+    path("pruefpunkte/", checkpoint_views.checkpoint_lists, name="checkpoint_lists"),
+    path("pruefpunkte/art/<str:code>/", checkpoint_views.kind_points, name="checkpoint_kind"),
+    path("pruefpunkte/modell/<int:pk>/", checkpoint_views.model_points, name="checkpoint_model"),
     path("berichte/", report_views.report_list, name="reports"),
     path("berichte/<int:pk>/", report_views.report_detail, name="report_detail"),
     path("berichte/<int:pk>/pdf/", report_views.report_pdf, name="report_pdf"),

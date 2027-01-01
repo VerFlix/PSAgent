@@ -13,11 +13,15 @@ Speichern kommt das nächste ohne Ergebnis, nach dem letzten die Liste.
 Alle Aktionen in der Runde antworten auf htmx-Anfragen mit dem Abschnitt der Runde, damit die
 Kamera beim Scannen weiterläuft; ohne JavaScript leiten sie zur Seite zurück.
 
+Prüfpunkte (#235): Gelten für das Teil welche, stehen sie über dem Ergebnis. „Alle in Ordnung“
+beantwortet die offenen Punkte mit einem Tippen; das Gesamtergebnis wählt man immer selbst.
+
 Fotos zum Kommentar (#219) lädt htmx gleich beim Aufnehmen hoch und tauscht nur ihren Kasten aus;
 Ergebnis und Kommentar, die noch nicht gespeichert sind, bleiben stehen. „Speichern“ nimmt
 Fotos auch selbst an (ohne JavaScript oder wenn das Hochladen noch läuft).
 """
 
+from collections import Counter
 from typing import Any
 from urllib.parse import unquote
 
@@ -37,12 +41,16 @@ from accounts.rights import Right, has_right, requires
 from core import photo_views
 from core.photo_files import MAX_PHOTOS
 from core.widgets import IsoDateInput
-from inspections import protocol, services
+from inspections import checkpoints, protocol, services
+from inspections.checkpoints import Answer
 from inspections.models import (
     OUTCOMES_WITH_COMMENT,
+    STATES_WITH_COMMENT,
+    CheckState,
     InspectionResult,
     InspectionRound,
     Outcome,
+    ResultCheck,
     RoundEvent,
     RoundPhoto,
     RoundProtocol,
@@ -105,6 +113,35 @@ def _chosen(rows: Rows, value: str | None) -> Part | None:
     return next((part for part, _ in rows if str(part.pk) == value), None)
 
 
+def _checks(part: Part, result: InspectionResult | None) -> list[dict[str, Any]]:
+    """Die Prüfpunkte je Liste; beim Ändern mit den Antworten, soweit der Wortlaut noch gilt."""
+    given = {}
+    if result is not None:
+        given = {
+            (check.source.kind, check.source.model_id, check.text): check
+            for check in result.checks.select_related("source")
+        }
+    groups: dict[int, dict[str, Any]] = {}
+    for point in checkpoints.points_for(part):
+        source = point.source
+        group = groups.setdefault(source.pk, {"source": source, "rows": []})
+        answer = given.get((source.kind, source.model_id, point.text))
+        group["rows"].append({"point": point, "answer": answer})
+    return list(groups.values())
+
+
+def _answers(request: HttpRequest) -> dict[str, Answer]:
+    """Antworten zu den Prüfpunkten aus dem Formular; geprüft werden sie im Dienst."""
+    prefix = "punkt-"
+    return {
+        name.removeprefix(prefix): Answer(
+            str(value), str(request.POST.get(f"kommentar-{name.removeprefix(prefix)}", ""))
+        )
+        for name, value in request.POST.items()
+        if name.startswith(prefix)
+    }
+
+
 def _part_context(
     round_: InspectionRound, actor: User, part: Part, result: InspectionResult | None
 ) -> dict[str, Any]:
@@ -128,6 +165,11 @@ def _part_context(
         "outcomes": [
             (value, label, value in OUTCOMES_WITH_COMMENT) for value, label in Outcome.choices
         ],
+        "checks": _checks(part, result),
+        "check_states": [
+            (value, label, value in STATES_WITH_COMMENT) for value, label in CheckState.choices
+        ],
+        "max_check_comment": checkpoints.MAX_COMMENT,
         "suggestion": services.suggest_next_due(12),
         "suggestion_short": services.suggest_next_due(6),
     }
@@ -135,8 +177,16 @@ def _part_context(
 
 def _list_context(round_: InspectionRound, rows: Rows) -> dict[str, Any]:
     photos = _comment_photos(round_)
+    found = ResultCheck.objects.filter(result__round=round_, state=CheckState.CONSPICUOUS)
+    conspicuous = Counter(found.values_list("result_id", flat=True))
     listed = [
-        {"part": part, "result": result, "lock": part.current_lock(), "photos": photos.get(part.pk)}
+        {
+            "part": part,
+            "result": result,
+            "lock": part.current_lock(),
+            "photos": photos.get(part.pk),
+            "conspicuous": conspicuous.get(result.pk, 0) if result else 0,
+        }
         for part, result in rows
     ]
     return {
@@ -414,7 +464,13 @@ def round_result(request: HttpRequest, pk: int, part_pk: int) -> HttpResponse:
     if not _run(
         request,
         lambda: services.set_result(
-            round_, part, outcome, actor=_actor(request), comment=data["comment"], next_due=next_due
+            round_,
+            part,
+            outcome,
+            actor=_actor(request),
+            comment=data["comment"],
+            next_due=next_due,
+            answers=_answers(request),
         ),
         f"{part}: {Outcome(outcome).label}.",
     ):

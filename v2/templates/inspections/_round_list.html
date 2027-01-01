@@ -27,7 +27,7 @@
     {% for row in results %}{% with result=row.result part=row.part %}
       <tr data-row="{{ part.pk }}">
         <td>{{ part.name }}<br><span class="hint">EI {% include "inventory/_eis.html" %}</span></td>
-        <td><span class="status status-{{ result.outcome }}">{{ result.get_outcome_display }}</span>{% if result.corrects_id %} <span class="hint">(geändert)</span>{% endif %}</td>
+        <td><span class="status status-{{ result.outcome }}">{{ result.get_outcome_display }}</span>{% if result.corrects_id %} <span class="hint">(geändert)</span>{% endif %}{% if row.conspicuous %}<br><span class="hint">{{ row.conspicuous }} Prüfpunkt{{ row.conspicuous|pluralize:"e" }} auffällig</span>{% endif %}</td>
         <td>{{ result.next_due|date:"d.m.Y"|default:"–" }}</td>
         <td>{{ result.comment|default:"–" }}{% if row.photos %} <span class="hint photo-count">· {{ row.photos|length }} Foto{{ row.photos|length|pluralize:"s" }}</span>{% endif %}</td>
         <td><a href="{% url 'inspections:round_mode' %}?teil={{ part.pk }}" hx-get="{% url 'inspections:round_mode' %}?teil={{ part.pk }}" aria-label="Ändern: {{ part.name }}, EI {% include "inventory/_eis.html" %}">Ändern</a></td>

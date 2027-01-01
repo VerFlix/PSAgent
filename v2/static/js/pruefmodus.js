@@ -22,6 +22,17 @@
     button.form.querySelector('input[type="date"]').value = button.dataset.setDate;
   });
 
+  // „Alle in Ordnung“ beantwortet die offenen Prüfpunkte (#235); was schon gewählt ist, bleibt. Der
+  // Fokus geht zum Ergebnis, damit danach die Tasten 1, 2, 3 und Enter gelten und nicht der Knopf.
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-checks-ok]");
+    if (!button) return;
+    button.form.querySelectorAll(".check-row").forEach(function (row) {
+      if (!row.querySelector("input:checked")) row.querySelector('input[value="ok"]').checked = true;
+    });
+    button.form.querySelector('input[name="outcome"]').focus();
+  });
+
   // --- 1. Eingaben behalten ---
   // Auf dem Bildschirm steht nur ein Teil. Was dort eingetragen, aber nicht gespeichert ist,
   // bleibt hier im Speicher der Seite, bis das Teil wieder zu sehen ist. Dabei gilt:
@@ -73,9 +84,10 @@
     }
     var newLock = form.dataset.lock && form.dataset.lock !== draft.lock;
     draft.fields.forEach(function (old) {
-      if (old.radio && newLock) return;
+      if (old.name === "outcome" && newLock) return;
       var radio = old.radio ? '[value="' + old.value + '"]' : "";
       var field = form.querySelector('[name="' + old.name + '"]' + radio);
+      if (!field) return; // den Prüfpunkt gibt es in der neuen Fassung nicht mehr
       if (old.radio) field.checked = true;
       else field.value = old.value;
     });
@@ -83,16 +95,20 @@
   }
 
   // Mangel und Aussondern brauchen einen Kommentar, ein gesperrtes Teil immer; der Browser hält
-  // dann schon vor dem Abschicken an. Maßgeblich prüft der Server.
+  // dann schon vor dem Abschicken an. Maßgeblich prüft der Server. Prüfpunkte haben ihr eigenes Feld.
   function requireComment(form) {
     var choice = form.querySelector('input[name="outcome"]:checked');
     form.querySelector('input[name="comment"]').required =
       Boolean(form.dataset.lock || (choice && "needsComment" in choice.dataset));
+    form.querySelectorAll(".check-row").forEach(function (row) {
+      row.querySelector('input[type="text"]').required =
+        Boolean(row.querySelector("[data-needs-comment]:checked"));
+    });
   }
 
   document.addEventListener("change", function (event) {
-    if (event.target.name !== "outcome") return;
-    picked = true;
+    if (event.target.name === "outcome") picked = true;
+    else if (!event.target.closest(".check-row")) return;
     requireComment(event.target.form);
   });
 
