@@ -4,7 +4,8 @@ Inhalt:
 - `daten.json`: die Tabellen von PSAgent im JSON-Format von Django (wie `dumpdata`), ohne die
   Hash-Kette (`APPS_LEFT_OUT`).
 - `dateien/`: die GAL-PDFs; unter `dateien/fotos/` die Fotos der Ausrüstung (#216), unter
-  `dateien/befundfotos/` die Fotos zu Prüfergebnissen (#219), auch aus offenen Runden.
+  `dateien/befundfotos/` die Fotos zu Prüfergebnissen (#219), auch aus offenen Runden,
+  unter `dateien/kurzkontrolle/` die Bilder zur Kurzkontrolle (#230).
 - `pruefsummen.sha256`: SHA-256 jeder Datei im ZIP, im Format von `sha256sum`.
 
 Ersetzt nicht das verschlüsselte Datenbank-Backup (#23). Zugangsdaten bleiben draußen:
@@ -28,6 +29,7 @@ from django.db import models
 from core.photo_files import PhotoFiles
 from inspections.models import ResultPhoto, RoundPhoto
 from inventory.models import DamagePhoto, DamagePhotoDraft, Document, Photo
+from lending.models import QuickCheckImage
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +87,7 @@ def _photos() -> Iterator[tuple[str, bytes]]:
         *RoundPhoto.objects.order_by("pk"),
         *DamagePhoto.objects.filter(erasure__isnull=True).order_by("pk"),
         *DamagePhotoDraft.objects.order_by("pk"),
+        *QuickCheckImage.objects.order_by("pk"),
     ]
     for photo in photos:
         for file in (photo.image, photo.thumbnail):

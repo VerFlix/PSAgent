@@ -1,0 +1,11 @@
+{# Ein Bild zu einem Kontrollpunkt (#230) mit Großansicht. Braucht `image` (`{"id": …}`), `side` („good“ oder „bad“), `text` und das Skript static/js/foto.js. Nicht in ein `label` setzen. #}
+<figure class="check-image {{ side }}">
+  <button type="button" data-photo-open aria-haspopup="dialog"><img src="{% url 'lending:quick_check_image_small' image.id %}" alt="{% if side == "good" %}So ist es gut{% else %}So nicht{% endif %}: {{ text }}, groß ansehen"></button>
+  <dialog class="photo-dialog" aria-label="{% if side == "good" %}So ist es gut{% else %}So nicht{% endif %}: {{ text }}">
+    <div class="photo-large photo-only">
+      <img src="{% url 'lending:quick_check_image_large' image.id %}" loading="lazy" alt="{% if side == "good" %}So ist es gut{% else %}So nicht{% endif %}: {{ text }}">
+      <div><button type="button" class="big" data-photo-close>Schließen</button></div>
+    </div>
+  </dialog>
+  <figcaption>{% if side == "good" %}{% include "_icon.html" with name="check" %} So ist es gut{% else %}{% include "_icon.html" with name="cross" %} So nicht{% endif %}</figcaption>
+</figure>

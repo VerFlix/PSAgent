@@ -57,6 +57,13 @@ ENTRIES = (
     Entry("Bestand", "Teile", "inventory:part_list", "box", section=("inventory:",)),
     Entry("Bestand", "Archiv", "inventory:part_archive", "archive"),
     Entry("Bestand", "Modelle", "inventory:model_list", "tag", section=("inventory:model_",)),
+    Entry(
+        "Bestand",
+        "Kurzkontrolle",
+        "lending:quick_check_lists",
+        "check",
+        section=("lending:quick_check_",),
+    ),
     Entry("Prüfung", "Prüfmodus", "inspections:round_mode", "shield", section=("inspections:",)),
     Entry(
         "Prüfung",

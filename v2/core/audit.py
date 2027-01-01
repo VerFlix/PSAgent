@@ -207,6 +207,16 @@ def _check_damage_photos(result: CheckResult) -> None:
         )
 
 
+def _check_quick_check_images(result: CheckResult) -> None:
+    """Bilder freigegebener Kurzkontrollen (#230) gegen die Prüfsummen in ihrer Fassung."""
+    from lending import quick_checks
+
+    intact, findings = quick_checks.check_files()
+    result.findings.extend(findings)
+    if intact:
+        result.confirmed.append(f"Bilder zur Kurzkontrolle: {intact} wie freigegeben")
+
+
 def _check_reports(result: CheckResult) -> None:
     from inspections.models import ResultPhotoErasure, SignedProtocol
     from legacy.models import LegacyReport
@@ -310,6 +320,7 @@ def run(
     _check_master_data(result)
     _check_reports(result)
     _check_damage_photos(result)
+    _check_quick_check_images(result)
     _check_import_seal(result)
     if listed is not None:
         _check_fingerprints(listed, result)

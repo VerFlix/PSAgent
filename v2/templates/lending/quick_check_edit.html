@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Kurzkontrolle {{ state.label }}{% endblock %}
+{% block head %}<script src="{% static 'js/foto.js' %}" defer></script>{% endblock %}
+{% block content %}
+<h1>Kurzkontrolle: {{ state.label }} ({{ state.kind }})</h1>
+{% if state.draft %}
+<section class="card" id="entwurf">
+  <h2>Entwurf</h2>
+  <p class="hint">Gespeichert am {{ state.draft.at|date:"d.m.Y H:i" }}{% if state.draft.actor %} von {{ state.draft.actor.get_full_name|default:state.draft.actor }}{% endif %}. Gilt noch nicht.</p>
+  {% include "lending/_quick_check_points.html" with points=state.draft.points %}
+  {% if images %}<details><summary>Herkunft der Bilder</summary>
+    <ul class="plain">{% for image in images %}<li>Bild {{ image.pk }}: {{ image.get_origin_display }}{% if image.permission %} ({{ image.permission }}){% endif %} · {{ image.uploaded_at|date:"d.m.Y" }}{% if image.uploaded_by %} · {{ image.uploaded_by.get_full_name|default:image.uploaded_by }}{% endif %}</li>{% endfor %}</ul>
+  </details>{% endif %}
+  {% if may_release %}
+  <form method="post" action="{% url 'lending:quick_check_release' state.kind %}">
+    {% csrf_token %}<input type="hidden" name="stand" value="{{ state.token }}">
+    <p class="hint">Mit der Freigabe bestätigst du, dass Texte und Bilder fachlich stimmen und die Bilder verwendet werden dürfen.</p>
+    <button type="submit" class="primary">Freigeben</button>
+  </form>
+  {% else %}<p class="hint">Freigeben kann nur eine Person ab PSA-Sachkundig mit gültiger Sachkunde.</p>{% endif %}
+  <form method="post" action="{% url 'lending:quick_check_discard' state.kind %}">
+    {% csrf_token %}<input type="hidden" name="stand" value="{{ state.token }}">
+    <button type="submit" class="danger">Entwurf verwerfen</button>
+  </form>
+</section>
+{% endif %}
+<form method="post" class="card" enctype="multipart/form-data">
+  {% csrf_token %}
+  <h2>{% if state.draft %}Entwurf ändern{% else %}Entwerfen{% endif %}</h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <input type="hidden" name="stand" value="{{ token }}">
+  <p class="hint">Drei bis {{ max_points }} Punkte sind gut, mehr gehen nicht. Ein Punkt ohne Text fällt weg; ohne Punkte gilt nach der Freigabe wieder das Häkchen. Keine Namen und keine Personen auf den Bildern.</p>
+  {% for row in rows %}
+  <fieldset>
+    <legend>Punkt {{ row.number }}</legend>
+    <label for="text-{{ row.index }}">Worauf ist zu achten?</label>
+    <input id="text-{{ row.index }}" name="text-{{ row.index }}" maxlength="{{ max_length }}" value="{{ row.text }}" autocomplete="off">
+    {% if row.point.good or row.point.bad %}<div class="check-images">
+      {% if row.point.good %}<div>{% include "lending/_quick_check_image.html" with image=row.point.good side="good" text=row.point.text only %}<label class="check"><input type="checkbox" name="drop_good-{{ row.index }}"> Bild entfernen</label></div>{% endif %}
+      {% if row.point.bad %}<div>{% include "lending/_quick_check_image.html" with image=row.point.bad side="bad" text=row.point.text only %}<label class="check"><input type="checkbox" name="drop_bad-{{ row.index }}"> Bild entfernen</label></div>{% endif %}
+    </div>{% endif %}
+    <label for="good-{{ row.index }}">Bild „so ist es gut“{% if row.point.good %} ersetzen{% endif %}</label>
+    <input id="good-{{ row.index }}" type="file" name="good-{{ row.index }}" accept="image/jpeg,image/png">
+    <label for="bad-{{ row.index }}">Bild „so nicht“{% if row.point.bad %} ersetzen{% endif %}</label>
+    <input id="bad-{{ row.index }}" type="file" name="bad-{{ row.index }}" accept="image/jpeg,image/png">
+    <label for="platz-{{ row.index }}">Reihenfolge</label>
+    <select id="platz-{{ row.index }}" name="platz-{{ row.index }}">{% for other in rows %}<option value="{{ other.number }}"{% if other.number == row.number %} selected{% endif %}>{{ other.number }}</option>{% endfor %}</select>
+  </fieldset>
+  {% endfor %}
+  <fieldset>
+    <legend>Woher stammen die neuen Bilder?</legend>
+    {% for value, label in origins %}<label class="check"><input type="radio" name="herkunft" value="{{ value }}"{% if value == origin %} checked{% endif %}> {{ label }}</label>{% endfor %}
+    <label for="erlaubnis">Bei Erlaubnis: von welcher Firma, wann?</label>
+    <input id="erlaubnis" name="erlaubnis" maxlength="200" value="{{ permission }}" autocomplete="off">
+    <p class="hint">Bilder von Herstellern oder aus dem Netz nur mit Erlaubnis. Gilt für alle Bilder, die du gerade hochlädst.</p>
+  </fieldset>
+  <button type="submit" class="primary">Entwurf speichern</button>
+</form>
+<section class="card">
+  <h2>Freigegebene Fassungen</h2>
+  {% for version in state.versions %}
+  <details{% if forloop.first %} open{% endif %}>
+    <summary>Fassung {{ version.number }} vom {{ version.at|date:"d.m.Y H:i" }}{% if version.actor %} · freigegeben von {{ version.actor.get_full_name|default:version.actor }}{% endif %}{% if forloop.first %} · gilt{% endif %}</summary>
+    {% include "lending/_quick_check_points.html" with points=version.points %}
+  </details>
+  {% empty %}<p>Noch keine. Bis dahin gilt das Häkchen „Kurzkontrolle durchgeführt“.</p>{% endfor %}
+</section>
+<p><a href="{% url 'lending:quick_check_lists' %}">Alle Materialarten</a></p>
+{% endblock %}

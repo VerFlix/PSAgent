@@ -30,6 +30,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from core.append_only import AppendOnlyModel
+from core.photo_files import PhotoFiles
 from inventory.models import Part
 
 
@@ -411,6 +412,167 @@ class LoanEvent(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()}: {self.loan}"
+
+
+# --- Geführte Kurzkontrolle (#230) ---
+
+
+class ImageOrigin(models.TextChoices):
+    """Woher ein Bild stammt; Bilder anderer nur mit Erlaubnis."""
+
+    OWN = "own", "selbst aufgenommen"
+    PERMITTED = "permitted", "mit Erlaubnis"
+
+
+class QuickCheckImage(PhotoFiles):
+    """Ein Bild zu einem Kontrollpunkt, aufbereitet von `core.images`.
+
+    Entwürfe und Fassungen nennen Nummer und Prüfsumme des Bildes. Bilder, die nur in einem Entwurf
+    standen, räumt `lending.quick_checks` weg; was in einer Fassung steht, bleibt.
+    """
+
+    url_name = "lending:quick_check_image"
+
+    image = models.FileField("Foto", upload_to="kurzkontrolle/")
+    thumbnail = models.FileField("Vorschau", upload_to="kurzkontrolle/")
+    origin = models.CharField("Herkunft", max_length=10, choices=ImageOrigin.choices)
+    permission = models.CharField("Erlaubnis von", max_length=200, blank=True)
+    uploaded_by = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="hochgeladen von",
+    )
+
+    class Meta:
+        verbose_name = "Bild zur Kurzkontrolle"
+        verbose_name_plural = "Bilder zur Kurzkontrolle"
+        ordering = ("id",)
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(origin=ImageOrigin.OWN)
+                | (Q(origin=ImageOrigin.PERMITTED) & ~Q(permission="")),
+                name="lending_checkimage_origin",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Bild {self.pk} zur Kurzkontrolle"
+
+
+class QuickCheckDraft(models.Model):
+    """Entwurf der Kontrollpunkte einer Materialart; je Art höchstens einer.
+
+    Gilt nirgends, bis eine Person mit gültiger Sachkunde ihn freigibt (Felix, 01.01.2027).
+    `revision` zählt die Speicherungen: Freigegeben wird nur, was man vor sich hatte.
+    """
+
+    kind = models.CharField("Art-Kürzel", max_length=3, unique=True)
+    points = models.JSONField("Kontrollpunkte", default=list, blank=True)
+    revision = models.PositiveIntegerField("Stand", default=1)
+    at = models.DateTimeField("Zeitpunkt", default=timezone.now)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="durch",
+    )
+
+    class Meta:
+        verbose_name = "Entwurf der Kurzkontrolle"
+        verbose_name_plural = "Entwürfe der Kurzkontrolle"
+
+    def __str__(self) -> str:
+        return f"Entwurf der Kurzkontrolle {self.kind}"
+
+
+class QuickCheckList(AppendOnlyModel):
+    """Eine freigegebene Fassung der Kontrollpunkte einer Materialart (#230).
+
+    Nur angehängt: Jede Änderung ist eine neue Fassung, es gilt die mit der höchsten Nummer. Eine
+    leere Liste heißt „keine Punkte“; dann gilt wieder das Häkchen. Die Art ist das Kürzel aus der
+    EI (`counter.kinds`), `label` hält ihren Namen von damals fest.
+
+    Ein Punkt: `{"text": …, "good": Bild, "bad": Bild}`; ein Bild ist `{"id": …, "sha256": …}` oder
+    `null`. Über die Prüfsumme gehören auch die Bilder zur Hash-Kette.
+    """
+
+    kind = models.CharField("Art-Kürzel", max_length=3)
+    label = models.CharField("Name der Art", max_length=40)
+    number = models.PositiveIntegerField("Fassung")
+    points = models.JSONField("Kontrollpunkte", default=list, blank=True)
+    at = models.DateTimeField("freigegeben am", default=timezone.now)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="freigegeben von",
+    )
+    drafted_by = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="entworfen von",
+    )
+
+    class Meta:
+        verbose_name = "Fassung der Kurzkontrolle"
+        verbose_name_plural = "Fassungen der Kurzkontrolle"
+        ordering = ("-number", "-id")
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(number__gte=1) & ~Q(kind=""), name="lending_checklist_number"
+            ),
+            models.UniqueConstraint(fields=["kind", "number"], name="lending_checklist_once"),
+        )
+
+    def __str__(self) -> str:
+        return f"Kurzkontrolle {self.label}, Fassung {self.number}"
+
+
+class QuickCheckAnswer(models.TextChoices):
+    """Antwort zu den Punkten einer Art. „Unsicher“ kommt mit #234 dazu."""
+
+    OK = "ok", "in Ordnung"
+    DAMAGED = "damaged", "beschädigt"
+
+
+class LoanQuickCheck(AppendOnlyModel):
+    """Welche Fassung bei einer Ausgabe oder Rückgabe galt und was am Teil herauskam.
+
+    Ein System kann Bauteile mehrerer Arten haben, deshalb je Vorgang und Fassung ein Eintrag.
+    Vorgänge ohne Eintrag liefen mit dem Häkchen (`LoanEvent.quick_check`).
+    """
+
+    event = models.ForeignKey(
+        LoanEvent, on_delete=models.PROTECT, related_name="checks", verbose_name="Vorgang"
+    )
+    version = models.ForeignKey(
+        QuickCheckList, on_delete=models.PROTECT, related_name="+", verbose_name="Fassung"
+    )
+    answer = models.CharField("Ergebnis", max_length=10, choices=QuickCheckAnswer.choices)
+
+    class Meta:
+        verbose_name = "Kurzkontrolle an einem Vorgang"
+        verbose_name_plural = "Kurzkontrollen an Vorgängen"
+        ordering = ("id",)
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(answer__in=QuickCheckAnswer.values), name="lending_loancheck_answer"
+            ),
+            models.UniqueConstraint(fields=["event", "version"], name="lending_loancheck_once"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.version}: {self.get_answer_display()}"
 
 
 class Reminder(AppendOnlyModel):

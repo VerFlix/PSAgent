@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Kurzkontrolle{% endblock %}
+{% block content %}
+<h1>Kurzkontrolle je Materialart</h1>
+<p>Worauf beim Ausgeben und Zurücknehmen zu achten ist, mit Bildern „so ist es gut“ und „so nicht“.
+  Entwerfen kann jede Person ab Trainer/Materialwart; es gilt erst, was eine Person mit gültiger
+  Sachkunde freigibt. Jede Freigabe ist eine neue Fassung.</p>
+<section class="card">
+  <h2>Materialarten</h2>
+  <p class="hint">Die Art folgt aus dem Kürzel in der EI, z. B. „G“ in DAV-HL-G-143. Ohne Punkte bleibt es beim Häkchen „Kurzkontrolle durchgeführt“.</p>
+  <ul class="plain spaced">
+    {% for state in states %}<li><a href="{% url 'lending:quick_check_edit' state.kind %}">{{ state.label }} ({{ state.kind }})</a>
+      <span class="hint">{% if state.current.points %}{{ state.current.points|length }} Punkt{{ state.current.points|length|pluralize:"e" }} · Fassung {{ state.current.number }} vom {{ state.current.at|date:"d.m.Y" }}{% else %}keine Punkte{% endif %}</span>{% if state.draft %} <span class="status status-new">Entwurf wartet auf Freigabe</span>{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

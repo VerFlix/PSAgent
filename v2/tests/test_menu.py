@@ -31,11 +31,25 @@ LENDING = ["Neuer Vorgang", "Ausleihen", "Notbetrieb"]
 EXPECTED = {
     (Role.VIEWER, False): EVERYONE,
     (Role.LENDER, False): [*EVERYONE, *LENDING],
-    (Role.TRAINER, False): [*EVERYONE, *LENDING, "Modelle"],
-    (Role.PPE_EXPERT, False): [*EVERYONE, *LENDING, "Modelle", "Verwaltung"],
-    (Role.PPE_EXPERT, True): [*EVERYONE, *LENDING, "Modelle", "Verwaltung", "Prüfmodus"],
-    (Role.ADMIN, False): [*EVERYONE, *LENDING, "Modelle", "Verwaltung"],
-    (Role.ADMIN, True): [*EVERYONE, *LENDING, "Modelle", "Verwaltung", "Prüfmodus"],
+    (Role.TRAINER, False): [*EVERYONE, *LENDING, "Modelle", "Kurzkontrolle"],
+    (Role.PPE_EXPERT, False): [*EVERYONE, *LENDING, "Modelle", "Kurzkontrolle", "Verwaltung"],
+    (Role.PPE_EXPERT, True): [
+        *EVERYONE,
+        *LENDING,
+        "Modelle",
+        "Kurzkontrolle",
+        "Verwaltung",
+        "Prüfmodus",
+    ],
+    (Role.ADMIN, False): [*EVERYONE, *LENDING, "Modelle", "Kurzkontrolle", "Verwaltung"],
+    (Role.ADMIN, True): [
+        *EVERYONE,
+        *LENDING,
+        "Modelle",
+        "Kurzkontrolle",
+        "Verwaltung",
+        "Prüfmodus",
+    ],
 }
 
 
@@ -94,6 +108,8 @@ def test_menu_is_part_of_the_page_twice_but_only_once_for_the_screen_reader(clie
         ("/teile/modelle/", "Modelle", "page"),
         ("/teile/modelle/neu/", "Modelle", "true"),
         ("/verleih/", "Ausleihen", "page"),
+        ("/verleih/kurzkontrolle/", "Kurzkontrolle", "page"),
+        ("/verleih/kurzkontrolle/G/", "Kurzkontrolle", "true"),
         ("/verleih/neu/", "Neuer Vorgang", "page"),
         ("/verleih/kalender/", "Kalender", "page"),
         ("/verleih/entleiher/neu/", "Ausleihen", "true"),

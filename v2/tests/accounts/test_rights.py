@@ -47,6 +47,8 @@ EXPECTED: dict[Right, str] = {
     Right.PPE_FIELDS: "q q - - -",
     Right.EXPORT_PERSONAL: "+ + - - -",
     Right.INSPECT: "q q - - -",
+    Right.DRAFT_QUICK_CHECKS: "+ + + - -",
+    Right.RELEASE_QUICK_CHECKS: "q q - - -",
     Right.REPORTS: "+ + + + +",
     Right.ERASE_PHOTO_FILE: "+ + - - -",
     Right.IMPORT_SEAL: "q q - - -",
