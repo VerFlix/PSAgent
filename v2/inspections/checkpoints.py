@@ -7,22 +7,28 @@ mit. Ohne Liste läuft die Prüfung wie bisher.
 Jede Änderung ist eine neue Fassung (`CheckPointList`, nur angehängt). Wer speichert, nennt die
 Fassung, die er vor sich hatte; hat inzwischen jemand anderes gespeichert, wird abgewiesen, statt
 dessen Änderung zu überschreiben.
+
+Bei der Prüfung (Felix, 01.01.2027): Jeder Punkt braucht eine Antwort; „nicht geprüft“ lässt einen
+mit Begründung aus. In einem System stehen die Punkte einer Art oder eines Modells einmal, auch bei
+mehreren solchen Bauteilen. `points_for` liefert die Punkte eines Teils, `resolve` prüft Antworten.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from django.db import transaction
+from django.db.models import Q
 
 from accounts.models import User
 from accounts.rights import Right, require
 from core import chain
 from counter import kinds
-from inspections.models import CheckPointList
-from inventory.models import EquipmentModel, clean_text
+from inspections.models import STATES_WITH_COMMENT, CheckPointList, CheckState, ResultCheck
+from inventory.models import EquipmentModel, Part, clean_text
 
 MAX_POINTS = 20
 MAX_LENGTH = 200
+MAX_COMMENT = 500
 
 
 class CheckPointError(ValueError):
@@ -144,3 +150,80 @@ def save(
         points=points,
         actor=actor,
     )
+
+
+# --- Antworten bei der Prüfung ---
+
+
+@dataclass(frozen=True)
+class Point:
+    """Ein Punkt, wie er für ein Teil gilt; `key` benennt ihn im Formular samt Fassung."""
+
+    source: CheckPointList
+    index: int
+
+    @property
+    def key(self) -> str:
+        return f"{self.source.pk}-{self.index}"
+
+    @property
+    def text(self) -> str:
+        return str(self.source.points[self.index])
+
+
+@dataclass(frozen=True)
+class Answer:
+    state: str
+    comment: str = ""
+
+
+def points_for(part: Part) -> list[Point]:
+    """Die geltenden Punkte: je Bauteil erst Art, dann Modell, jede Liste nur einmal."""
+    wanted: dict[tuple[str, int | None], None] = {}
+    for component in sorted(part.components.all(), key=lambda entry: entry.position):
+        wanted[kinds.code_of(component.ei), None] = None
+        wanted["", component.equipment_model_id] = None
+    latest: dict[tuple[str, int | None], CheckPointList] = {}
+    found = CheckPointList.objects.filter(
+        Q(model_id__isnull=True, kind__in=[kind for kind, _ in wanted if kind])
+        | Q(model_id__in=[pk for _, pk in wanted if pk is not None])
+    )
+    for entry in found.order_by("number"):
+        latest[entry.kind, entry.model_id] = entry
+    lists = [latest[key] for key in wanted if key in latest]
+    return [Point(entry, index) for entry in lists for index in range(len(entry.points))]
+
+
+def resolve(part: Part, answers: Mapping[str, Answer]) -> list[ResultCheck]:
+    """Prüft die Antworten gegen die geltenden Punkte; die Einträge sind noch nicht gespeichert."""
+    points = points_for(part)
+    if set(answers) - {point.key for point in points}:
+        raise CheckPointError(
+            f"{part}: Die Prüfpunkte haben sich inzwischen geändert. Bitte die neue Fassung "
+            "beantworten."
+        )
+    checks = []
+    for position, point in enumerate(points, 1):
+        answer = answers.get(point.key)
+        if answer is None or answer.state not in CheckState.values:
+            raise CheckPointError(f"{part}: Zum Prüfpunkt „{point.text}“ fehlt die Antwort.")
+        state, comment = CheckState(answer.state), answer.comment.strip()
+        if state not in STATES_WITH_COMMENT:
+            comment = ""
+        elif not comment:
+            reason = "eine Begründung" if state == CheckState.SKIPPED else "einen Kommentar"
+            raise CheckPointError(
+                f"{part}: „{state.label}“ beim Prüfpunkt „{point.text}“ braucht {reason}."
+            )
+        if len(comment) > MAX_COMMENT:
+            raise CheckPointError(f"{part}: höchstens {MAX_COMMENT} Zeichen je Prüfpunkt.")
+        checks.append(
+            ResultCheck(
+                source=point.source,
+                position=position,
+                text=point.text,
+                state=state,
+                comment=comment,
+            )
+        )
+    return checks

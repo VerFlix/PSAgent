@@ -5,6 +5,8 @@ Ablauf (Parität 7):
 1. `start_round` – nur mit gültiger Sachkunde und der Rolle PSA-Sachkundig.
 2. `record_result` je Teil; `correct_result` legt bei Korrekturen ein neues Ergebnis mit Verweis
    auf das alte an. `add_photo` und `remove_photo` pflegen die Fotos zum Kommentar (#219).
+   Gelten für das Teil Prüfpunkte (`checkpoints`, #235), gehört zu jedem Ergebnis je Punkt eine
+   Antwort.
 3. `close_round` friert den Inhalt samt Fotos ein, hält seine SHA-256-Prüfsumme fest und erzeugt
    das Prüfprotokoll als PDF (`protocol`, #38).
 4. `sign_round` nimmt das mit dem YubiKey signierte Protokoll an (`signature`: Prüfung gegen
@@ -22,7 +24,7 @@ setzen (Parität 3).
 import calendar
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import UTC, date, datetime
 
 from django.db import transaction
@@ -34,13 +36,15 @@ from accounts.models import User
 from accounts.rights import Right, require
 from core import chain, images, photo_files
 from core.photo_files import MAX_PHOTOS, FileState
-from inspections import photos, protocol, signature
+from inspections import checkpoints, photos, protocol, signature
+from inspections.checkpoints import Answer, CheckPointError
 from inspections.models import (
     EFFECTIVE_KINDS,
     OUTCOMES_WITH_COMMENT,
     InspectionResult,
     InspectionRound,
     Outcome,
+    ResultCheck,
     ResultPhoto,
     ResultPhotoErasure,
     RoundEvent,
@@ -340,6 +344,31 @@ def erase_photo(photo: ResultPhoto, reason: str, *, actor: User | None) -> Resul
     return photos.erase(photo, reason.strip(), actor=actor)
 
 
+# --- Ergebnisse mit Prüfpunkten (#235) ---
+
+
+def _checks(
+    round_: InspectionRound, part: Part, answers: Mapping[str, Answer]
+) -> list[ResultCheck]:
+    """Die geprüften Antworten zu den Prüfpunkten; leer, wenn für das Teil keine gelten.
+
+    Übernahmen aus dem Altsystem und Papierprotokolle (#80) haben keine Prüfpunkte. Das
+    Gesamtergebnis bleibt davon unberührt; es setzt immer der Mensch.
+    """
+    if round_.inspector_id is None or round_.performed_at is not None:
+        return []
+    try:
+        return checkpoints.resolve(part, answers)
+    except CheckPointError as error:
+        raise InspectionError(str(error)) from error
+
+
+def _store_checks(result: InspectionResult, checks: list[ResultCheck]) -> None:
+    for check in checks:
+        check.result = result
+        check.save()
+
+
 @transaction.atomic
 def set_result(
     round_: InspectionRound,
@@ -349,12 +378,23 @@ def set_result(
     actor: User | None,
     comment: str = "",
     next_due: date | None = None,
+    answers: Mapping[str, Answer] | None = None,
 ) -> InspectionResult:
     """Ergebnis im Prüfmodus: erstmals erfassen oder, falls schon vorhanden, korrigieren."""
     current = round_.current_results().filter(part=part).first()
     if current is None:
-        return record_result(round_, part, outcome, actor=actor, comment=comment, next_due=next_due)
-    return correct_result(current, outcome, actor=actor, comment=comment, next_due=next_due)
+        return record_result(
+            round_,
+            part,
+            outcome,
+            actor=actor,
+            comment=comment,
+            next_due=next_due,
+            answers=answers,
+        )
+    return correct_result(
+        current, outcome, actor=actor, comment=comment, next_due=next_due, answers=answers
+    )
 
 
 @transaction.atomic
@@ -366,6 +406,7 @@ def record_result(
     actor: User | None,
     comment: str = "",
     next_due: date | None = None,
+    answers: Mapping[str, Answer] | None = None,
 ) -> InspectionResult:
     """Erfasst das Ergebnis für ein Teil. Ein Teil steht höchstens einmal in einer Runde."""
     round_ = _lock(round_)
@@ -379,8 +420,9 @@ def record_result(
     checked = _validate(
         part, outcome, comment, next_due, actor=actor, performed_on=_performed_on(round_)
     )
+    checks = _checks(round_, part, answers or {})
     RoundPart.objects.get_or_create(round=round_, part=part)
-    return InspectionResult.objects.create(
+    result = InspectionResult.objects.create(
         round=round_,
         part=part,
         outcome=checked,
@@ -388,6 +430,8 @@ def record_result(
         next_due=next_due,
         recorded_by=actor,
     )
+    _store_checks(result, checks)
+    return result
 
 
 @transaction.atomic
@@ -399,6 +443,7 @@ def correct_result(
     comment: str = "",
     next_due: date | None = None,
     round_: InspectionRound | None = None,
+    answers: Mapping[str, Answer] | None = None,
 ) -> InspectionResult:
     """Korrigiert ein Ergebnis durch ein neues mit Verweis auf das alte.
 
@@ -430,8 +475,9 @@ def correct_result(
     checked = _validate(
         previous.part, outcome, comment, next_due, actor=actor, performed_on=_performed_on(target)
     )
+    checks = _checks(target, previous.part, answers or {})
     RoundPart.objects.get_or_create(round=target, part=previous.part)
-    return InspectionResult.objects.create(
+    result = InspectionResult.objects.create(
         round=target,
         part=previous.part,
         outcome=checked,
@@ -440,6 +486,8 @@ def correct_result(
         corrects=previous,
         recorded_by=actor,
     )
+    _store_checks(result, checks)
+    return result
 
 
 # --- Abschluss, Signatur, Abbruch ---
@@ -465,6 +513,20 @@ def _photo_content(result: InspectionResult) -> list[dict[str, object]]:
     ]
 
 
+def _check_content(result: InspectionResult) -> list[dict[str, object]]:
+    return [
+        {
+            "id": check.pk,
+            "source": check.source_id,
+            "position": check.position,
+            "text": check.text,
+            "state": check.state,
+            "comment": check.comment,
+        }
+        for check in result.checks.all()
+    ]
+
+
 def round_content(round_: InspectionRound) -> bytes:
     """Kanonischer Inhalt der Runde als JSON (UTF-8, Schlüssel sortiert, ohne Leerraum).
 
@@ -474,10 +536,14 @@ def round_content(round_: InspectionRound) -> bytes:
     Bestand ändern sie sich (Umbenennen, EI-Korrektur), deshalb gehören sie nicht hierher.
     Format 3 (#219): dazu je Ergebnis die Prüfsummen der Befundfotos. Es gilt nur für Runden mit
     Fotos; ohne Fotos bleibt der Inhalt Byte für Byte bei Format 2, damit ältere Berichte weiter
-    nachrechenbar sind. Weitere Änderungen brauchen ein neues Format (`protocol`).
+    nachrechenbar sind.
+    Format 4 (#235): dazu je Ergebnis die Antworten zu den Prüfpunkten mit ihrem Wortlaut, Fotos wie
+    bei Format 3, auch wenn es keine gibt. Es gilt nur für Runden mit Antworten; ohne sie bleibt es
+    bei Format 2 oder 3. Weitere Änderungen brauchen ein neues Format (`protocol`).
     """
     content_format = protocol.content_format(round_)
-    with_photos = content_format == protocol.PHOTO_CONTENT_FORMAT
+    with_checks = content_format == protocol.CHECK_CONTENT_FORMAT
+    with_photos = with_checks or content_format == protocol.PHOTO_CONTENT_FORMAT
     results = [
         {
             "id": result.pk,
@@ -489,8 +555,9 @@ def round_content(round_: InspectionRound) -> bytes:
             "recorded_at": _utc(result.recorded_at),
             "recorded_by": result.recorded_by_id,
             **({"photos": _photo_content(result)} if with_photos else {}),
+            **({"checks": _check_content(result)} if with_checks else {}),
         }
-        for result in round_.current_results().prefetch_related("photos")
+        for result in round_.current_results().prefetch_related("photos", "checks")
     ]
     content = {
         "format": content_format,

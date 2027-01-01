@@ -236,7 +236,9 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   (wie bei der Löschsperre), mit Pflichtgrund. Eintrag und Prüfsumme bleiben.
 - Prüfpunkte pflegen (#235): ansehen und ändern nur mit gültiger Sachkunde, auch für den Admin. Jede
   Änderung ist eine neue Fassung in der Hash-Kette (`CheckPointList`). Ein Modell mit eigenen Punkten
-  lässt sich erst zusammenführen, wenn sie dort geleert sind.
+  lässt sich erst zusammenführen, wenn sie dort geleert sind. Beantworten gehört zur Prüfungsrunde
+  (gültige Sachkunde, eigene offene Runde); sobald sie signiert ist, sieht jede angemeldete Rolle die
+  Antworten im Prüfbericht.
 - Fotos vom Schaden (#220, Felix, 27.12.2026): Aufnehmen gehört zu „Sperren …“ (ab Verleiher), an
   der Theke bei „Schaden melden“ und bei der Rückgabe mit Schaden, sonst auf der Teileseite. Bis
   zur Sperre sieht und entfernt jede Person nur ihre eigenen Fotos. Danach lässt sich nichts mehr

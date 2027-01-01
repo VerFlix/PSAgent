@@ -26,6 +26,9 @@ lesen.
 
 Befundfotos (#219, Felix, 27.12.2026): Das Protokoll nennt nur ihre Prüfsummen und bildet sie
 nicht ab. Ein Bild im signierten PDF ließe sich nie mehr löschen, auch wenn eine Person darauf ist.
+
+Prüfpunkte (#235): Das Protokoll nennt jeden Punkt im Wortlaut der Prüfung, mit Antwort
+und Kommentar.
 """
 
 import hashlib
@@ -47,17 +50,25 @@ from pyhanko.sign.fields import SigFieldSpec, append_signature_field
 
 from accounts.models import Qualification
 from core.chain import Head
-from inspections.models import InspectionRound, Outcome, ResultPhoto
+from inspections.models import (
+    CheckState,
+    InspectionRound,
+    Outcome,
+    ResultCheck,
+    ResultPhoto,
+)
 
 TEMPLATE = Path(settings.BASE_DIR) / "templates" / "typst" / "pruefprotokoll.typ"
 # Format der Prüfsumme des Inhalts (`services.round_content`). 1: vor #166, mit Teilname, EI und
-# Name des Prüfers; 2: nur Spalten, die nie geändert werden; 3: wie 2, dazu die Befundfotos (#219).
-# Runden ohne Foto bleiben bei 2, damit Berichte und Runden von vor #219 weiter gelten. Bei jeder
+# Name des Prüfers; 2: nur Spalten, die nie geändert werden; 3: wie 2, dazu die Befundfotos (#219);
+# 4: wie 3, dazu die Antworten zu den Prüfpunkten (#235). Runden ohne Foto und ohne Prüfpunkte
+# bleiben bei 2, ohne Prüfpunkte bei 3, damit ältere Berichte und Runden weiter gelten. Bei jeder
 # Änderung hochzählen.
 CONTENT_FORMAT = 2
 PHOTO_CONTENT_FORMAT = 3
+CHECK_CONTENT_FORMAT = 4
 # Diese Formate rechnet PSAgent nach.
-KNOWN_FORMATS = (CONTENT_FORMAT, PHOTO_CONTENT_FORMAT)
+KNOWN_FORMATS = (CONTENT_FORMAT, PHOTO_CONTENT_FORMAT, CHECK_CONTENT_FORMAT)
 SIGNATURE_FIELD = "Sachkundiger"
 # Signaturfeld auf der letzten Seite (A4), in cm vom oberen linken Seitenrand.
 FIELD_CM = {"left": 1.5, "top": 24.6, "width": 9.0, "height": 3.2}
@@ -85,7 +96,9 @@ class Anchor:
 
 
 def content_format(round_: InspectionRound) -> int:
-    """Format der Prüfsumme dieser Runde; es hängt nur daran, ob sie Befundfotos hat."""
+    """Format der Prüfsumme dieser Runde, je nachdem, ob sie Prüfpunkte oder Befundfotos hat."""
+    if ResultCheck.objects.filter(result__in=round_.current_results()).exists():
+        return CHECK_CONTENT_FORMAT
     with_photos = ResultPhoto.objects.filter(result__in=round_.current_results()).exists()
     return PHOTO_CONTENT_FORMAT if with_photos else CONTENT_FORMAT
 
@@ -140,6 +153,18 @@ def _text(value: Any) -> str:
     return _date(value) if isinstance(value, date) else str(value)
 
 
+def _checks(checks: list[ResultCheck]) -> list[dict[str, Any]]:
+    """Antworten zu den Prüfpunkten (#235), je Liste mit Name und Fassung."""
+    groups: dict[int, dict[str, Any]] = {}
+    for check in checks:
+        source = check.source
+        group = groups.setdefault(
+            source.pk, {"title": f"{source.label}, Fassung {source.number}", "rows": []}
+        )
+        group["rows"].append([check.text, CheckState(check.state).label, check.comment])
+    return list(groups.values())
+
+
 def payload(
     round_: InspectionRound,
     *,
@@ -155,7 +180,9 @@ def payload(
         Qualification.valid_at(closed_at).filter(user=expert).order_by("-valid_until").first()
     )
     parts = []
-    results = round_.current_results().select_related("part").prefetch_related("photos")
+    results = (
+        round_.current_results().select_related("part").prefetch_related("photos", "checks__source")
+    )
     for result in results.order_by("part__name", "pk"):
         part = result.part
         parts.append(
@@ -165,6 +192,7 @@ def payload(
                 "outcome": Outcome(result.outcome).label,
                 "comment": result.comment or "–",
                 "next_due": _date(result.next_due),
+                "checks": _checks(list(result.checks.all())),
                 "photos": [photo.sha256 for photo in result.photos.all()],
                 "components": [
                     [

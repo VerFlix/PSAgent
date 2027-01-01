@@ -1,0 +1,21 @@
+{# Prüfpunkte eines Teils (#235), je Liste eine Gruppe. Kontext: round_views._checks. Keine Antwort ist vorausgewählt. #}
+<div class="checks">
+  <div class="checks-head">
+    <p><strong>Prüfpunkte</strong> <span class="hint">Jeder braucht eine Antwort. Das Ergebnis wählst du danach selbst.</span></p>
+    {# Nur mit Skript zu sehen; beantwortet, was noch offen ist. #}
+    <button type="button" class="checks-all" data-checks-ok>Alle in Ordnung</button>
+  </div>
+  {% for group in checks %}
+  <h3>{{ group.source.label }} <span class="hint">Fassung {{ group.source.number }}</span></h3>
+  {% for row in group.rows %}{% with key=row.point.key answer=row.answer %}
+  <fieldset class="check-row">
+    <legend>{{ row.point.text }}</legend>
+    <div class="check-states">
+      {% for value, label, needs_comment in check_states %}<label class="check-state check-{{ value }}"><input type="radio" name="punkt-{{ key }}" value="{{ value }}" required{% if needs_comment %} data-needs-comment{% endif %}{% if answer.state == value %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+    </div>
+    <label class="check-comment">Kommentar zum Prüfpunkt (Pflicht)
+      <input type="text" name="kommentar-{{ key }}" maxlength="{{ max_check_comment }}" value="{{ answer.comment|default:'' }}" autocomplete="off"></label>
+  </fieldset>
+  {% endwith %}{% endfor %}
+  {% endfor %}
+</div>
