@@ -83,6 +83,8 @@ im Namen (`test_m<Nr>_…`, #20); er läuft über das Werkzeug, das die Manipula
   sie in der App angleicht, die GAL auch mit jedem neuen Teil; beides mit festgehaltenem Stand.
 - **GAL-Dateien:** Das Prüfwerkzeug vergleicht die hinterlegte Prüfsumme und den Dateinamen, liest
   die Datei auf der Platte aber nicht. Eine Datei, die jemand dort austauscht, fällt nicht auf.
+- **Prüfpunkte (#235):** Antworten und Wortlaut stehen in der Kette und in der signierten Prüfsumme
+  (`test_manipulated_answers_are_found`), der Name der Liste in der Kette und im signierten PDF.
 - **Befundfotos (#219):** Admin und PSA-Sachkundige dürfen die Bilddatei mit Pflichtgrund löschen,
   etwa wenn eine Person zu sehen ist. Das ist kein Befund, sondern ein Hinweis am Prüfbericht mit
   Tag und Grund; Eintrag und Prüfsumme bleiben. War die Datei vorher schon ausgetauscht, bleibt es

@@ -105,6 +105,21 @@ hochladen, aber auf der Seite „Import-Siegel“ (Hinweis auf der Startseite) s
 Tool zeigt „Import-Siegel des Altbestands“ statt der Runde. Ablauf: `docs/altsystem-import.md`.
 **Mit echtem YubiKey und echtem Zeitstempeldienst noch nicht erprobt** (lokal).
 
+### Prüfpunkte einmal mit dem YubiKey erproben (#235)
+
+**Noch nicht erprobt** (lokal). Nur an der lokalen Testinstanz und mit künstlichen Teilen. Das
+Signier-Tool hat sich nicht geändert und muss nicht neu installiert werden.
+
+1. Vor dem Update eine Runde mit einem Teil abschließen, aber noch nicht signieren.
+2. Den neuen Stand holen, `uv sync` und `uv run python manage.py migrate` ausführen, neu starten.
+3. Die Runde aus Schritt 1 wie in Abschnitt 2 signieren und hochladen. Sie wird angenommen.
+4. Unter „Verwaltung“, „Prüfpunkte“ für eine Art zwei Testpunkte speichern.
+5. In einer neuen Runde ein Teil dieser Art prüfen (EI mit passendem Kürzel, z. B. `DAV-HL-G-901`):
+   „Alle in Ordnung“, dann einen Punkt auf „auffällig“ mit Kommentar, Ergebnis wählen, speichern.
+6. Abschließen, das PDF ansehen (beide Punkte mit Antwort und Kommentar), signieren, hochladen.
+7. Die Liste der Prüfpunkte ändern. Danach an beiden Prüfberichten „Unverändert?“ drücken und
+   `uv run python manage.py kette_pruefen` ausführen: keine Veränderung.
+
 ## 3. Wenn etwas nicht klappt
 
 | Meldung | Abhilfe |

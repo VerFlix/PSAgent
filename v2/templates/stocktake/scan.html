@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Inventur: scannen{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Inventur: scannen</h1>
+  <p class="actions"><a class="button" href="{% url 'stocktake:result' stocktake.pk %}">Ergebnis</a></p>
+</div>
+<p class="hint">{{ stocktake }} · {{ stocktake.scope }} · <span id="inventur-zahl">{{ count }}</span> Etiketten gescannt (alle zusammen)</p>
+{% if over %}<p class="message warning">Diese Inventur ist beendet. Neue Scans zählen nicht mehr.</p>{% endif %}
+{# Die Seite bleibt beim Scannen stehen; das Skript merkt sich jeden Scan auf dem Gerät, bis der Server ihn hat. #}
+<div id="inventur" data-url="{% url 'stocktake:scan' stocktake.pk %}" data-stocktake="{{ stocktake.pk }}" data-user="{{ user.pk }}">
+  <p id="inventur-stand" class="message" role="status" hidden></p>
+  <p id="inventur-fremd" class="message warning" hidden></p>
+  {% if not over %}
+  <form id="inventur-form" class="card scan-card" method="post" action="{% url 'stocktake:scan' stocktake.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="client_id" value="{{ client_id }}">
+    <p class="actions"><button type="button" class="primary" id="inventur-kamera">Kamera starten</button>
+      <button type="button" id="inventur-kamera-aus" hidden>Kamera beenden</button></p>
+    <p id="inventur-kamera-stand" class="hint" role="status"></p>
+    <video id="inventur-video" class="camera" hidden muted playsinline></video>
+    <label for="inventur-ei">EI (tippen oder Handscanner)</label>
+    <input id="inventur-ei" name="ei" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+    <button type="submit">Zählen</button>
+  </form>
+  {% endif %}
+  {% if sizes %}<template id="inventur-groessen"><option value="">Größe fehlt: bitte wählen</option>{% for value, label in sizes %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</template>{% endif %}
+  <ol id="inventur-liste" class="plain scan-log" aria-live="polite" aria-label="Zuletzt gescannt"></ol>
+</div>
+<script src="{% static 'vendor/jsQR-1.4.0.js' %}" defer></script>
+<script src="{% static 'js/inventur.js' %}" defer></script>
+{% endblock %}

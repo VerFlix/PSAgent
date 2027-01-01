@@ -42,6 +42,7 @@ CONFIRMED_ELSEWHERE = {
     "counter:settings",
     "lending:extension_limits",
     "inventory:lock_digest_settings",
+    "inventory:unsure_mail_settings",
     "inspections:due_digest_settings",
 }
 

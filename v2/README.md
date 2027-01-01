@@ -62,6 +62,16 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
 - Zeitachse (`core/axis.py`, `templates/axis/`, #288): Tage als Spalten, Balken von bis, Heute-Linie.
   Gezeichnet mit SVG und Prozentangaben, weil die Content-Security-Policy Inline-Stile verbietet.
   Sie ist nur ein Bild: Zeitraum und Status stehen immer auch als Text in der Zeile.
+- Inventur (#227, App `stocktake`, `/inventur/`, Knopf in der Teileliste): Trainer/Materialwart beginnt
+  sie für den ganzen Bestand oder eine Art, ab Verleiher scannen alle gleichzeitig. Jeder Scan liegt
+  zuerst im Speicher des Handys (`static/js/inventur.js`) und wird dort erst gelöscht, wenn der
+  Server ihn bestätigt hat; eine Kennung je Scan verhindert doppeltes Zählen. Das Ergebnis rechnet
+  `stocktake/results.py` aus Scans und Stand der Teile aus. Nur eine Inventur läuft zur Zeit.
+  Direkt am Scan trägt Trainer/Materialwart eine fehlende Größe nach und öffnet die Fotos; was übrig
+  bleibt, steht unter `/inventur/ohne-groesse/` als Liste. Vorgemerkte Etiketten stehen auf der Seite
+  der Inventur zum Drucken bereit (`stocktake/supplements.py`). Der Abschluss sperrt alles, was die
+  Person auf der Seite als fehlend gesehen hat, als „vermisst“ und hält das Ergebnis im Protokoll
+  fest (`stocktake/report.py`, nur angehängt, auch als PDF); Personen stehen darin nur als Nummer.
 - Einstellungen für den ganzen Verein stehen unter „Verwaltung“ (`/verwaltung/`).
 - Farben und Schrift: nur die Variablen oben in `static/css/app.css`; `tests/test_colors.py` prüft
   die Kontraste.
@@ -198,7 +208,9 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   gescanntes Teil öffnet seine Ausleihe, Teilrückgabe ist möglich, ein Schaden sperrt das Teil
   (Grund antippen, bei „Sonstiges“ mit Kommentar). Schaden melden: Teil wählen, Grund und
   Kommentar, sperren. Der Grund steht im Sperrkommentar; ein Foto vom Schaden ist freiwillig (#220)
-  und geht auch beim Sperren auf der Teileseite. Heute: Abholungen, fällige und
+  und geht auch beim Sperren auf der Teileseite. „Unsicher“ (#234) bei Ausgabe und Rückgabe sperrt
+  nur das gewählte Teil mit festem Grund und Pflichtsatz. Darüber entscheidet eine Person mit
+  gültiger Sachkunde unter „Zu entscheiden“ (Aufgabe auf der Startseite, `/teile/zu-entscheiden/`, `inventory/decisions.py`). Heute: Abholungen, fällige und
   überfällige Rückgaben, Bestand im Schnellzugriff (je Größe heute frei, verliehen, gesperrt).
   Die übrigen Bereiche öffnen die normale Ansicht, am Theke-Gerät für Touch vergrößert;
   `docs/theke.md` listet den Weg zu jeder Verleiher-Funktion. Art-Kürzel, Schnellzugriff,
@@ -234,6 +246,8 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   letzten Mail (PC, Theke, PSA-Prüfung) mit Teil, EI, wer, Kommentar, Stand jetzt und Link, ohne
   Entleiher, an eine eigene Empfängerliste (z. B. PSA-Sachkundige). Schalter, Empfänger und
   Testmail: Admin unter `/teile/sperr-sammelmail/`, Änderungen mit YubiKey.
+  Sofort-Mail bei „Unsicher“ (#234): zusätzlich, an dieselben Empfänger, gleich nach der Sperre;
+  eigener Schalter auf derselben Seite, anfangs aus (`inventory/unsure_mail.py`).
   Sammelmail zu fälligen Prüfungen (#244): Derselbe Befehl schickt montags überfällige, im Vorlauf
   (ohne Änderung 30 Tage) fällige und nie geprüfte Teile mit EI, Datum, „gesperrt“ und „verliehen
   bis“, höchstens 50 Zeilen, ohne Personen. Fällt der Lauf am Montag aus, holt ihn der nächste
@@ -291,6 +305,15 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Nicht gespeicherte Eingaben bleiben beim Teil, bis die Seite verlassen wird (#269).
   Ein Befundfoto geht immer an das Teil, bei dem es gewählt wurde, auch wenn inzwischen ein anderes
   zu sehen ist; eine Zeile oben meldet dann, ob es gespeichert ist.
+- Prüfpunkte pflegen (#235, `/pruefung/pruefpunkte/`, unter „Verwaltung“, nur mit gültiger
+  Sachkunde): was je Materialart (Kürzel in der EI) und zusätzlich je Modell anzusehen ist, ein Punkt
+  je Zeile. Jede Änderung ist eine neue Fassung; PSAgent bringt keine Punkte mit.
+- Prüfpunkte im Prüfmodus (#235): Jeder geltende Punkt braucht eine Antwort: in Ordnung, auffällig,
+  nicht anwendbar oder nicht geprüft; „auffällig“ und „nicht geprüft“ mit Kommentar am Punkt. „Alle in
+  Ordnung“ beantwortet die offenen Punkte mit einem Tippen, das Gesamtergebnis wählt immer der Mensch.
+  Im System stehen die Punkte je Art einmal. Das Protokoll nennt sie im Wortlaut der Prüfung, sie
+  gehören zur signierten Prüfsumme (Format 4). Ohne Punkte, bei Nacherfassung und Altbestand bleibt
+  alles wie ohne sie.
 - Signatur (Parität 8, #38): Beim Abschluss entsteht das Prüfprotokoll als PDF. Der Prüfer
   signiert es am PC mit dem YubiKey (Signier-Tool `signiertool/`, Befehl `signieren`) und lädt es
   im Prüfmodus hoch; der Server prüft Datei, Zertifikatsliste und Sachkunde, ergänzt den

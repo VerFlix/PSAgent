@@ -39,6 +39,24 @@ class DamageForm(forms.Form):
     )
 
 
+class UnsureForm(forms.Form):
+    """Pflichtsatz zu „Unsicher“ (#234); bei der Rückgabe eins je Teil.
+
+    Ohne `required` im HTML: Bei der Rückgabe ist das Feld verborgen, bis „Unsicher“ angekreuzt ist,
+    und der Browser hielte das Absenden sonst ohne Meldung auf.
+    """
+
+    use_required_attribute = False
+
+    comment = forms.CharField(
+        label="Was ist unklar? (ein Satz)",
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text=NO_NAMES,
+        error_messages={"required": "Bitte in einem Satz schreiben, was unklar ist."},
+    )
+
+
 class ReturnDamageForm(DamageForm):
     """Schaden bei der Rückgabe: „kein Schaden“ ist vorgewählt und nimmt einen Grund zurück (#268).
 

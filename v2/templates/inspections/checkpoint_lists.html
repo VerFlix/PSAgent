@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Prüfpunkte{% endblock %}
+{% block content %}
+<h1>Prüfpunkte der PSA-Prüfung</h1>
+<p>Was bei der Prüfung anzusehen ist, je Materialart und bei Bedarf zusätzlich je Modell. Die Inhalte
+  legt eine Person mit gültiger Sachkunde fest. Jede Änderung ist eine neue Fassung.</p>
+<section class="card">
+  <h2>Materialarten</h2>
+  <p class="hint">Die Art folgt aus dem Kürzel in der EI, z. B. „G“ in DAV-HL-G-143.</p>
+  <ul class="plain spaced">
+    {% for row in kinds %}<li><a href="{% url 'inspections:checkpoint_kind' row.target.kind %}">{{ row.target.label }} ({{ row.target.kind }})</a> <span class="hint">{% include "inspections/_checkpoint_state.html" %}</span></li>{% endfor %}
+  </ul>
+</section>
+<section class="card">
+  <h2>Modelle mit eigenen Punkten</h2>
+  <p class="hint">Sie kommen zu den Punkten der Materialart dazu.</p>
+  {% if models %}
+  <ul class="plain spaced">
+    {% for row in models %}<li><a href="{% url 'inspections:checkpoint_model' row.target.model_id %}">{{ row.target.label }}</a> <span class="hint">{% include "inspections/_checkpoint_state.html" %}</span></li>{% endfor %}
+  </ul>
+  {% else %}<p>Noch keine.</p>{% endif %}
+  {% if all_models %}
+  <form method="get">
+    <label for="modell">Punkte für ein Modell ergänzen</label>
+    <select id="modell" name="modell" required>
+      <option value="">Modell wählen</option>
+      {% for model in all_models %}<option value="{{ model.pk }}">{{ model }}</option>{% endfor %}
+    </select>
+    <button type="submit">Öffnen</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
