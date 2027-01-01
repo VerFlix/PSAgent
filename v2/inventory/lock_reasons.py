@@ -15,6 +15,7 @@ from inventory.services import InventoryError
 
 class FixedReason(StrEnum):
     UNSURE = "unsicher, bitte ansehen"
+    MISSING = "vermisst"  # bei der Inventur nicht gefunden (#227)
 
 
 def lock_text(reason: FixedReason, sentence: str) -> str:

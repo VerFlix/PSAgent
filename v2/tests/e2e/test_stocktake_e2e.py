@@ -306,3 +306,27 @@ def test_lender_sees_no_size_field(page: Page, site: str) -> None:
 
     expect(page.get_by_role("button", name="Etikett vormerken")).to_be_visible()
     expect(page.locator("#inventur-liste select")).to_have_count(0)
+
+
+@pytest.mark.browser_context_args(viewport=PHONE, is_mobile=True, has_touch=True)
+def test_close_locks_what_is_missing_and_offers_the_pdf(page: Page, site: str) -> None:
+    stock("DAV-HL-G-1", "DAV-HL-G-2")
+    stocktake = begin()
+    sign_in(page, site, Role.TRAINER)
+    page.goto(f"{site}/inventur/{stocktake.pk}/")
+    type_ei(page, "DAV-HL-G-1")
+    expect(page.locator(STATE)).to_have_text("Alles übertragen.")
+
+    page.goto(f"{site}/inventur/{stocktake.pk}/ergebnis/")
+    page.get_by_role("link", name="Inventur abschließen").click()
+    expect(page.locator("#missing")).to_contain_text("1 Teil wird als vermisst gesperrt")
+    assert_fits_width(page)
+    page.get_by_label("Auf allen Handys steht").check()
+    page.get_by_role("button", name="Inventur abschließen").click()
+
+    expect(page.get_by_text("Das Protokoll steht fest.")).to_be_visible()
+    expect(page.locator("#missing")).to_contain_text("als vermisst gesperrt")
+    assert_fits_width(page)
+    with page.expect_download() as download:
+        page.get_by_role("link", name="Protokoll als PDF").click()
+    assert download.value.suggested_filename.endswith(".pdf")

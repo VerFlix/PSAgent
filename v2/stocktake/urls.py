@@ -16,5 +16,7 @@ urlpatterns = [
     path("<int:pk>/", views.scan_page, name="scan_page"),
     path("<int:pk>/scan/", views.scan, name="scan"),
     path("<int:pk>/ergebnis/", views.result, name="result"),
+    path("<int:pk>/abschliessen/", views.close, name="close"),
+    path("<int:pk>/protokoll.pdf", views.protocol, name="protocol"),
     path("<int:pk>/abbrechen/", views.cancel, name="cancel"),
 ]

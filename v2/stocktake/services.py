@@ -1,4 +1,4 @@
-"""Inventur beginnen, scannen und abbrechen (#227).
+"""Inventur beginnen, scannen, abschließen und abbrechen (#227).
 
 Festlegung (Felix, 01.01.2027): Scannen ab Verleiher, beginnen und beenden ab Trainer/Materialwart.
 
@@ -8,6 +8,7 @@ oft ankommen: Die Zeile der Inventur wird gesperrt, und je Inventur steht jede E
 Reihenfolge der Sperren: Inventur, Teil, dann erst die Hash-Kette (wie `inventory.services`).
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -22,8 +23,12 @@ from accounts.models import User
 from accounts.rights import Right, require
 from core import chain
 from counter import kinds
-from inventory.models import Component, Part, normalize_ei
-from stocktake.models import EndKind, Stocktake, StocktakeEnd, StocktakeScan
+from inventory.lock_reasons import FixedReason, lock_text
+from inventory.models import Component, EventKind, Part, normalize_ei
+from inventory.services import record_event
+from stocktake import report, results
+from stocktake.models import EndKind, Stocktake, StocktakeEnd, StocktakeReport, StocktakeScan
+from stocktake.results import Group
 
 MAX_EI = 100
 
@@ -34,6 +39,10 @@ class StocktakeError(ValueError):
 
 class StocktakeOverError(StocktakeError):
     """Die Inventur ist schon beendet; dieser Scan zählt nicht mehr."""
+
+
+class MissingChangedError(StocktakeError):
+    """Seit der Anzeige hat sich geändert, was fehlt; die Person muss die neue Liste sehen."""
 
 
 class Outcome(StrEnum):
@@ -164,6 +173,40 @@ def cancel(stocktake: Stocktake, comment: str, *, actor: User) -> StocktakeEnd:
     return StocktakeEnd.objects.create(
         stocktake=stocktake, kind=EndKind.CANCELLED, comment=comment.strip(), actor=actor
     )
+
+
+@transaction.atomic
+def close(
+    stocktake: Stocktake, missing: Collection[int], *, actor: User, comment: str = ""
+) -> StocktakeReport:
+    """Schließt ab: sperrt die fehlenden Teile als vermisst und hält das Ergebnis im Protokoll fest.
+
+    `missing` sind die Teile, die die Person als fehlend gesehen und bestätigt hat. Kam inzwischen
+    ein Scan oder eine Rückgabe dazu, wird nichts gesperrt. Schon gesperrte Teile behalten ihre
+    Sperre mit dem alten Grund; dass sie fehlen, steht im Protokoll.
+    """
+    require(actor, Right.MANAGE_STOCKTAKE)
+    lock_running(stocktake)
+    if not stocktake.scans.exists():
+        raise StocktakeError("Es ist noch nichts gescannt. Ohne Scans gälte alles als vermisst.")
+    # Erst sperren, dann rechnen: Danach kann niemand mehr eines dieser Teile ausgeben.
+    list(Part.objects.select_for_update().filter(pk__in=missing).order_by("pk"))
+    result = results.build(stocktake)
+    rows = result.of(Group.MISSING)
+    if {row.part.pk for row in rows} != set(missing):
+        raise MissingChangedError(
+            "Inzwischen hat sich geändert, was fehlt. Bitte die neue Liste ansehen und noch "
+            "einmal abschließen."
+        )
+    text = lock_text(FixedReason.MISSING, f"bei der {stocktake} nicht gefunden")
+    newly_locked = sorted(row.part.pk for row in rows if not row.locked)
+    for part in Part.objects.filter(pk__in=newly_locked).order_by("pk"):
+        record_event(part, EventKind.LOCKED, actor=actor, comment=text)
+    content = report.snapshot(stocktake, result, newly_locked=newly_locked)
+    end = StocktakeEnd.objects.create(
+        stocktake=stocktake, kind=EndKind.CLOSED, comment=comment.strip(), actor=actor
+    )
+    return StocktakeReport.objects.create(stocktake=stocktake, content=content, at=end.at)
 
 
 def lock_running(stocktake: Stocktake) -> None:

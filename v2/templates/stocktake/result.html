@@ -9,31 +9,41 @@
 <p class="hint">{{ stocktake }} · {{ stocktake.scope }}</p>
 {% if over %}
 <p class="message">{{ stocktake.end.get_kind_display|capfirst }} am {{ stocktake.end.at|date:"d.m.Y H:i" }} von {{ stocktake.end.actor.get_full_name|default:stocktake.end.actor.username }}{% if stocktake.end.comment %}: {{ stocktake.end.comment }}{% endif %}</p>
-{% else %}
-<p><strong>{{ found }} von {{ result.expected }}</strong> Teilen gefunden, die im Regal liegen müssten. Stand von eben; neu laden zeigt die letzten Scans.</p>
-<p class="hint">Gesperrte Teile liegen im Sperrlager. Bitte auch dort scannen.</p>
+{% endif %}
+{% if result %}
+<p><strong>{{ result.found }} von {{ result.expected }}</strong> Teilen gefunden, die im Regal liegen müssten.{% if closed %} Das Protokoll ändert sich nicht mehr.</p>
+<p><a class="button" href="{% url 'stocktake:protocol' stocktake.pk %}">Protokoll als PDF</a></p>{% else %} Stand von eben; neu laden zeigt die letzten Scans.</p>
+<p class="hint">Gesperrte Teile liegen im Sperrlager. Bitte auch dort scannen.</p>{% endif %}
+{% if result.people %}<p class="hint">Gescannt haben: {% for person in result.people %}{{ person.who }} ({{ person.scans }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% if result.unknown %}
 <section class="card wrap" id="unknown">
   <h2>Gescannt, aber nicht im System ({{ result.unknown|length }})</h2>
-  <p class="hint">Tippfehler, altes Etikett oder noch nicht angelegt. Sobald es ein Teil mit dieser EI gibt, zählt es hier als gefunden.</p>
-  <ul class="plain spaced">{% for scan in result.unknown %}<li><strong>{{ scan.ei }}</strong> · {{ scan.scanned_at|date:"d.m.Y H:i" }} von {{ scan.actor.get_full_name|default:scan.actor.username }}</li>{% endfor %}</ul>
+  <p class="hint">Tippfehler, altes Etikett oder noch nicht angelegt.{% if not closed %} Sobald es ein Teil mit dieser EI gibt, zählt es hier als gefunden.{% endif %}</p>
+  <ul class="plain spaced">{% for scan in result.unknown %}<li><strong>{{ scan.ei }}</strong> · {{ scan.when }} von {{ scan.who }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
-{% for group in groups %}{% if group.rows or group.key == "missing" %}
+{% for group in result.groups %}{% if group.rows or group.key == "missing" %}
 <details class="card wrap" id="{{ group.key }}"{% if group.key == "missing" or "_but_here" in group.key %} open{% endif %}>
   <summary><strong>{{ group.title }} ({{ group.rows|length }})</strong></summary>
   {% if group.hint %}<p class="hint">{{ group.hint }}</p>{% endif %}
   {% if group.rows %}
   <ul class="plain spaced">{% for row in group.rows %}
-    <li><a href="{% url 'inventory:part_detail' row.part.pk %}">{{ row.part.name }}</a> · {% include "inventory/_eis.html" with part=row.part %}{% if row.locked %} <span class="status status-locked">gesperrt</span>{% endif %}
-      {% if row.last %}<br><span class="hint">Zuletzt: {{ row.last.title }} am {{ row.last.at|date:"d.m.Y" }}</span>{% endif %}
-      {% if row.scan %}<br><span class="hint">Gescannt {{ row.scan.scanned_at|date:"d.m.Y H:i" }} von {{ row.scan.actor.get_full_name|default:row.scan.actor.username }}</span>{% endif %}
+    <li><a href="{% url 'inventory:part_detail' row.part %}">{{ row.name }}</a> · {{ row.eis }}{% if row.newly_locked %} <span class="status status-locked">als vermisst gesperrt</span>{% elif row.locked %} <span class="status status-locked">{% if closed %}war schon {% endif %}gesperrt</span>{% endif %}
+      {% if row.last %}<br><span class="hint">Zuletzt: {{ row.last.title }} am {{ row.last.when }}</span>{% endif %}
+      {% if row.scan %}<br><span class="hint">Gescannt {{ row.scan.when }} von {{ row.scan.who }}</span>{% endif %}
       {% for note in row.notes %}<br><span class="hint">{{ note|capfirst }}</span>{% endfor %}</li>{% endfor %}
   </ul>
   {% else %}<p>Alles da.</p>{% endif %}
 </details>
 {% endif %}{% endfor %}
+{% if result.sizes %}
+<details class="card wrap" id="sizes">
+  <summary><strong>Größen nachgetragen ({{ result.sizes|length }})</strong></summary>
+  <ul class="plain spaced">{% for entry in result.sizes %}<li>{{ entry.ei }}: {{ entry.size|default:"entfernt" }} · {{ entry.when }} von {{ entry.who }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
 {% if may_manage %}
+<p><a class="button primary" href="{% url 'stocktake:close' stocktake.pk %}">Inventur abschließen …</a></p>
 <details class="card">
   <summary>Inventur abbrechen</summary>
   <p>Zum Beispiel nach einem Versuch. An den Teilen ändert sich nichts.</p>

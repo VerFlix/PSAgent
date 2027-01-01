@@ -1,4 +1,4 @@
-"""Inventur im Browser (#227): beginnen, scannen, Ergebnis, abbrechen.
+"""Inventur im Browser (#227): beginnen, scannen, Ergebnis, abschließen, abbrechen.
 
 Gescannt wird mit dem Handy. `static/js/inventur.js` legt jeden Scan zuerst auf dem Gerät ab und
 schickt ihn dann einzeln hierher, bis der Server geantwortet hat; `scan` antwortet ihm mit JSON.
@@ -15,37 +15,26 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from counter import kinds
 from inventory import photos
-from inventory.models import Component, PartStatus
+from inventory.lock_reasons import FixedReason, has_reason
+from inventory.models import Component
 from inventory.sizes import SIZE_CHOICES
 from inventory.timeline import actor_name
 from lending.models import Loan, LoanStatus
-from stocktake import results, services, supplements
-from stocktake.models import Stocktake
+from stocktake import report, results, services, supplements
+from stocktake.models import EndKind, Stocktake
 from stocktake.results import Group
-from stocktake.services import Outcome, Scanned, StocktakeError, StocktakeOverError
-
-# Gruppen in der Reihenfolge, in der jemand etwas tun muss: Überschrift und Erklärung.
-GROUPS = (
-    (Group.MISSING, "Nicht gefunden", "Im System, aber weder gescannt noch ausgeliehen."),
-    (
-        Group.LENT_BUT_HERE,
-        "Im Regal, laut System ausgeliehen",
-        "Vermutlich fehlt die Rückgabe. Bitte prüfen und das Teil zurücknehmen.",
-    ),
-    (
-        Group.RETIRED_BUT_HERE,
-        "Im Regal, aber ausgesondert",
-        "Diese Teile dürfen nicht mehr in den Verleih. Bitte aus dem Regal nehmen.",
-    ),
-    (Group.LENT, "Laut System ausgeliehen", "Nicht gescannt, und das passt: Sie sind unterwegs."),
-    (Group.NEW, "Seit Beginn angelegt", "Noch nicht gescannt; sie gelten nicht als fehlend."),
-    (Group.FOUND, "Gefunden", ""),
+from stocktake.services import (
+    MissingChangedError,
+    Outcome,
+    Scanned,
+    StocktakeError,
+    StocktakeOverError,
 )
 
 
@@ -153,7 +142,10 @@ def _describe(scanned: Scanned) -> dict[str, str]:
         hints.append(f"Schon gescannt um {at:%H:%M} Uhr von {actor_name(scan.actor)}.")
     if Loan.objects.filter(part=part, status=LoanStatus.LENT).exists():
         hints.append("Laut System ausgeliehen: Bitte die Rückgabe prüfen.")
-    if part.status() == PartStatus.LOCKED:
+    lock = part.current_lock()
+    if has_reason(lock, FixedReason.MISSING):
+        hints.append("War vermisst, ist wieder da! Entsperren kann es eine Person mit Sachkunde.")
+    elif lock is not None:
         hints.append("Gesperrt: gehört ins Sperrlager.")
     warn = len(hints) > (scanned.outcome == Outcome.AGAIN)
     return {
@@ -198,16 +190,14 @@ def scan(request: HttpRequest, pk: int) -> HttpResponse:
 def result(request: HttpRequest, pk: int) -> HttpResponse:
     stocktake = _stocktake(pk)
     over = hasattr(stocktake, "end")
-    context = {"stocktake": stocktake, "over": over}
-    if not over:
-        found = results.build(stocktake)
+    closed = over and stocktake.end.kind == EndKind.CLOSED
+    context: dict[str, Any] = {"stocktake": stocktake, "over": over, "closed": closed}
+    if closed:
+        context["result"] = report.view(stocktake.report.content)
+    elif not over:
+        content = report.snapshot(stocktake, results.build(stocktake))
         context |= {
-            "result": found,
-            "groups": [
-                {"key": group.value, "title": title, "hint": hint, "rows": found.of(group)}
-                for group, title, hint in GROUPS
-            ],
-            "found": len(found.of(Group.FOUND)),
+            "result": report.view(content),
             "may_manage": has_right(request.user, Right.MANAGE_STOCKTAKE),
         }
     return render(request, "stocktake/result.html", context)
@@ -224,3 +214,60 @@ def cancel(request: HttpRequest, pk: int) -> HttpResponse:
         return redirect("stocktake:result", pk=pk)
     messages.success(request, f"{stocktake} abgebrochen. An den Teilen hat sich nichts geändert.")
     return redirect("stocktake:index")
+
+
+@requires(Right.MANAGE_STOCKTAKE)
+@require_http_methods(["GET", "POST"])
+def close(request: HttpRequest, pk: int) -> HttpResponse:
+    """Abschließen mit Bestätigung: Die Seite zeigt, was fehlt und danach gesperrt ist."""
+    stocktake = _stocktake(pk)
+    if hasattr(stocktake, "end"):
+        messages.error(request, f"Die {stocktake} ist schon beendet.")
+        return redirect("stocktake:result", pk=pk)
+    status = 200
+    if request.method == "POST":
+        try:
+            if request.POST.get("uebertragen") != "ja":
+                raise StocktakeError("Bitte bestätigen, dass alle Handys alles übertragen haben.")
+            shown = request.POST.get("fehlt", "").split(",")
+            services.close(
+                stocktake,
+                {int(value) for value in shown if value.isdecimal()},
+                actor=_actor(request),
+                comment=request.POST.get("comment", ""),
+            )
+        except StocktakeError as error:
+            messages.error(request, str(error))
+            status = 409 if isinstance(error, MissingChangedError) else 400
+        else:
+            messages.success(request, f"{stocktake} abgeschlossen. Das Protokoll steht fest.")
+            return redirect("stocktake:result", pk=pk)
+    result = results.build(stocktake)
+    shown_result = report.view(report.snapshot(stocktake, result))
+    missing = result.of(Group.MISSING)
+    context = {
+        "stocktake": stocktake,
+        "result": shown_result,
+        "missing": shown_result["groups"][0]["rows"],
+        "missing_ids": ",".join(str(row.part.pk) for row in missing),
+        "to_lock": sum(not row.locked for row in missing),
+        "lent_but_here": len(result.of(Group.LENT_BUT_HERE)),
+        "last_scan": stocktake.scans.order_by("-at").first(),
+        "comment": request.POST.get("comment", ""),
+    }
+    return render(request, "stocktake/close.html", context, status=status)
+
+
+@requires(Right.STOCKTAKE)
+@require_GET
+def protocol(request: HttpRequest, pk: int) -> HttpResponse:
+    """Das Protokoll einer abgeschlossenen Inventur als PDF."""
+    found = get_object_or_404(
+        Stocktake.objects.select_related("actor", "end__actor", "report"),
+        pk=pk,
+        report__isnull=False,
+    )
+    response = HttpResponse(report.render(found), content_type="application/pdf")
+    day = timezone.localtime(found.started_at)
+    response["Content-Disposition"] = f'attachment; filename="inventur-{day:%Y-%m-%d}-{pk}.pdf"'
+    return response

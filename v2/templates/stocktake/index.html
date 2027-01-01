@@ -43,7 +43,7 @@
 <section class="card wrap">
   <h2>Frühere Inventuren</h2>
   <ul class="plain spaced">{% for stocktake in past %}
-    <li>{{ stocktake }} ({{ stocktake.scope }}) · {{ stocktake.end.get_kind_display }} am {{ stocktake.end.at|date:"d.m.Y H:i" }} von {{ stocktake.end.actor.get_full_name|default:stocktake.end.actor.username }}{% if stocktake.end.comment %}: {{ stocktake.end.comment }}{% endif %}</li>{% endfor %}
+    <li><a href="{% url 'stocktake:result' stocktake.pk %}">{{ stocktake }}</a> ({{ stocktake.scope }}) · {{ stocktake.end.get_kind_display }} am {{ stocktake.end.at|date:"d.m.Y H:i" }} von {{ stocktake.end.actor.get_full_name|default:stocktake.end.actor.username }}{% if stocktake.end.comment %}: {{ stocktake.end.comment }}{% endif %}</li>{% endfor %}
   </ul>
 </section>
 {% endif %}

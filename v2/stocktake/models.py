@@ -3,7 +3,8 @@
 Ausnahme ist der Merkzettel für Etiketten (`LabelNote`), der nach dem Drucken verschwindet.
 
 Was gefunden ist und was fehlt, steht in keiner Tabelle: `stocktake.results` rechnet es aus den
-Scans und dem Stand der Teile aus. Ob eine Inventur noch läuft, sagt ihr Ende (`StocktakeEnd`).
+Scans und dem Stand der Teile aus. Ob eine Inventur noch läuft, sagt ihr Ende (`StocktakeEnd`);
+beim Abschluss hält das Protokoll (`StocktakeReport`) das Ergebnis fest.
 """
 
 from django.db import models
@@ -136,3 +137,25 @@ class StocktakeEnd(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.stocktake} {self.get_kind_display()}"
+
+
+class StocktakeReport(AppendOnlyModel):
+    """Protokoll einer abgeschlossenen Inventur: das Ergebnis in dem Moment, nur angehängt.
+
+    `content` schreibt `stocktake.report.snapshot`. Personen stehen darin nur mit ihrer Nummer, der
+    Name kommt beim Anzeigen dazu; Entleiher und Kommentare stehen nicht darin.
+    """
+
+    stocktake = models.OneToOneField(
+        Stocktake, on_delete=models.PROTECT, related_name="report", verbose_name="Inventur"
+    )
+    content = models.JSONField("Ergebnis")
+    at = models.DateTimeField("Zeitpunkt", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Protokoll einer Inventur"
+        verbose_name_plural = "Protokolle von Inventuren"
+        ordering = ("at", "id")
+
+    def __str__(self) -> str:
+        return f"Protokoll: {self.stocktake}"
