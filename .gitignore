@@ -4,8 +4,9 @@
 TODO.md
 
 # --- PSAgent 2.0 (v2/) ---
-# Testdaten-PDFs sind erlaubt, alle anderen PDFs bleiben ausgeschlossen.
+# Testdaten-PDFs und die Merkblätter (#164) sind erlaubt, alle anderen PDFs bleiben ausgeschlossen.
 !v2/**/fixtures/**/*.pdf
+!v2/docs/merkblaetter/*.pdf
 
 # Geheimnisse und Schlüssel gehören nie ins Repo.
 .env
