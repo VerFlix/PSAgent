@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Symbol der Theke als Web-App (#157), Vorlage für theke-192.png und theke-512.png.
+       Schild und Haken wie „shield“ in ../icons.svg, Farben --accent und --on-accent aus app.css. -->
+  <rect width="512" height="512" rx="104" fill="#0b6e4f"/>
+  <g transform="translate(256 256) scale(21.5) translate(-12 -12)">
+    <path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" fill="#ffffff"/>
+    <path d="M8.6 12l2.4 2.4 4.6-4.6" fill="none" stroke="#0b6e4f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

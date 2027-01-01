@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
-{% block head %}<link rel="stylesheet" href="{% static 'css/theke.css' %}">
+{% block head %}{% include "counter/_webapp.html" %}
+  <link rel="stylesheet" href="{% static 'css/theke.css' %}">
   <script src="{% static 'js/foto.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="theke">

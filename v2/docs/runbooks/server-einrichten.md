@@ -333,7 +333,7 @@ Admin-Bereich von Tailscale → Access controls. `<login>` ist das Konto des Adm
 jemand am Tablet an der Tailscale-App zu schaffen macht. Geht es verloren: in der Verwaltung
 entfernen (Machines → „Remove“).
 Danach den Browser einrichten (keine Passwörter speichern) und das Gerät festlegen:
-`../theke.md`, „Theke-Gerät einrichten“.
+`../theke.md`, „Theke-Gerät einrichten“, dann die Theke im Vollbild: „Theke-Tablet einrichten“.
 
 **Weitere Personen:** Für einzelne Personen das Gerät `psagent` teilen (Machines → `psagent` →
 „Share…“). Sie sehen dann nur dieses Gerät und erreichen nur Port 443 (`autogroup:shared`).
@@ -657,6 +657,8 @@ man sie nur selten braucht.
 - [ ] `sudo /opt/psagent/v2/deploy/sftp-abnahme.sh` endet mit „ABNAHME BESTANDEN“
 - [ ] Theken-Tablet: Der Browser bietet nach der Anmeldung nicht an, Passwort oder PIN zu speichern
       (`../theke.md`, „Theke-Gerät einrichten“)
+- [ ] Theken-Tablet: Das Symbol „Theke“ öffnet die Theke im Vollbild, Prüfliste in `../theke.md`,
+      „Theke-Tablet einrichten“, abgehakt
 - [ ] SSH mit Passwort wird abgewiesen
 - [ ] Anmeldung mit Passkey funktioniert
 - [ ] Fehlversuch zeigt die Tailscale-Adresse des Geräts (Schritt 6.7)

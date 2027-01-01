@@ -63,9 +63,10 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   keines von beiden hat. htmx-Teilanfragen werden genauso geprüft; ohne Anmeldung antworten sie
   mit `401` und `HX-Redirect` zur Anmeldung.
 - **Öffentlich** sind nur Anmeldung (Passwort, Passkey und an der Theke QR-Code mit PIN), Abmeldung, der Einrichtungslink
-  (Passkey oder, außer für Admin und PSA-Sachkundige, eigenes Passwort), `/healthz` und das
+  (Passkey oder, außer für Admin und PSA-Sachkundige, eigenes Passwort), `/healthz`, das
   Skript des Service Workers für die Offline-Kopie der Notfallmappe (`/notbetrieb/sw.js`, ohne
-  Daten).
+  Daten) und das Manifest der Theke (`/manifest.webmanifest`, #157: Name, Farben, Symbole, keine
+  Daten; Chrome lädt es ohne Cookies).
 
 - **Menü** (`psagent/menu.py`, #286): Jeder Punkt fragt das Recht ab, das die Ansicht dahinter mit
   `requires(Right…)` verlangt. So kann das Menü nicht mehr zeigen, als der Server erlaubt.
