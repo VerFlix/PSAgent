@@ -6,19 +6,20 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   {# htmx soll keine Inline-Styles einfügen (Content-Security-Policy). #}
   <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
-  <title>{% block title %}PSAgent{% endblock %} – PSAgent</title>
+  <title>{% block title %}PSAgent{% endblock %} – PSAgent{% if training_band %} (Übung){% endif %}</title>
   <link rel="preload" href="{% static 'vendor/public-sans-6.0.1.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="{% static 'vendor/htmx-2.0.4.min.js' %}" defer></script>
   <script src="{% static 'js/passkey.js' %}" defer></script>
   {% if offline_binder_auto %}<script src="{% static 'js/offline.js' %}" defer></script>{% endif %}
   {% block head %}{% endblock %}
+  {% if training_band %}<link rel="stylesheet" href="{% static 'css/uebung.css' %}">{% endif %}
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% if menu %} class="with-menu"{% elif request.club_device.counter %} class="touch"{% endif %}>
   <a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
   {% if offline_binder_auto %}<span hidden data-offline-binder="auto" data-sw="{% url 'emergency:service_worker' %}" data-scope="{% url 'emergency:index' %}"></span>{% endif %}
-  {# Platz für ein Band über der ganzen Seite, z. B. „Übungsinstanz“ (#226): ein Element mit class="band". #}
-  {% block band %}{% endblock %}
+  {# Band der Übungsinstanz (#226, training/state.py); auf der echten Instanz leer. #}
+  {% if training_band %}<div class="band" role="note"><strong>{{ training_band }}</strong>{% if user.is_authenticated %}<a href="{% url 'training:tasks' %}">Aufgaben</a><a href="{% url 'training:mails' %}">Übungsmails</a>{% endif %}</div>{% endif %}
   {% if menu %}
   <header class="side">
     <a class="brand" href="{% url 'home' %}">{% include "_icon.html" with name="shield" %}<span>PSAgent</span></a>

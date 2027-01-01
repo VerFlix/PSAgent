@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Übungsmails{% endblock %}
+{% block content %}
+<h1>Übungsmails</h1>
+<p>Diese Mails hätte PSAgent im Echtbetrieb verschickt. Auf der Übungsinstanz verlässt keine den Server.</p>
+{% for mail in mails %}
+<article class="card">
+  <h2>{{ mail.subject }}</h2>
+  <p class="hint">{{ mail.at|date:"d.m.Y H:i" }} · von {{ mail.sender }} · an {{ mail.recipients|join:", " }}</p>
+  <div>{{ mail.body|linebreaksbr }}</div>
+</article>
+{% empty %}
+<p>Noch keine Mails. Quittungen, Erinnerungen und Sammelmails erscheinen hier.</p>
+{% endfor %}
+{% if mails|length >= limit %}<p class="hint">Es werden die neuesten {{ limit }} Mails gezeigt.</p>{% endif %}
+{% endblock %}

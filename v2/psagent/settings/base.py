@@ -28,6 +28,24 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in env(name, default).split(",") if item.strip()]
 
 
+def env_flag(name: str) -> bool:
+    """Liest einen Schalter: „1“ ist an, leer oder „0“ aus. Alles andere ist ein Fehler.
+
+    Die Skripte in `deploy/` prüfen ebenfalls genau auf „1“; so sind sich beide immer einig.
+    """
+    value = env(name, "").strip()
+    if value not in ("", "0", "1"):
+        raise ImproperlyConfigured(f"{name} muss 1, 0 oder leer sein.")
+    return value == "1"
+
+
+def mailers(backend: str) -> dict[str, dict[str, Any]]:
+    """Mailversand mit `backend`, auf der Übungsinstanz (#226) immer in die Ansicht dort."""
+    if PSAGENT_TRAINING:
+        backend = "training.mail.TrainingMailBackend"
+    return {"default": {"BACKEND": backend}}
+
+
 def postgres(password: str) -> dict[str, Any]:
     """Baut die Datenbankverbindung. Jede Umgebung bekommt ein eigenes Dict."""
     return {
@@ -41,6 +59,10 @@ def postgres(password: str) -> dict[str, Any]:
         "CONN_HEALTH_CHECKS": True,
     }
 
+
+# Übungsinstanz mit erfundenen Daten (#226); nie auf dem echten Server.
+# Einrichten: docs/runbooks/uebungsinstanz.md.
+PSAGENT_TRAINING = env_flag("PSAGENT_TRAINING")
 
 DEBUG = False
 ALLOWED_HOSTS: list[str] = []
@@ -63,6 +85,7 @@ INSTALLED_APPS = [
     "legacy",
     "privacy",
     "mailer",
+    "training",
 ]
 
 # Eigenes Benutzermodell mit Rolle; muss vor der ersten Migration feststehen.
@@ -125,11 +148,7 @@ PSAGENT_EI_PREFIX = env("PSAGENT_EI_PREFIX", "DAV-HL-")
 # Aktivität (#63). Den Wert legt der Vorstand fest.
 # E-Mail (#72): im Betrieb über Microsoft 365 (mailer.graph), sonst in die Konsole. Absender ist
 # ein freigegebenes Postfach; Antworten gehen an PSAGENT_MAIL_REPLY_TO (z. B. Materialwart).
-MAILERS = {
-    "default": {
-        "BACKEND": env("PSAGENT_MAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
-    }
-}
+MAILERS = mailers(env("PSAGENT_MAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"))
 DEFAULT_FROM_EMAIL = env("PSAGENT_MAIL_FROM", "psagent@example.org")
 PSAGENT_MAIL_REPLY_TO = env_list("PSAGENT_MAIL_REPLY_TO")
 PSAGENT_GRAPH_TENANT_ID = env("PSAGENT_GRAPH_TENANT_ID", "")
@@ -171,6 +190,7 @@ TEMPLATES = [
                 "emergency.context.offline_binder",
                 "privacy.context.retention",
                 "psagent.menu.context",
+                "training.context.training",
             ],
         },
     },

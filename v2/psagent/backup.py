@@ -43,7 +43,8 @@ APPS = (
 )
 # Mit Absicht nicht im ZIP: Hash-Kette und verschickte Kettenköpfe. Geprüft wird die Kette nur in
 # der Datenbank oder einer Datenbanksicherung (`docs/runbooks/pruefwerkzeug.md`, Abschnitt 4).
-APPS_LEFT_OUT = {"core"}
+# Übungsmails (#226) gibt es auf der echten Instanz nicht.
+APPS_LEFT_OUT = {"core", "training"}
 LEFT_OUT = {
     "accounts.passkey",
     "accounts.enrollmenttoken",

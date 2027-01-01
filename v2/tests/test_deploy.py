@@ -34,7 +34,7 @@ def compose() -> dict[str, Any]:
 def settings_variables(*names: str) -> tuple[set[str], set[str]]:
     """Umgebungsvariablen der Einstellungen: (alle, Pflicht ohne Standardwert)."""
     source = "\n".join((SETTINGS / name).read_text() for name in names)
-    every = set(re.findall(r'env(?:_list)?\("([A-Z0-9_]+)"', source))
+    every = set(re.findall(r'env(?:_list|_flag)?\("([A-Z0-9_]+)"', source))
     required = set(re.findall(r'(?<!_)env\("([A-Z0-9_]+)"\)', source))
     return every, required
 

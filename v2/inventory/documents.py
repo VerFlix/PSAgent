@@ -19,11 +19,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-import typst
 from django.conf import settings
 from django.utils import timezone
 
 from accounts.models import User
+from core.typeset import compile_pdf
 from inventory.export import as_text
 from inventory.models import Part
 
@@ -76,9 +76,7 @@ def payload(kind: DocumentKind, part: Part, *, user: User) -> dict[str, Any]:
 
 def render(kind: DocumentKind, part: Part, *, user: User) -> bytes:
     data = json.dumps(payload(kind, part, user=user))
-    result = typst.compile(TEMPLATES / f"{kind}.typ", format="pdf", sys_inputs={"data": data})
-    assert isinstance(result, bytes)  # noqa: S101 – ein Dokument, eine Datei
-    return result
+    return compile_pdf(TEMPLATES / f"{kind}.typ", data)
 
 
 def filename(kind: DocumentKind, part: Part) -> str:

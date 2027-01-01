@@ -69,6 +69,11 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Daten) und das Manifest der Theke (`/manifest.webmanifest`, #157: Name, Farben, Symbole, keine
   Daten; Chrome lädt es ohne Cookies).
 
+- **Übungsinstanz** (#226): Die Seiten „Aufgaben“ und „Übungsmails“ (`/uebung/`) verlangen „Eigenes
+  Konto und Startseite“ und antworten auf der echten Instanz mit 404. Jede Rolle sieht dort alle
+  Übungsmails; die Daten sind erfunden. Für die Anmeldung gelten dieselben Regeln, auch die
+  YubiKey-Pflicht.
+
 - **Menü** (`psagent/menu.py`, #286): Jeder Punkt fragt das Recht ab, das die Ansicht dahinter mit
   `requires(Right…)` verlangt. So kann das Menü nicht mehr zeigen, als der Server erlaubt.
 

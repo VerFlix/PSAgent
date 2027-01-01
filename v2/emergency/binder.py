@@ -21,7 +21,6 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import typst
 from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import CharField, Max, Min, Prefetch, Q
@@ -32,6 +31,7 @@ from accounts.models import User
 from accounts.rights import Right, require
 from core import chain
 from core.models import ChainLink
+from core.typeset import compile_pdf
 from emergency.models import Binder, FormKind, FormSheet
 from inspections.models import EFFECTIVE_KINDS, RoundEvent
 from inspections.services import next_inspections_due
@@ -137,9 +137,7 @@ def _allocate() -> dict[FormKind, list[int]]:
 
 
 def _render(payload: dict[str, Any]) -> bytes:
-    result = typst.compile(TEMPLATE, format="pdf", sys_inputs={"data": json.dumps(payload)})
-    assert isinstance(result, bytes)  # noqa: S101 – ein Dokument, eine Datei
-    return result
+    return compile_pdf(TEMPLATE, json.dumps(payload))
 
 
 def _prune() -> None:

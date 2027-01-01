@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Übungsaufgaben{% endblock %}
+{% block content %}
+<h1>Übungsaufgaben</h1>
+<p>Hier kannst du nichts kaputt machen: Alle Daten sind erfunden und werden vor der nächsten Übung zurückgesetzt. Bitte trotzdem keine echten Namen, Adressen oder Fotos eintragen.</p>
+{% for role, tasks in groups %}
+<section class="card">
+  <h2>{{ role }}</h2>
+  <ol class="spaced">
+    {% for task in tasks %}<li><a href="{% url task.view %}">{{ task.title }}</a><br><span class="hint">{{ task.steps }}</span></li>{% endfor %}
+  </ol>
+</section>
+{% endfor %}
+{% endblock %}

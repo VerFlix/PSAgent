@@ -31,6 +31,8 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.mail import EmailMessage, EmailMultiAlternatives
 from django.core.mail.backends.base import BaseEmailBackend
 
+from training import state as training
+
 GRAPH = "https://graph.microsoft.com/v1.0"
 SCOPE = "https://graph.microsoft.com/.default"
 TIMEOUT = 15
@@ -90,6 +92,8 @@ class GraphEmailBackend(BaseEmailBackend):
 
     def send_messages(self, email_messages: Sequence[EmailMessage]) -> int:
         """Bricht beim ersten Fehler ab; der Aufrufer meldet ihn (die Quittung ist nachholbar)."""
+        if training.enabled():  # zweite Sicherung neben `settings.MAILERS` (#226)
+            raise GraphError("Auf der Übungsinstanz verlässt keine Mail den Server.")
         for message in email_messages:
             self._send(message)
         return len(email_messages)

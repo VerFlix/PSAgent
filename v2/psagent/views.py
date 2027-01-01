@@ -17,6 +17,7 @@ from counter.views import is_counter
 from legacy import seal
 from lending import reminders
 from psagent import backup, menu, start
+from training import state as training
 
 
 @requires(Right.ACCOUNT)
@@ -62,13 +63,18 @@ def administration(request: HttpRequest) -> HttpResponse:
 def healthz(request: HttpRequest) -> JsonResponse:
     """Lebenszeichen für das Monitoring: App läuft und Datenbank antwortet.
 
+    Fehler auch, wenn Übungseinstellung und Marke der Datenbank nicht zusammenpassen (#226): Dann
+    liefen echte Daten im Übungsmodus oder erfundene im Echtbetrieb. `update.sh` bricht damit ab.
     Gibt bewusst keine Details zu Version oder Fehlerursache preis.
     """
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
+        consistent = training.consistent()
     except DatabaseError:
         return JsonResponse({"status": "error", "database": "unreachable"}, status=503)
+    if not consistent:
+        return JsonResponse({"status": "error", "database": "ok"}, status=503)
     return JsonResponse({"status": "ok", "database": "ok"})
 
 

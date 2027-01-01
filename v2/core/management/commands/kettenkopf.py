@@ -9,12 +9,16 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandError
 
 from core import witness
+from training import state as training
 
 
 class Command(BaseCommand):
     help = "Hält den Kettenkopf mit Zeitstempel fest und schickt ihn an das Zeugen-Postfach."
 
     def handle(self, *args: Any, **options: Any) -> None:
+        if training.enabled():
+            self.stdout.write("Übungsinstanz (#226): kein Kettenkopf, keine Zeugen-Mail.")
+            return
         try:
             head, problem = witness.capture()
         except witness.WitnessError as error:

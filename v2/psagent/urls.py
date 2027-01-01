@@ -19,6 +19,7 @@ urlpatterns = [
     path("altbestand/", include("legacy.urls")),
     path("notbetrieb/", include("emergency.urls")),
     path("datenschutz/", include("privacy.urls")),
+    path("uebung/", include("training.urls")),
     path("healthz", views.healthz, name="healthz"),
     path("verwaltung/", views.administration, name="administration"),
     path("verwaltung/sicherung/", views.backup_view, name="backup"),

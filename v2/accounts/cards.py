@@ -8,10 +8,10 @@ Gesetzt wird mit Typst wie die Etiketten; Werte gehen nur als Text hinein.
 import json
 from pathlib import Path
 
-import typst
 from django.conf import settings
 
 from accounts.models import User
+from core.typeset import compile_pdf
 from inventory.labels import qr_svg
 
 TEMPLATE = Path(settings.BASE_DIR) / "templates" / "typst" / "theke_karte.typ"
@@ -25,6 +25,4 @@ def counter_card(user: User, code: str) -> bytes:
             "qr": qr_svg(code),
         }
     )
-    result = typst.compile(TEMPLATE, format="pdf", sys_inputs={"data": data})
-    assert isinstance(result, bytes)  # noqa: S101 – ein Dokument, eine Datei
-    return result
+    return compile_pdf(TEMPLATE, data)
