@@ -1,5 +1,7 @@
 {# Kurzkontrolle (#230): je Art ein Kasten mit Punkten und Bildern, für Teile ohne Punkte das Häkchen. #}
 {# Braucht `check_blocks`, `show_tick`, `tick_parts` (lending.guided_check.context), `field` (das Häkchen) und `step` („checkout“ oder „return“), an der Theke `at_counter` und `big`. Skripte: kurzkontrolle.js, foto.js. #}
+{# Enter in einem Textfeld löst den ersten Knopf aus: diesen hier, nie „… sperren“. #}
+{% if check_blocks and step == "checkout" %}<button type="submit" class="default-submit" tabindex="-1" aria-hidden="true"></button>{% endif %}
 {% for block in check_blocks %}{% with version=block.version %}
 <fieldset class="quick-check" data-quick-check>
   <legend>Kurzkontrolle {{ version.label }}: {{ block.parts|length }} Teil{{ block.parts|length|pluralize:"e" }}</legend>
@@ -11,6 +13,7 @@
     <div class="check-answers">
       <label class="check big"><input type="radio" name="{{ point.name }}" value="ok"{% if point.answer == "ok" %} checked{% endif %}> in Ordnung</label>
       <label class="check big"><input type="radio" name="{{ point.name }}" value="damaged"{% if point.answer == "damaged" %} checked{% endif %}> beschädigt</label>
+      <label class="check big"><input type="radio" name="{{ point.name }}" value="unsure"{% if point.answer == "unsure" %} checked{% endif %}> unsicher</label>
     </div>
   </div>
   {% endfor %}
@@ -26,6 +29,19 @@
     <p><strong>Welches Teil ist beschädigt?</strong> Bitte oben beim Teil „Schaden“ ankreuzen und den Grund wählen. Nur dieses wird gesperrt.</p>
     {% else %}
     <p><strong>Welches Teil ist beschädigt?</strong> Bitte oben beim Teil „sperren“ ankreuzen und den Grund angeben. Nur dieses wird gesperrt.</p>
+    {% endif %}
+  </div>
+  <div class="check-unsure">
+    {% if step == "checkout" %}
+    <p><strong>Bei welchem Teil bist du unsicher?</strong> Nur dieses wird gesperrt; jemand mit Sachkunde sieht es an. Der Rest geht ohne es weiter.</p>
+    {% if not at_counter %}<label for="unsicher_grund-{{ version.pk }}">Was ist unklar?</label>
+    <input id="unsicher_grund-{{ version.pk }}" name="unsicher_grund-{{ version.pk }}" maxlength="500" autocomplete="off">
+    <p class="hint">Steht im Sperrkommentar. Bitte keine Namen von Personen.</p>{% endif %}
+    <p class="check-parts">{% for part in block.parts %}<button type="submit" name="unsicher" value="{{ version.pk }}:{{ part.pk }}" formnovalidate>{% include "inventory/_eis.html" with part=part only %} sperren</button>{% endfor %}</p>
+    {% elif at_counter %}
+    <p><strong>Bei welchem Teil bist du unsicher?</strong> Bitte oben beim Teil „Unsicher“ ankreuzen und einen Satz dazuschreiben. Nur dieses wird gesperrt.</p>
+    {% else %}
+    <p><strong>Bei welchem Teil bist du unsicher?</strong> Bitte oben beim Teil „sperren“ ankreuzen und als Grund schreiben, was unklar ist. Nur dieses wird gesperrt.</p>
     {% endif %}
   </div>
 </fieldset>

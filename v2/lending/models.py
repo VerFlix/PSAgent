@@ -539,10 +539,11 @@ class QuickCheckList(AppendOnlyModel):
 
 
 class QuickCheckAnswer(models.TextChoices):
-    """Antwort zu den Punkten einer Art. „Unsicher“ kommt mit #234 dazu."""
+    """Antwort zu den Punkten einer Art; „beschädigt“ und „unsicher“ sperren ein Teil."""
 
     OK = "ok", "in Ordnung"
     DAMAGED = "damaged", "beschädigt"
+    UNSURE = "unsure", "unsicher"
 
 
 class LoanQuickCheck(AppendOnlyModel):

@@ -6,8 +6,8 @@ hinterlegte Punkte brauchen weiter das Häkchen. Die Regel prüfen die Dienste (
 nicht nur die Seiten.
 
 Antworten kommen als `{Fassung: {Punkt: Antwort}}`. Sie gelten nur für die Fassung, die jemand vor
-sich hatte: Wird inzwischen eine neue freigegeben, sind deren Punkte unbeantwortet. „Unsicher“
-(#234) ist eine weitere Antwort in `QuickCheckAnswer`.
+sich hatte: Wird inzwischen eine neue freigegeben, sind deren Punkte unbeantwortet. „Beschädigt“ und
+„unsicher“ (#234) führen in die Sperre eines Teils, „unsicher“ mit dem festen Grund dafür.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -18,12 +18,17 @@ from django.db.models import prefetch_related_objects
 
 from counter import kinds
 from counter.config import Kind
+from inventory.lock_reasons import FixedReason
 from inventory.models import Part
 from lending.models import LoanEvent, LoanQuickCheck, QuickCheckAnswer, QuickCheckList
 
 Answers = Mapping[int, Mapping[int, str]]
 FIELD = "kontrolle"
-REPORT = "beschaedigt"  # Knopf „… sperren“ bei der Ausgabe
+# Knöpfe „… sperren“ bei der Ausgabe, je Befund einer
+REPORTS = {
+    "beschaedigt": QuickCheckAnswer.DAMAGED,
+    "unsicher": QuickCheckAnswer.UNSURE,
+}
 
 
 @dataclass(frozen=True)
@@ -67,6 +72,22 @@ class Block:
         return self.texts(QuickCheckAnswer.DAMAGED)
 
     @property
+    def unsure(self) -> list[str]:
+        return self.texts(QuickCheckAnswer.UNSURE)
+
+    @property
+    def findings(self) -> str:
+        """„beschädigt“, „unsicher“ oder beides; leer, wenn nichts auffiel."""
+        found = [answer.label for answer in REPORTS.values() if self.texts(answer)]
+        return " und ".join(found)
+
+    def result(self, lock: str) -> QuickCheckAnswer:
+        """Was an einem gesperrten Teil festzuhalten ist; bei zwei Befunden zählt der Grund."""
+        if self.unsure and (not self.damaged or lock.startswith(FixedReason.UNSURE)):
+            return QuickCheckAnswer.UNSURE
+        return QuickCheckAnswer.DAMAGED if self.damaged else QuickCheckAnswer.OK
+
+    @property
     def open(self) -> list[str]:
         return self.texts("")
 
@@ -92,17 +113,40 @@ class Check:
             if block.open
         )
 
-    def reported(self, value: str) -> "tuple[Block, Part] | None":
-        """Das gewählte Teil aus dem Knopf „… sperren“ (`<Fassung>:<Teil>`).
+    def reported(self, post: Mapping[str, Any]) -> "Report | None":
+        """Das gewählte Teil aus einem Knopf „… sperren“ (`<Fassung>:<Teil>`).
 
-        Nur mit der Antwort „beschädigt“ in diesem Block: Enter in einem Textfeld löst den ersten
-        Knopf des Formulars aus, auch einen verborgenen.
+        Nur mit der passenden Antwort in diesem Block, nicht nach einer handgebauten Anfrage.
         """
-        for block in self.blocks:
-            for part in block.parts:
-                if block.damaged and value == f"{block.version.pk}:{part.pk}":
-                    return block, part
+        for name, answer in REPORTS.items():
+            for block in self.blocks:
+                for part in block.parts:
+                    if block.texts(answer) and post.get(name) == f"{block.version.pk}:{part.pk}":
+                        return Report(block, part, answer)
         return None
+
+    def only_unsure(self, part: Part) -> bool:
+        """Ob zu diesem Teil nur „unsicher“ geantwortet wurde, nirgends „beschädigt“."""
+        own = [block for block in self.blocks if part in block.parts]
+        return any(block.unsure for block in own) and not any(block.damaged for block in own)
+
+
+@dataclass(frozen=True)
+class Report:
+    """Ein Teil, das nach der Kurzkontrolle gesperrt werden soll."""
+
+    block: Block
+    part: Part
+    answer: QuickCheckAnswer
+
+    @property
+    def finding(self) -> str:
+        return finding(self.block, self.answer)
+
+
+def finding(block: Block, answer: QuickCheckAnswer) -> str:
+    """Anfang des Sperrkommentars: die Punkte mit dieser Antwort."""
+    return f"Kurzkontrolle: {'; '.join(block.texts(answer))}"
 
 
 def _current() -> list[QuickCheckList]:
@@ -165,18 +209,12 @@ def read(entries: Iterable[tuple[str, Any]]) -> dict[int, dict[int, str]]:
     return found
 
 
-def without_damaged(answers: Answers) -> dict[int, dict[int, str]]:
-    """Nach dem Sperren: „beschädigt“ galt dem gesperrten Teil, für die übrigen ist es offen."""
+def without(answers: Answers, settled: QuickCheckAnswer) -> dict[int, dict[int, str]]:
+    """Nach dem Sperren: Der Befund galt dem gesperrten Teil, für die übrigen ist er offen."""
     return {
-        version: {n: answer for n, answer in points.items() if answer != QuickCheckAnswer.DAMAGED}
+        version: {n: answer for n, answer in points.items() if answer != settled}
         for version, points in answers.items()
     }
-
-
-def locked_ids(parts: Iterable[Part]) -> set[int]:
-    """Welche dieser Teile gesperrt sind, frisch gelesen und mit gleich vielen Abfragen."""
-    fresh = Part.objects.filter(pk__in=[part.pk for part in parts]).prefetch_related("events")
-    return {part.pk for part in fresh if part.is_locked()}
 
 
 def context(check: Check) -> dict[str, Any]:
@@ -190,14 +228,14 @@ def context(check: Check) -> dict[str, Any]:
     }
 
 
-def record(event: LoanEvent, check: Check, *, damaged: bool = False) -> None:
-    """Hält am Vorgang fest, welche Fassung galt; `damaged`: Dieses Teil wurde dabei gesperrt."""
+def record(event: LoanEvent, check: Check, *, held: Mapping[int, str] | None = None) -> None:
+    """Hält am Vorgang fest, welche Fassung galt; `held`: gesperrte Teile mit ihrem Kommentar."""
+    part = event.loan.part
     for block in check.blocks:
-        if event.loan.part in block.parts:
+        if part in block.parts:
+            locked = held is not None and part.pk in held
             LoanQuickCheck.objects.create(
                 event=event,
                 version=block.version,
-                answer=QuickCheckAnswer.DAMAGED
-                if damaged and block.damaged
-                else QuickCheckAnswer.OK,
+                answer=block.result(held[part.pk]) if held and locked else QuickCheckAnswer.OK,
             )

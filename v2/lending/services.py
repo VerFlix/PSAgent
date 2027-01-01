@@ -11,7 +11,7 @@ stornieren erst ab Trainer/Materialwart. Kontaktdaten ändern darf, wer verleihe
 Kontaktdaten dieses Entleihers sehen darf; löschen nur ein Admin oder ein Verwaltungsbefehl.
 """
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Any
 
@@ -22,7 +22,8 @@ from django.utils import timezone
 from accounts.models import User
 from accounts.rights import Right, require
 from inspections.services import next_inspections_due
-from inventory.models import EventKind, Part
+from inventory.lock_reasons import locked_ids
+from inventory.models import EventKind, Part, PartEvent
 from inventory.services import record_event
 from lending import guided_check
 from lending.models import (
@@ -302,11 +303,12 @@ def _check_quick_check(
     check = guided_check.for_parts(parts, answers)
     if check.unguided and not quick_check:
         raise LendingError("Bitte die Kurzkontrolle bestätigen.")
-    if damaged := [block.version.label for block in check.blocks if block.damaged]:
-        raise LendingError(
-            f"Kurzkontrolle {', '.join(damaged)}: als beschädigt beantwortet. Bitte das "
-            "beschädigte Teil sperren; die übrigen gehen danach ohne es raus."
-        )
+    for block in check.blocks:
+        if block.findings:
+            raise LendingError(
+                f"Kurzkontrolle {block.version.label}: als {block.findings} beantwortet. Bitte das "
+                "Teil sperren; die übrigen gehen danach ohne es raus."
+            )
     if problem := check.problem():
         raise LendingError(problem)
     return check
@@ -493,11 +495,12 @@ def _check_return(
     parts: Sequence[Part],
     quick_check: bool,
     answers: guided_check.Answers | None,
-    locking: Collection[int],
+    held: Mapping[int, str],
 ) -> guided_check.Check:
-    """Kurzkontrolle bei der Rückgabe (#230): „beschädigt“ nur, wenn ein Teil der Art gesperrt wird.
+    """Kurzkontrolle bei der Rückgabe (#230): „beschädigt“ und „unsicher“ nur mit gesperrtem Teil.
 
-    Sonst ginge der Befund still verloren, und das Teil bliebe verleihbar.
+    Sonst ginge der Befund still verloren, und das Teil bliebe verleihbar. `held`: gesperrte Teile
+    mit dem Kommentar der neuen Sperre.
     """
     check = guided_check.for_parts(parts, answers)
     if check.unguided and not quick_check:
@@ -505,11 +508,11 @@ def _check_return(
     if problem := check.problem():
         raise LendingError(problem)
     for block in check.blocks:
-        if block.damaged and not any(part.pk in locking for part in block.parts):
+        if block.findings and not any(part.pk in held for part in block.parts):
             raise LendingError(
-                f"Kurzkontrolle {block.version.label}: als beschädigt beantwortet, aber kein "
-                "zurückgegebenes Teil dieser Art wird gesperrt. Bitte das beschädigte Teil "
-                "ankreuzen und den Grund angeben."
+                f"Kurzkontrolle {block.version.label}: als {block.findings} beantwortet, aber kein "
+                "zurückgegebenes Teil dieser Art wird gesperrt. Bitte das Teil ankreuzen und "
+                "dazuschreiben, was ist."
             )
     return check
 
@@ -524,27 +527,31 @@ def return_loans(
     signer_name: str,
     comment: str = "",
     lock_comment: str | None = None,
-    lock: Collection[int] | None = None,
+    locks: Mapping[int, str] | None = None,
     answers: guided_check.Answers | None = None,
-) -> None:
+) -> list[PartEvent]:
     """Nimmt Teile zurück; mit `lock_comment` wird das Teil zugleich gesperrt (Parität 17).
 
-    `lock` nennt die Ausleihen, deren Teile gesperrt werden; ohne Angabe alle. `answers` sind die
-    Antworten der geführten Kurzkontrolle (#230), nötig für die Arten der zurückgegebenen Teile.
+    `lock_comment` sperrt alle Teile mit demselben Kommentar. `locks` sperrt nur die genannten
+    Ausleihen (Schlüssel: Ausleihe), jede mit ihrem eigenen. Gibt die neuen Sperren zurück; ein
+    schon gesperrtes Teil behält seine. `answers` sind die Antworten der geführten Kurzkontrolle
+    (#230), nötig für die Arten der zurückgegebenen Teile.
     """
     require(actor, Right.LEND)
     if lock_comment is not None:
+        locks = {loan.pk: lock_comment for loan in loans}
+    locks = locks or {}
+    if locks:
         require(actor, Right.LOCK)
-        if not lock_comment.strip():
+        if not all(text.strip() for text in locks.values()):
             raise LendingError("Bitte den Grund der Sperre angeben.")
     _require_status(loans, LoanStatus.LENT)
-    locking = {
-        loan.part_id
-        for loan in loans
-        if lock_comment is not None and (lock is None or loan.pk in lock)
-    }
-    check = _check_return([loan.part for loan in loans], quick_check, answers, locking)
+    # Schon gesperrte Teile sind nicht verleihbar: Ihr Befund geht nicht verloren.
+    held = dict.fromkeys(locked_ids(loan.part for loan in loans), "")
+    held |= {loan.part_id: locks[loan.pk] for loan in loans if loan.pk in locks}
+    check = _check_return([loan.part for loan in loans], quick_check, answers, held)
     signed = _signature(signature, signer_name)
+    locked = []
     for loan in loans:
         _transition(loan, LoanStatus.LENT, LoanStatus.RETURNED)
         event = LoanEvent.objects.create(
@@ -555,9 +562,12 @@ def return_loans(
             comment=comment,
             signature=signed,
         )
-        guided_check.record(event, check, damaged=loan.part_id in locking)
-        if lock_comment is not None and loan.part_id in locking and not loan.part.is_locked():
-            record_event(loan.part, EventKind.LOCKED, actor=actor, comment=lock_comment)
+        guided_check.record(event, check, held=held)
+        if loan.pk in locks and not loan.part.is_locked():
+            locked.append(
+                record_event(loan.part, EventKind.LOCKED, actor=actor, comment=locks[loan.pk])
+            )
+    return locked
 
 
 @transaction.atomic

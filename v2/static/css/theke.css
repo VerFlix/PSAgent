@@ -153,9 +153,16 @@ main { max-width: 82rem; }
 .theke .photo-box { max-width: none; border-color: var(--theke-line); border-radius: 0.75rem; }
 .theke .file-button { display: inline-flex; align-items: center; min-height: 3rem; padding: 0 1.25rem; border: 2px solid var(--accent); border-radius: 0.75rem; font-size: 1.1rem; font-weight: 700; }
 .line:has(> .photo-box) { flex-wrap: wrap; }
-.line > .photo-box { flex: 1 0 100%; margin: 0; }
-/* Der Kasten erscheint mit dem Häkchen „Schaden“; ein Browser ohne :has() zeigt ihn immer. */
-@supports selector(:has(a)) { .line:not(:has([name="schaden"]:checked)) > .photo-box { display: none; } }
+.line > .answers { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+/* Auf dem schmalen Tablet rücken „Schaden“ und „Unsicher“ unter den Text. */
+@media (min-width: 40.01rem) { .line:has(> .answers) > .what { flex-basis: 16rem; } }
+.line > :is(.photo-box, .unsure) { flex: 1 0 100%; margin: 0; }
+/* Foto mit dem Häkchen „Schaden“ oder „Unsicher“, der Satz nur mit „Unsicher“ (#234); ein Browser
+   ohne :has() zeigt beides immer. */
+@supports selector(:has(a)) {
+  .line:not(:has(:is([name="schaden"], [name="unsicher"]):checked)) > .photo-box { display: none; }
+  .line:not(:has([name="unsicher"]:checked)) > .unsure { display: none; }
+}
 
 /* #129: Verlängern neben der Rückgabe */
 .hit-row { display: flex; gap: 0.5rem; align-items: stretch; }

@@ -299,6 +299,7 @@ def apply(planned: Plan, *, actor: User | None) -> EquipmentModel:
     # die Kette und wartete sonst auf uns, wir auf ihn.
     chain.lock()
     if sources:
+        _refuse_lost_checkpoints(sources)
         _absorb(target, sources, current)
     for name, value in current.values.items():
         setattr(target, name, value)
@@ -319,6 +320,18 @@ def apply(planned: Plan, *, actor: User | None) -> EquipmentModel:
     for document, parts in current.documents:
         attach_document(parts, document, actor=actor)
     return target
+
+
+def _refuse_lost_checkpoints(sources: Sequence[EquipmentModel]) -> None:
+    """Prüfpunkte eines Modells (#235) gingen beim Zusammenführen still verloren."""
+    from inspections import checkpoints
+
+    for source in sources:
+        if checkpoints.points_of(checkpoints.for_model(source)):
+            raise InventoryError(
+                f"„{source}“ hat eigene Prüfpunkte. Eine Person mit gültiger Sachkunde "
+                "muss sie zuerst beim Zielmodell eintragen und hier leeren."
+            )
 
 
 def _absorb(target: EquipmentModel, sources: Sequence[EquipmentModel], planned: Plan) -> None:

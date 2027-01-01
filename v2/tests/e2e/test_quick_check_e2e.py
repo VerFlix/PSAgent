@@ -191,3 +191,58 @@ def test_partial_return_at_the_pc_and_on_the_phone(device_page: Page, site: str)
     expect(page.get_by_text("Zurückgenommen: 1 Teil(e).")).to_be_visible()
     expect(page.get_by_text("Klettersteigset, Fassung 1")).to_be_visible()
     assert Loan.objects.get(status=LoanStatus.RETURNED).part == lanyard
+
+
+def test_unsure_and_enter_key_at_the_pc_and_on_the_phone(device_page: Page, site: str) -> None:
+    """Enter im Textfeld sperrt nichts, auch nicht das erste Teil; erst der Knopf sperrt."""
+    page = device_page
+    sign_in(page, site, Role.LENDER)
+    release_check("G", "Testpunkt Nähte")
+    first, doubtful = ready_part("DAV-HL-G-1", "Klettergurt"), ready_part("DAV-HL-G-2", "Testgurt")
+
+    page.goto(f"{site}/verleih/neu/")
+    page.get_by_label("Klettergurt wählen").check()
+    page.get_by_label("Testgurt wählen").check()
+    page.get_by_label("Name", exact=True).fill("Robin Exempel")
+    page.get_by_label("Adresse").fill("Beispielweg 4, 00000 Teststadt")
+    page.get_by_label("E-Mail").fill("robin@example.org")
+    page.get_by_role("button", name="Weiter zur Ausgabe (ab heute)").click()
+    answer(block(page, "Klettergurt"), "Testpunkt Nähte", "unsicher")
+    page.get_by_label("GAL bereitgestellt").check()
+    sign(page)
+    page.get_by_label("Was ist unklar?").fill("Naht sieht anders aus")
+    assert_fits_width(page)
+    page.get_by_label("Was ist unklar?").press("Enter")
+
+    expect(page.get_by_text("als unsicher beantwortet")).to_be_visible()
+    assert not first.is_locked() and not doubtful.is_locked()
+    page.get_by_label("Was ist unklar?").fill("Naht sieht anders aus")
+    unsure = page.locator(".check-unsure")
+    unsure.get_by_role("button", name="DAV-HL-G-2 sperren").click()
+    expect(page.get_by_text("Gesperrt: Testgurt.")).to_be_visible()
+
+    assert doubtful.is_locked() and not first.is_locked()
+
+
+def test_unsure_at_the_counter(page: Page, site: str) -> None:
+    """Rückgabe mit „unsicher“: Hinweis führt zum Häkchen am Teil, dort steht der Satz."""
+    page.set_viewport_size(TABLET)
+    use_theke_device(page, site)
+    sign_in(page, site, Role.LENDER)
+    booking, belt, lanyard = lent_parts()
+
+    page.goto(f"{site}/theke/rueckgabe/{booking.pk}/")
+    page.get_by_role("button", name="Alle zurück").click()
+    page.wait_for_load_state("load")
+    answer(block(page, "Klettergurt"), "Testpunkt Nähte", "unsicher")
+    block(page, "Klettersteigset").get_by_role("button", name="Alle Punkte in Ordnung").click()
+    hint = block(page, "Klettergurt").get_by_text("Bitte oben beim Teil „Unsicher“ ankreuzen")
+    expect(hint).to_be_visible()
+    page.get_by_label("Unsicher bei DAV-HL-G-1").check()
+    page.locator(".unsure:visible").get_by_label("Was ist unklar?").fill("Naht anders (Test)")
+    assert_fits_width(page)
+    sign(page)
+    page.get_by_role("button", name="Zurücknehmen").click()
+
+    expect(page.get_by_text("Zurückgenommen: 2 Teile, davon 1 gesperrt.")).to_be_visible()
+    assert belt.is_locked() and not lanyard.is_locked()

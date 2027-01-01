@@ -16,6 +16,7 @@
           <span class="what"><strong>{% include "inventory/_eis.html" with part=row.part only %}</strong> {{ row.part.name }}{% if row.locked %} <span class="note">gesperrt, bleibt hier</span>{% endif %}</span>
         {% endif %}
         {% include "counter/_gal.html" with part=row.part %}
+        {% if not row.locked %}<a class="button" href="{% url 'counter:checkout_unsure' row.part.pk %}" aria-label="Unsicher bei {% include "inventory/_eis.html" with part=row.part only %}">Unsicher</a>{% endif %}
       </li>
     {% endfor %}
   </ul>

@@ -24,11 +24,19 @@ from accounts.rights import Right, has_right, requires
 from counter import config, kinds, stock
 from counter.cart import Cart, Line, change, clear, load, save
 from counter.forms import ContactForm, PersonForm
+from inventory.lock_reasons import locked_ids
 from inventory.models import Part
 from inventory.photos import photos_for
 from lending import guided_check, members, receipts, services
 from lending.forms import CheckoutForm
-from lending.models import Booking, Borrower, BorrowerContact, Loan, LoanStatus
+from lending.models import (
+    Booking,
+    Borrower,
+    BorrowerContact,
+    Loan,
+    LoanStatus,
+    QuickCheckAnswer,
+)
 from lending.receipts import ReceiptKind
 from lending.services import LendingError
 
@@ -664,7 +672,7 @@ def checkout_sign(request: HttpRequest) -> HttpResponse:
         return redirect("counter:home")
     parts = [loan.part for loan in reserved] or _cart_parts(cart)
     form = CheckoutForm(request.POST or None, initial={"signer_name": borrower.display_name})
-    locked = guided_check.locked_ids(parts) if reserved else set()
+    locked = locked_ids(parts)
     chosen_ids = {loan.pk for loan in reserved if loan.part_id not in locked}
     if request.method == "POST":
         chosen_ids = {int(v) for v in request.POST.getlist("ausleihe") if v.isdigit()}
@@ -672,7 +680,7 @@ def checkout_sign(request: HttpRequest) -> HttpResponse:
     posted = request.method == "POST"
     answers = guided_check.read(request.POST.items()) if posted else _checks(cart, staying)
     check = guided_check.for_parts(staying, answers)
-    if report := check.reported(request.POST.get(guided_check.REPORT, "")):
+    if report := check.reported(request.POST):
         with change(request) as stored:
             stored.checks = {
                 name: str(value)
@@ -680,9 +688,9 @@ def checkout_sign(request: HttpRequest) -> HttpResponse:
                 if guided_check.is_field(name)
             }
             stored.checked = [part.pk for part in staying]
-        block, part = report
-        url = reverse("counter:checkout_damaged", args=[part.pk])
-        return redirect(f"{url}?kontrolle={block.version.pk}")
+        page = "damaged" if report.answer == QuickCheckAnswer.DAMAGED else "unsure"
+        url = reverse(f"counter:checkout_{page}", args=[report.part.pk])
+        return redirect(f"{url}?kontrolle={report.block.version.pk}")
     photos = photos_for(parts)
     loans: list[Loan | None] = [*reserved] or [None] * len(parts)
     context = {

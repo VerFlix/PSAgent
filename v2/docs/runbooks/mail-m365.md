@@ -138,6 +138,12 @@ seit der letzten Mail an eine eigene Empfängerliste, z. B. das Postfach der PSA
 Einrichten als Admin unter „Verwaltung“ → „Sammelmail zu neuen Sperren“, wie oben. Die
 Mail nennt keine Entleiher.
 
+**Sofort-Mail bei „Unsicher“ (#234):** Auf derselben Seite, eigener Schalter, anfangs aus. Sie geht
+im Moment der Antwort an der Theke an die Empfänger der Sammelmail zu neuen Sperren, nicht über
+`erinnerungen`. Scheitert sie, erscheint an der Theke ein Hinweis und im Protokoll der App
+„Sofort-Mail nicht gesendet“; das Teil ist gesperrt und steht unter „Zu entscheiden“. Ein neuer
+Versuch folgt nicht, die nächste Sammelmail nennt die Sperre aber ohnehin, wenn sie an ist.
+
 **Sammelmail zu fälligen Prüfungen (#244):** Derselbe Lauf schickt montags, wenn eingeschaltet,
 die anstehenden PSA-Prüfungen an eine eigene Empfängerliste: überfällige, im Vorlauf fällige und
 nie geprüfte Teile, höchstens 50 Zeilen, dazu die Gesamtzahl und ein Link zur Liste. Einrichten

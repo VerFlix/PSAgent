@@ -19,8 +19,9 @@ Theke-Gerät ist sie für Touch vergrößert (Knöpfe mindestens 48 px).
 | Reservierungen anderer ändern oder stornieren | nur eigene: „Vorgänge“ → Vorgang → stornieren |
 | Entleiher anlegen, auch ohne Ausleihe | **Ausgabe → Entleiher → Neue Person anlegen**; „Person anlegen“ |
 | Mitgliedsausweis mit Entleiher verbinden | **Ausgabe → Entleiher** (Ausweis scannen, neue Person); „Mitgliedsausweis verbinden“ |
-| Sperren, jederzeit (mit Pflichtkommentar) | **Schaden melden**; **Rückgabe** mit Schaden; **Ausgabe → Unterschrift** („beschädigt“ in der Kurzkontrolle) |
+| Sperren, jederzeit (mit Pflichtkommentar) | **Schaden melden**; **Rückgabe** mit Schaden; **„Unsicher“** bei Ausgabe und Rückgabe; **Ausgabe → Unterschrift** („beschädigt“ oder „unsicher“ in der Kurzkontrolle) |
 | Ausleihen nacherfassen (Notbetrieb) | „Notbetrieb“ → nacherfassen (eigene) |
+| Inventur: Teile scannen, Ergebnis sehen | „Teile“ → **Inventur** (normale Ansicht, mit Kamera oder Handscanner), am Regal mit dem eigenen Handy |
 | Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen | „Prüfberichte“ |
 | An der Theke anmelden (QR-Code + PIN oder Passwort), dort höchstens Verleiher-Rechte | Anmeldeseite des Theke-Geräts: **QR-Karte per Kamera** (oder Handscanner) und PIN, oder Passwort |
 | Eigene PIN setzen, eigenen QR-Code drucken (Theke) | nur am PC: „Mein Konto“ (nicht in einer Sitzung per PIN, #126) |
@@ -39,10 +40,16 @@ Weitere Wege an der Theke:
   Gesperrt wird immer, auch wenn ein Foto scheitert. Der Kommentar bleibt Pflicht wie bisher.
 - **Geführte Kurzkontrolle** (#230): Sind für eine Art Punkte freigegeben, stehen sie vor der
   Unterschrift mit Bildern, je Art einmal. Jeder Punkt braucht eine Antwort; ein Knopf setzt die offenen
-  einer Art auf „in Ordnung“. „Beschädigt“ fragt nach dem Teil und sperrt nur dieses, der Rest geht
-  ohne es weiter. Für Teile ohne Punkte bleibt das Häkchen. Bei der
-  **Rückgabe** ebenso, aber nur für die Arten, die zurückkommen; „beschädigt“ verlangt dort ein Teil
-  dieser Art mit „Schaden“ und Grund.
+  einer Art auf „in Ordnung“. „Beschädigt“ und „unsicher“ (#234) fragen nach dem Teil und sperren nur
+  dieses, der Rest geht ohne es weiter. Für Teile ohne Punkte bleibt das Häkchen. Bei der
+  **Rückgabe** ebenso, aber nur für die Arten, die zurückkommen; „beschädigt“ und „unsicher“ verlangen dort
+  ein gesperrtes Teil dieser Art, also „Schaden“ mit Grund oder „Unsicher“ mit Satz.
+- **Unsicher** (#234): vor der Unterschrift an jedem Teil und bei der Rückgabe je Teil neben „Schaden“.
+  Wer zweifelt, schreibt einen Satz dazu (Pflicht), auf Wunsch mit Foto. Nur dieses Teil wird
+  gesperrt, mit dem Grund „unsicher, bitte ansehen“; die übrigen gehen normal raus oder zurück. Bei
+  einer Ausgabe läuft der Vorgang ohne das Teil weiter, eine Reservierung dafür bleibt stehen. Auf
+  Wunsch geht sofort eine Mail an die Sachkundigen (Schalter beim Admin, anfangs aus); gesperrt ist
+  das Teil auch, wenn sie scheitert.
 - **Tauschen** (#218): in „Teile“ zeigt der Knopf alle Teile, die für die Zeile frei sind, als
   Bilder; bei Gurten nur passende Größen, genau passende zuerst. Antippen übernimmt das Teil,
   „Abbrechen“ lässt die Zeile, wie sie ist. Der Server prüft das Teil dabei erneut. Von Hand

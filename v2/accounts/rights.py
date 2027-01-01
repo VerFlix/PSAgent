@@ -43,6 +43,8 @@ class Right(StrEnum):
     LINK_MEMBER_CARD = "link_member_card"
     CHANGE_MEMBER_CARD = "change_member_card"
     LOCK = "lock"
+    STOCKTAKE = "stocktake"
+    MANAGE_STOCKTAKE = "manage_stocktake"
     BACKFILL_LOANS = "backfill_loans"
     BACKFILL_INSPECTIONS = "backfill_inspections"
     MANAGE_PARTS = "manage_parts"
@@ -52,6 +54,7 @@ class Right(StrEnum):
     INSPECT = "inspect"
     DRAFT_QUICK_CHECKS = "draft_quick_checks"
     RELEASE_QUICK_CHECKS = "release_quick_checks"
+    CHECK_POINTS = "check_points"
     REPORTS = "reports"
     ERASE_PHOTO_FILE = "erase_photo_file"
     IMPORT_SEAL = "import_seal"
@@ -137,6 +140,8 @@ RIGHTS: dict[Right, Rule] = {
         "Verbindung zum Mitgliedsausweis lösen oder ändern", Role.TRAINER
     ),
     Right.LOCK: Rule("Sperren, jederzeit (mit Pflichtkommentar)", Role.LENDER),
+    Right.STOCKTAKE: Rule("Inventur: Teile scannen, Ergebnis sehen", Role.LENDER),
+    Right.MANAGE_STOCKTAKE: Rule("Inventur beginnen und beenden", Role.TRAINER),
     Right.BACKFILL_LOANS: Rule(
         "Ausleihen nacherfassen (Notbetrieb)",
         Role.LENDER,
@@ -177,6 +182,11 @@ RIGHTS: dict[Right, Rule] = {
     ),
     Right.RELEASE_QUICK_CHECKS: Rule(
         "Kurzkontrolle: Entwurf freigeben (neue Fassung)", Role.PPE_EXPERT, qualification=True
+    ),
+    Right.CHECK_POINTS: Rule(
+        "Prüfpunkte der PSA-Prüfung je Materialart und Modell pflegen",
+        Role.PPE_EXPERT,
+        qualification=True,
     ),
     Right.REPORTS: Rule(
         "Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen", Role.VIEWER

@@ -3,6 +3,7 @@
 {# `data-lock` und `data-result` zeigen dem Skript, ob sich der Stand seit den Eingaben geändert hat (#269). #}
 <form method="post" action="{% url 'inspections:round_result' round.pk part.pk %}" hx-post="{% url 'inspections:round_result' round.pk part.pk %}" hx-disinherit="hx-sync" enctype="multipart/form-data" hx-encoding="multipart/form-data" class="card result-form" data-part="{{ part.pk }}" data-lock="{{ lock.pk|default:'' }}" data-result="{{ result.pk|default:'' }}">
   {% csrf_token %}
+  {% if checks %}{% include "inspections/_checks.html" %}{% endif %}
   <fieldset class="choices">
     <legend>Ergebnis für {{ part.name }}</legend>
     {% for value, label, needs_comment in outcomes %}

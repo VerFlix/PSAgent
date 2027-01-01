@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from accounts.models import User
 from counter.cart import SESSION_KEY
+from inventory.lock_reasons import locked_ids
 from inventory.models import EventKind, Part, PartEvent
 from inventory.services import create_system
 from lending import guided_check
@@ -186,7 +187,7 @@ def test_queries_do_not_grow_with_the_number_of_parts(make_part: MakePart) -> No
         fresh = list(Part.objects.filter(pk__in=[part.pk for part in parts[:amount]]))
         with CaptureQueriesContext(connection) as captured:
             guided_check.for_parts(fresh)
-            guided_check.locked_ids(fresh)
+            locked_ids(fresh)
         return len(captured)
 
     assert queries(2) == queries(8)
@@ -415,3 +416,79 @@ def test_pc_reservation_keeps_the_damaged_part_back(
 
     states = dict(booking.loans.values_list("part", "status"))
     assert states == {good.pk: LoanStatus.LENT, bad.pk: LoanStatus.RESERVED}
+
+
+# --- Unsicher (#234) ---
+
+
+def unsure_lock(part: Part) -> str:
+    return PartEvent.objects.get(part=part, kind=EventKind.LOCKED).comment
+
+
+def test_service_refuses_unsure_answers(
+    lender: User, borrower: Borrower, make_part: MakePart
+) -> None:
+    version = release_check("G", "Testpunkt eins", "Testpunkt zwei")
+    answers = {version.pk: {0: "unsure", 1: "damaged"}}
+
+    with pytest.raises(LendingError, match="als beschädigt und unsicher beantwortet"):
+        issue(lender, borrower, make_part("DAV-HL-G-1"), answers=answers)
+
+
+def test_unsure_part_is_locked_and_leaves_the_checkout(
+    client_lender: Client, borrower: Borrower, make_part: MakePart
+) -> None:
+    belts, sets = release_check("G", "Testpunkt Nähte"), release_check("KS", "Testpunkt Dämpfer")
+    good, doubtful = make_part("DAV-HL-G-1"), make_part("DAV-HL-G-2")
+    set_ = make_part("DAV-HL-KS-1", designation="Klettersteigset")
+    at_signature(client_lender, borrower, good, doubtful, set_)
+    answers = {**check_answers(belts, answer="unsure"), **check_answers(sets)}
+
+    response = client_lender.post(SIGN, {**answers, "unsicher": f"{belts.pk}:{doubtful.pk}"})
+    page = response["Location"]
+    assert page.startswith(reverse("counter:checkout_unsure", args=[doubtful.pk]))
+    assert "Kurzkontrolle: Testpunkt Nähte" in client_lender.get(page).content.decode()
+    client_lender.post(page, {"comment": "Naht sieht anders aus"})
+
+    assert unsure_lock(doubtful) == "unsicher, bitte ansehen: Naht sieht anders aus"
+    assert not good.is_locked() and not set_.is_locked()
+    html = client_lender.get(SIGN).content.decode()
+    assert f'name="kontrolle-{sets.pk}-0" value="ok" checked' in html
+    assert 'value="unsure" checked' not in html
+
+
+def test_pc_locks_the_unsure_part_with_the_fixed_reason_and_mails(
+    client_lender: Client,
+    borrower: Borrower,
+    make_part: MakePart,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    told: list[PartEvent] = []
+    monkeypatch.setattr("inventory.unsure_mail._send", told.extend)
+    monkeypatch.setattr("inventory.unsure_mail.enabled", lambda: True)
+    version = release_check("G", "Testpunkt")
+    good, doubtful = make_part("DAV-HL-G-1"), make_part("DAV-HL-G-2")
+    data = pc_data(borrower, good, doubtful, **check_answers(version, answer="unsure"))
+    data["unsicher"] = f"{version.pk}:{doubtful.pk}"
+
+    response = client_lender.post(CHECKOUT_PC, data)
+    assert response.status_code == 400 and not doubtful.is_locked()
+    assert "was unsicher ist" in response.content.decode()
+    client_lender.post(CHECKOUT_PC, {**data, f"unsicher_grund-{version.pk}": "Naht anders"})
+
+    assert unsure_lock(doubtful) == (
+        "unsicher, bitte ansehen: Kurzkontrolle: Testpunkt: Naht anders"
+    )
+    assert [event.part for event in told] == [doubtful] and not good.is_locked()
+
+
+def test_first_button_of_the_form_never_locks(
+    client_lender: Client, borrower: Borrower, make_part: MakePart
+) -> None:
+    """Enter löst den ersten Knopf aus; der steht deshalb vor „… sperren“ und hat keinen Namen."""
+    release_check("G", "Testpunkt")
+    at_signature(client_lender, borrower, make_part("DAV-HL-G-1"))
+
+    page = client_lender.get(SIGN).content.decode()
+
+    assert page.index('class="default-submit"') < page.index('name="beschaedigt"')

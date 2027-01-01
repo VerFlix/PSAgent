@@ -40,6 +40,7 @@ APPS = (
     "lending",
     "counter",
     "emergency",
+    "stocktake",
     "legacy",
     "privacy",
 )

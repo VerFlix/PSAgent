@@ -9,6 +9,7 @@ from django.urls import reverse
 
 from accounts.models import User
 from inventory.models import EventKind, Part, PartEvent
+from inventory.services import record_event
 from lending.models import (
     Booking,
     Borrower,
@@ -109,11 +110,11 @@ def test_damaged_needs_a_locked_part_of_that_kind(
     with pytest.raises(LendingError, match="Klettergurt: als beschädigt beantwortet, aber kein"):
         give_back(lender, list(loans.values()), **values)
     with pytest.raises(LendingError, match="Klettergurt: als beschädigt beantwortet, aber kein"):
-        lock = {loans[set_.pk].pk}
-        give_back(lender, list(loans.values()), lock_comment="Test", lock=lock, **values)
+        locks = {loans[set_.pk].pk: "Test"}
+        give_back(lender, list(loans.values()), locks=locks, **values)
     assert not PartEvent.objects.filter(kind=EventKind.LOCKED).exists()
-    lock = {loans[bad.pk].pk}
-    give_back(lender, list(loans.values()), lock_comment="Test", lock=lock, **values)
+    locks = {loans[bad.pk].pk: "Test"}
+    give_back(lender, list(loans.values()), locks=locks, **values)
 
     assert [part.is_locked() for part in (good, bad, set_)] == [False, True, False]
     answers = dict(LoanQuickCheck.objects.values_list("event__loan__part", "answer"))
@@ -230,3 +231,106 @@ def test_pc_return_without_points_needs_the_tick(
     client_lender.post(pc_url(booking), {**data, "quick_check": "on"})
 
     assert returned().quick_check and not LoanQuickCheck.objects.exists()
+
+
+# --- Unsicher (#234) ---
+
+
+def test_unsure_at_the_counter_return(
+    client_lender: Client, lender: User, borrower: Borrower, make_part: MakePart
+) -> None:
+    good, doubtful = make_part("DAV-HL-G-1"), make_part("DAV-HL-G-2")
+    booking = lent(lender, borrower, good, doubtful)
+    version = release_check("G", "Testpunkt")
+    data = {
+        **SIGNED,
+        **check_answers(version, answer="unsure"),
+        "zurueck": [loan.pk for loan in booking.loans.all()],
+        "zuruecknehmen": "1",
+    }
+
+    response = client_lender.post(counter_url(booking), data)
+    assert response.status_code == 400
+    assert "als unsicher beantwortet, aber kein" in response.content.decode()
+    pk = booking.loans.get(part=doubtful).pk
+    data |= {"unsicher": [pk], f"unsicher-{pk}-comment": "Naht anders"}
+    client_lender.post(counter_url(booking), data)
+
+    assert PartEvent.objects.get(kind=EventKind.LOCKED).part == doubtful
+    answers = dict(LoanQuickCheck.objects.values_list("event__loan__part", "answer"))
+    assert answers == {good.pk: QuickCheckAnswer.OK, doubtful.pk: QuickCheckAnswer.UNSURE}
+
+
+def test_both_findings_are_kept_apart(
+    client_lender: Client, lender: User, borrower: Borrower, make_part: MakePart
+) -> None:
+    bad, doubtful = make_part("DAV-HL-G-1"), make_part("DAV-HL-G-2")
+    booking = lent(lender, borrower, bad, doubtful)
+    version = release_check("G", "Testpunkt eins", "Testpunkt zwei")
+    loans = {loan.part_id: loan.pk for loan in booking.loans.all()}
+
+    client_lender.post(
+        counter_url(booking),
+        {
+            **SIGNED,
+            f"kontrolle-{version.pk}-0": "damaged",
+            f"kontrolle-{version.pk}-1": "unsure",
+            "schaden": [loans[bad.pk]],
+            "schaden-reason": "Sturz belastet",
+            "unsicher": [loans[doubtful.pk]],
+            f"unsicher-{loans[doubtful.pk]}-comment": "Naht anders",
+            "zuruecknehmen": "1",
+        },
+    )
+
+    answers = dict(LoanQuickCheck.objects.values_list("event__loan__part", "answer"))
+    assert answers == {bad.pk: QuickCheckAnswer.DAMAGED, doubtful.pk: QuickCheckAnswer.UNSURE}
+
+
+def test_part_locked_before_the_return_needs_no_second_lock(
+    lender: User, borrower: Borrower, make_part: MakePart
+) -> None:
+    belt = make_part("DAV-HL-G-1")
+    loans = list(lent(lender, borrower, belt).loans.all())
+    record_event(belt, EventKind.LOCKED, actor=lender, comment="Rückruf (Test)")
+    version = release_check("G", "Testpunkt")
+
+    give_back(lender, loans, answers={version.pk: {0: "unsure"}})
+
+    assert PartEvent.objects.filter(kind=EventKind.LOCKED).count() == 1
+    assert LoanQuickCheck.objects.get().answer == QuickCheckAnswer.UNSURE
+
+
+def test_pc_return_uses_the_fixed_reason_for_unsure(
+    client_lender: Client,
+    lender: User,
+    borrower: Borrower,
+    make_part: MakePart,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    told: list[PartEvent] = []
+    monkeypatch.setattr("inventory.unsure_mail._send", told.extend)
+    monkeypatch.setattr("inventory.unsure_mail.enabled", lambda: True)
+    belt, other = make_part("DAV-HL-G-1"), make_part("ALT-17", designation="Karabiner")
+    booking = lent(lender, borrower, belt, other)
+    version = release_check("G", "Testpunkt")
+    loans = [loan.pk for loan in booking.loans.all()]
+
+    client_lender.post(
+        pc_url(booking),
+        {
+            **SIGNED,
+            **check_answers(version, answer="unsure"),
+            "ausleihe": loans,
+            "sperren": loans,
+            "lock_reason": "Naht anders",
+            "quick_check": "on",
+        },
+    )
+
+    comments = dict(PartEvent.objects.filter(kind=EventKind.LOCKED).values_list("part", "comment"))
+    assert comments == {
+        belt.pk: "unsicher, bitte ansehen: Naht anders",
+        other.pk: "Naht anders",
+    }
+    assert [event.part for event in told] == [belt]
