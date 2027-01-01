@@ -104,6 +104,18 @@ N_LOANS = 18
 N_LOCKS = 4
 N_REPORTS = 4
 
+# Übungsinstanz (#226): mehr Teile, und EIs wie im Verein, damit die Theke die Art erkennt. Das
+# eigene Präfix (dort PSAGENT_EI_PREFIX) schließt Verwechslungen mit echten Teilen aus.
+TRAINING_EI_PREFIX = "UEB-"
+N_TRAINING_PRODUCTS = 60
+TRAINING_CODES = {
+    "Klettergurt": "G",
+    "Klettersteigset": "KS",
+    "Kletterhelm": "H",
+    "Kletterseil 50 m": "S",
+    "Expressschlinge": "EX",
+}
+
 Row = dict[str, object]
 
 
@@ -135,11 +147,15 @@ class _World:
 class _Builder:
     """Baut die künstlichen Daten. Jeder Zufall kommt aus einem Generator mit Startwert."""
 
-    def __init__(self, seed: int, reference_date: date, edge_cases: bool) -> None:
+    def __init__(
+        self, seed: int, reference_date: date, edge_cases: bool, training: bool = False
+    ) -> None:
         # Zufall nur für Testdaten, keine Kryptografie.
         self.rng = random.Random(seed)  # noqa: S311
         self.today = reference_date
         self.edge_cases = edge_cases
+        self.training = training
+        self._code_numbers = dict.fromkeys(TRAINING_CODES.values(), 0)
         self.world = _World()
         self._next_part_id = 1
         self._next_lock_id = 1
@@ -202,6 +218,14 @@ class _Builder:
             row["last_psa_durchgefallen_am"] = self.timestamp(last_check - timedelta(days=30))
         return row
 
+    def training_ei(self, kind: str) -> str:
+        """In der Übung eine EI mit Art-Kürzel wie `UEB-KS-3`, sonst leer."""
+        code = TRAINING_CODES.get(kind)
+        if not self.training or code is None:
+            return ""
+        self._code_numbers[code] += 1
+        return f"{TRAINING_EI_PREFIX}{code}-{self._code_numbers[code]}"
+
     def component(self, kind: str, en: str, ei: str) -> Row:
         # Kauf und erster Einsatz liegen vor dem Stichtag, hergestellt im Kaufjahr oder davor.
         bought = self.day(-self.rng.randint(60, 8 * 365))
@@ -214,7 +238,7 @@ class _Builder:
             "herstellungsjahr": str(bought.year - self.rng.randint(0, 1)),
             "kaufdatum": bought.isoformat(),
             "datum_einsatz": first_use.isoformat(),
-            "einzelidentifikation": ei,
+            "einzelidentifikation": self.training_ei(kind) or ei,
             "seriennummer": f"SN-TEST-{self.rng.randint(10000, 99999)}",
         }
 
@@ -404,12 +428,14 @@ class _Builder:
     # --- Aufbau ---
 
     def build(self) -> _World:
-        for number in range(1, N_PRODUCTS + 1):
+        for number in range(1, (N_TRAINING_PRODUCTS if self.training else N_PRODUCTS) + 1):
             self.add_product(f"TST-{number:04d}")
         for number in range(1, N_SYSTEMS + 1):
             self.add_system(number)
         if self.edge_cases:
             self.add_master_data_edge_cases()
+        if self.training:
+            self.add_training_scenario()
 
         for _ in range(N_LOCKS):
             item_type, item = self.random_item()
@@ -490,6 +516,25 @@ class _Builder:
         for part in self.world.system_parts:
             if part["system_id"] == system["id"]:
                 part["einzelidentifikation"] = ""
+
+    def add_training_scenario(self) -> None:
+        """Was die Übungsaufgaben (`training/tasks.py`) am Stichtag brauchen."""
+        # Die ersten fünf Produkte gehören den Randfällen der Ausleihen.
+        free = iter(self.world.products[5:N_TRAINING_PRODUCTS])
+        wanted = ("Klettersteigset", "Klettergurt", "Kletterhelm")
+        via_ferrata, harness, helmet = (
+            next(p for p in free if p["produktbezeichnung"] == kind) for kind in wanted
+        )
+        for item in (via_ferrata, harness, helmet):
+            item.update(keine_psa=0, naechste_pruefung_am=self.day(200).isoformat())
+        # Heute zurück; heute abzuholen
+        self.add_loan("product", via_ferrata, start=-2, days=2, status="lent")
+        for item in (harness, helmet):
+            self.add_loan("product", item, start=0, days=3, status="reserved")
+        # Noch nie geprüft; gesperrt
+        new, locked = next(free), next(free)
+        new.update(keine_psa=0, naechste_pruefung_am=None)
+        self.add_lock("product", locked, still_locked=True)
 
     def add_loan_edge_cases(self) -> None:
         product = self.world.products[0]
@@ -638,11 +683,13 @@ def build_legacy_db(
     *,
     edge_cases: bool = True,
     reference_date: date = DEFAULT_REFERENCE_DATE,
+    training: bool = False,
 ) -> GeneratedLegacyData:
     """Erzeugt eine künstliche Altsystem-Datenbank der angegebenen Schema-Variante.
 
     `target_dir` wird bei Bedarf angelegt. Liegen dort schon `psa.db`, `psa_archiv.db` oder
     ein Ordner `GAL/`, bricht die Funktion mit FileExistsError ab und schreibt nichts.
+    `training` erzeugt den Bestand der Übungsinstanz (#226).
     """
     schema = VARIANTS[variant] if isinstance(variant, str) else variant
     main_db = target_dir / MAIN_DB_NAME
@@ -655,7 +702,7 @@ def build_legacy_db(
             "Der Generator überschreibt nichts; bitte einen leeren Ordner angeben."
         )
 
-    builder = _Builder(seed, reference_date, edge_cases)
+    builder = _Builder(seed, reference_date, edge_cases, training)
     world = builder.build()
     if schema.has_archive:
         builder.remove_archived_from_main()

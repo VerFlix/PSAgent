@@ -29,6 +29,9 @@ class Command(BaseCommand):
             "--ohne-randfaelle", action="store_true", help="nur saubere Daten, keine Randfälle"
         )
         parser.add_argument(
+            "--uebung", action="store_true", help="Bestand der Übungsinstanz (#226), EIs mit UEB-"
+        )
+        parser.add_argument(
             "--liste", action="store_true", help="verfügbare Schema-Varianten anzeigen"
         )
 
@@ -57,6 +60,7 @@ class Command(BaseCommand):
                 options["seed"],
                 edge_cases=not options["ohne_randfaelle"],
                 reference_date=reference_date,
+                training=options["uebung"],
             )
         except FileExistsError as error:
             raise CommandError(str(error)) from error
