@@ -1,0 +1,32 @@
+{# Kurzkontrolle (#230): je Art ein Kasten mit Punkten und Bildern, für Teile ohne Punkte das Häkchen. #}
+{# Braucht `check_blocks`, `show_tick`, `tick_parts` (lending.guided_check.context), `field` (das Häkchen) und `step` („checkout“ oder „return“), an der Theke `at_counter` und `big`. Skripte: kurzkontrolle.js, foto.js. #}
+{% for block in check_blocks %}{% with version=block.version %}
+<fieldset class="quick-check" data-quick-check>
+  <legend>Kurzkontrolle {{ version.label }}: {{ block.parts|length }} Teil{{ block.parts|length|pluralize:"e" }}</legend>
+  <p class="hint">{% if block.parts|length > 1 %}Jeden Punkt an allen Teilen ansehen und einmal antworten: {% endif %}{% for part in block.parts %}{% include "inventory/_eis.html" with part=part only %}{% if not forloop.last %}; {% endif %}{% endfor %}</p>
+  {% for point in block.points %}
+  <div class="check-point" role="group" aria-labelledby="{{ point.name }}">
+    <p id="{{ point.name }}"><strong>{{ point.text }}</strong></p>
+    {% if point.good or point.bad %}<div class="check-images">{% if point.good %}{% include "lending/_quick_check_image.html" with image=point.good side="good" text=point.text only %}{% endif %}{% if point.bad %}{% include "lending/_quick_check_image.html" with image=point.bad side="bad" text=point.text only %}{% endif %}</div>{% endif %}
+    <div class="check-answers">
+      <label class="check big"><input type="radio" name="{{ point.name }}" value="ok"{% if point.answer == "ok" %} checked{% endif %}> in Ordnung</label>
+      <label class="check big"><input type="radio" name="{{ point.name }}" value="damaged"{% if point.answer == "damaged" %} checked{% endif %}> beschädigt</label>
+    </div>
+  </div>
+  {% endfor %}
+  <p><button type="button" data-check-all>{% if block.parts|length > 1 %}Alle Punkte bei allen Teilen in Ordnung{% else %}Alle Punkte in Ordnung{% endif %}</button></p>
+  <div class="check-damaged">
+    {% if step == "checkout" %}
+    <p><strong>Welches Teil ist beschädigt?</strong> Nur dieses wird gesperrt, der Rest geht ohne es weiter.</p>
+    {% if not at_counter %}<label for="schaden_grund-{{ version.pk }}">Was ist beschädigt?</label>
+    <input id="schaden_grund-{{ version.pk }}" name="schaden_grund-{{ version.pk }}" maxlength="500" autocomplete="off">
+    <p class="hint">Steht im Sperrkommentar. Bitte keine Namen von Personen.</p>{% endif %}
+    <p class="check-parts">{% for part in block.parts %}<button type="submit" name="beschaedigt" value="{{ version.pk }}:{{ part.pk }}" formnovalidate>{% include "inventory/_eis.html" with part=part only %} sperren</button>{% endfor %}</p>
+    {% endif %}
+  </div>
+</fieldset>
+{% endwith %}{% endfor %}
+{% if show_tick %}
+<label class="check{% if big %} big{% endif %}">{{ field }} {{ field.label }}{% if tick_parts %} ({% for part in tick_parts %}{% include "inventory/_eis.html" with part=part only %}{% if not forloop.last %}; {% endif %}{% endfor %}){% endif %}</label>
+{% for error in field.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+{% endif %}

@@ -50,6 +50,8 @@ class Right(StrEnum):
     PPE_DOCUMENTS = "ppe_documents"
     EXPORT_PERSONAL = "export_personal"
     INSPECT = "inspect"
+    DRAFT_QUICK_CHECKS = "draft_quick_checks"
+    RELEASE_QUICK_CHECKS = "release_quick_checks"
     REPORTS = "reports"
     ERASE_PHOTO_FILE = "erase_photo_file"
     IMPORT_SEAL = "import_seal"
@@ -169,6 +171,12 @@ RIGHTS: dict[Right, Rule] = {
         "Prüfungsrunde, entsperren, aussondern, nächste Prüfung setzen",
         Role.PPE_EXPERT,
         qualification=True,
+    ),
+    Right.DRAFT_QUICK_CHECKS: Rule(
+        "Kurzkontrolle: Punkte und Bilder je Materialart entwerfen", Role.TRAINER
+    ),
+    Right.RELEASE_QUICK_CHECKS: Rule(
+        "Kurzkontrolle: Entwurf freigeben (neue Fassung)", Role.PPE_EXPERT, qualification=True
     ),
     Right.REPORTS: Rule(
         "Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen", Role.VIEWER

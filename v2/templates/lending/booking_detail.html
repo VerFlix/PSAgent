@@ -50,8 +50,8 @@
         <td>{{ event.get_kind_display }}<br><span class="hint">{{ event.at|date:"d.m.Y H:i" }}</span></td>
         <td>{% if event.actor %}{{ event.actor.get_full_name|default:event.actor.username }}{% else %}{{ event.actor_name|default:"Altsystem" }}{% endif %}</td>
         <td>
-          {% if event.kind == "checked_out" %}Kurzkontrolle: {{ event.quick_check|yesno:"ja,nein" }} · GAL bereitgestellt: {{ event.gal_provided|yesno:"ja,nein" }}{% if event.self_issued %} · Selbstausleihe{% endif %}{% endif %}
-          {% if event.kind == "returned" %}Kurzprüfung: {{ event.quick_check|yesno:"ja,nein" }}{% endif %}
+          {% if event.kind == "checked_out" %}Kurzkontrolle: {{ event.quick_check|yesno:"ja,nein" }}{% include "lending/_event_checks.html" %} · GAL bereitgestellt: {{ event.gal_provided|yesno:"ja,nein" }}{% if event.self_issued %} · Selbstausleihe{% endif %}{% endif %}
+          {% if event.kind == "returned" %}Kurzprüfung: {{ event.quick_check|yesno:"ja,nein" }}{% include "lending/_event_checks.html" %}{% endif %}
           {% if event.comment %}<br>{{ event.comment }}{% endif %}
         </td>
         <td>{% include "lending/_signature.html" %}</td>

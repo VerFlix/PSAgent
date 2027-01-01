@@ -905,3 +905,22 @@ kbd { padding: 0 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem; 
   .series select { padding-inline: 0.4rem 0; }
   .series label { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; margin: 0; }
 }
+
+/* Kurzkontrolle (#230): Bilder „so ist es gut“ und „so nicht“ nebeneinander */
+.check-points { padding-left: 1.5rem; }
+.check-points > li { margin-bottom: 1rem; }
+.check-points p { margin: 0 0 0.5rem; font-weight: 700; overflow-wrap: anywhere; }
+.check-images { display: grid; grid-template-columns: repeat(2, minmax(0, 14rem)); gap: 0.75rem; }
+.check-image { margin: 0; }
+.check-image > button { display: block; width: 100%; margin: 0; padding: 0; overflow: hidden; border: 3px solid var(--ok); border-radius: 0.5rem; background: var(--photo-bg); }
+.check-image.bad > button { border-color: var(--danger); }
+.check-image > button img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+.check-image figcaption { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.25rem; color: var(--ok); font-weight: 700; }
+.check-image.bad figcaption { color: var(--danger); }
+.quick-check .check-point + .check-point { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.check-point > p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+.check-answers { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.check-parts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.check-damaged { padding: 0.5rem 1rem; border-radius: 0.5rem; background: var(--danger-bg); }
+/* Erst mit der Antwort „beschädigt“; ein Browser ohne :has() zeigt es immer. */
+@supports selector(:has(a)) { .quick-check:not(:has([value="damaged"]:checked)) > .check-damaged { display: none; } }

@@ -1,0 +1,1 @@
+{% for check in event.checks.all %}{% if forloop.first %} ({% endif %}{{ check.version.label }}, Fassung {{ check.version.number }}{% if check.answer != "ok" %}: {{ check.get_answer_display }}{% endif %}{% if forloop.last %}){% else %}; {% endif %}{% endfor %}
