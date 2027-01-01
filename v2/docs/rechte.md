@@ -17,6 +17,8 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | Mitgliedsausweis mit Entleiher verbinden | ✓ | ✓ | ✓ | ✓ | – |
 | Verbindung zum Mitgliedsausweis lösen oder ändern | ✓ | ✓ | ✓ | – | – |
 | Sperren, jederzeit (mit Pflichtkommentar) | ✓ | ✓ | ✓ | ✓ | – |
+| Inventur: Teile scannen, Ergebnis sehen | ✓ | ✓ | ✓ | ✓ | – |
+| Inventur beginnen und beenden | ✓ | ✓ | ✓ | – | – |
 | Ausleihen nacherfassen (Notbetrieb) | ✓ | ✓ | eigene | eigene | – |
 | Prüfprotokolle nacherfassen (Notbetrieb) | ✓, nur mit Sachkunde | eigene, nur mit Sachkunde | – | – | – |
 | Teile anlegen, Beschreibung, Fotos und GAL pflegen, Einsatzdokumentation erzeugen | ✓ | ✓ | ✓ | – | – |
@@ -133,6 +135,9 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Änderung mit dem YubiKey, nur angehängt (`ExtensionLimit`). Jede Verlängerung ist ein
   angehängter Eintrag in der Hash-Kette (`LoanExtension`); der Zeitraum der Ausleihe ändert sich
   nur so.
+- Inventur (#227, Felix, 01.01.2027): Scannen und Ergebnis ab Verleiher, beginnen und beenden ab
+  Trainer/Materialwart. Ein Scan ändert am Teil nichts; die Größe trägt weiter erst
+  Trainer/Materialwart nach. Das Ergebnis nennt, wer gescannt hat, aber nie Entleiher.
 - Löschsperre (Felix, 17.10.2026): Admin und PSA-Sachkundige, für einen konkreten Schadensfall
   oder Rechtsstreit, mit Pflichtgrund; Setzen und Aufheben werden nur angehängt.
 - Eine Reservierung ausgeben, die jemand anderes angelegt hat, ist Verleihen, kein Ändern.
