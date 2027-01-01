@@ -6,7 +6,9 @@ Festlegung (Felix, 31.10. und 03.11.2026):
   (Kurzprüfung, Name, Unterschrift; Parität 17). Ein Schaden sperrt das Teil; dafür reicht der
   angetippte Grund, bei „Sonstiges“ braucht es einen Kommentar.
 - Schaden melden: Teil wählen, Grund und Pflichtkommentar, sperren (jede Rolle ab Verleiher).
-- In beiden Fällen auf Wunsch ein Foto vom Schaden (#220). Die Sperre hängt nie daran: Scheitert
+- Unsicher (#234): sperrt nur dieses Teil mit dem festen Grund „unsicher, bitte ansehen“ und einem
+  Pflichtsatz; die übrigen sind normal zurück. Bei der Ausgabe: `counter.unsure`.
+- In allen Fällen auf Wunsch ein Foto vom Schaden (#220). Die Sperre hängt nie daran: Scheitert
   ein Foto, ist das Teil trotzdem gesperrt und es gibt nur eine Meldung.
 - Keine neue Fachlogik: `lending.services.return_loans` und `inventory.services.record_event`.
   Nach jedem Vorgang meldet das Vereinsgerät ab.
@@ -25,10 +27,11 @@ from accounts.rights import Right, has_right, requires
 from core.photo_files import MAX_PHOTOS
 from counter import kinds, stock
 from counter.damage import DamageError, lock_comment
-from counter.forms import DamageForm, ReturnDamageForm
+from counter.forms import DamageForm, ReturnDamageForm, UnsureForm
 from counter.views import _actor, _int, finish
 from inventory import damage_photos
 from inventory.damage_photo_views import take_uploads
+from inventory.lock_reasons import FixedReason, lock_text, locked_ids
 from inventory.models import EventKind, Part
 from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, InventoryError, record_event
@@ -152,25 +155,33 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method == "POST":
         damaged = _ids(post, "schaden", allowed)
         # Ein beschädigtes Teil liegt auf dem Tresen: „Schaden“ heißt auch „zurück“.
-        back = _ids(post, "zurueck", allowed) | damaged
+        unsure = _ids(post, "unsicher", allowed)
+        back = _ids(post, "zurueck", allowed) | damaged | unsure
         form = ReturnForm(post) if "zuruecknehmen" in post else None
         damage = ReturnDamageForm(post)
     else:
         start = _int(request.GET, "teil")
         back = {start} if start in allowed else set()
-        damaged = set()
+        damaged = unsure = set()
         form = None
         damage = ReturnDamageForm()
     # Ohne JavaScript oder bei laufendem Hochladen kommen die Fotos mit dem Formular.
     photo_errors = {
-        loan.part_id: take_uploads(request, loan.part) for loan in lent if loan.pk in damaged
+        loan.part_id: take_uploads(request, loan.part)
+        for loan in lent
+        if loan.pk in damaged | unsure
     }
     if request.method == "POST" and form is None:
         problem = _mark(post, lent, back)
     signer = booking.borrower.display_name
-    if form is not None and form.is_valid() and damage.is_valid():
+    sentences = {loan.pk: _sentence(post, loan, form is not None, unsure) for loan in lent}
+    unclear = all([sentences[pk].is_valid() for pk in unsure])
+    if form is not None and not unclear:
+        problem = "Bitte bei „Unsicher“ in einem Satz schreiben, was unklar ist."
+    if form is not None and form.is_valid() and damage.is_valid() and unclear:
         try:
-            return _take_back(request, booking, lent, back, damaged, form, damage, photo_errors)
+            locks = _locks(damaged, {pk: sentences[pk] for pk in unsure}, damage)
+            return _take_back(request, booking, lent, back, locks, form, photo_errors)
         except (LendingError, DamageError) as error:
             problem = str(error)
     shown = form or ReturnForm(
@@ -183,6 +194,7 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
     )
     photos = photos_for(loan.part for loan in lent)
     drafts = damage_photos.drafts(_actor(request), [loan.part for loan in lent])
+    locked = locked_ids(loan.part for loan in lent)
     context = {
         "booking": booking,
         "borrower": signer,
@@ -192,12 +204,15 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
                 "photo": photos.get(loan.part_id),
                 "drafts": drafts.get(loan.part_id, []),
                 "photo_errors": photo_errors.get(loan.part_id, []),
+                "sentence": sentences[loan.pk],
+                "locked": loan.part_id in locked,
             }
             for loan in lent
         ],
         "max_photos": MAX_PHOTOS,
         "back": back,
         "damaged": damaged,
+        "unsure": unsure,
         "today": services.today(),
         "form": shown,
         "damage": damage,
@@ -209,29 +224,47 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
     return render(request, "counter/return_booking.html", context, status=status)
 
 
-def _take_back(
-    request: HttpRequest,
-    booking: Booking,
-    lent: list[Loan],
-    back: set[int],
-    damaged: set[int],
-    form: ReturnForm,
-    damage: DamageForm,
-    photo_errors: dict[int, list[str]],
-) -> HttpResponse:
-    chosen = [loan for loan in lent if loan.pk in back]
-    if not chosen:
-        raise LendingError("Bitte mindestens ein zurückgegebenes Teil ankreuzen oder scannen.")
-    lock = damaged & back
-    data, comment = damage.cleaned_data, None
-    if lock:
+def _sentence(post: QueryDict, loan: Loan, submitted: bool, unsure: set[int]) -> UnsureForm:
+    """Der Satz zu diesem Teil; geprüft wird er nur beim Zurücknehmen und mit „Unsicher“."""
+    prefix = f"unsicher-{loan.pk}"
+    if submitted and loan.pk in unsure:
+        return UnsureForm(post, prefix=prefix)
+    return UnsureForm(prefix=prefix, initial={"comment": post.get(f"{prefix}-comment", "")})
+
+
+def _locks(damaged: set[int], unsure: dict[int, UnsureForm], damage: DamageForm) -> dict[int, str]:
+    """Welche Ausleihen gesperrt werden, je mit ihrem Sperrkommentar."""
+    if damaged & unsure.keys():
+        raise DamageError("Bitte je Teil nur „Schaden“ oder „Unsicher“ ankreuzen, nicht beides.")
+    locks = {
+        pk: lock_text(FixedReason.UNSURE, form.cleaned_data["comment"])
+        for pk, form in unsure.items()
+    }
+    data = damage.cleaned_data
+    if damaged:
         comment = lock_comment(data["reason"], data["comment"], comment_required=False)
+        locks |= dict.fromkeys(damaged, comment)
     elif data["reason"] or data["comment"].strip():
         raise DamageError(
             "Grund oder Beschreibung eines Schadens angegeben, aber bei keinem Teil „Schaden“ "
             "angekreuzt. Bitte das beschädigte Teil ankreuzen oder „kein Schaden“ wählen und die "
             "Beschreibung leeren."
         )
+    return locks
+
+
+def _take_back(
+    request: HttpRequest,
+    booking: Booking,
+    lent: list[Loan],
+    back: set[int],
+    locks: dict[int, str],
+    form: ReturnForm,
+    photo_errors: dict[int, list[str]],
+) -> HttpResponse:
+    chosen = [loan for loan in lent if loan.pk in back]
+    if not chosen:
+        raise LendingError("Bitte mindestens ein zurückgegebenes Teil ankreuzen oder scannen.")
     services.return_loans(
         chosen,
         actor=_actor(request),
@@ -239,20 +272,23 @@ def _take_back(
         signature=form.cleaned_data["signature"],
         signer_name=form.cleaned_data["signer_name"],
         comment=form.cleaned_data["comment"],
-        lock_comment=comment,
-        lock=lock,
+        locks=locks,
     )
     count = len(chosen)
     text = f"Zurückgenommen: {count} Teil{'e' if count != 1 else ''}"
-    if lock:
-        text += f", davon {len(lock)} gesperrt. {LOCK_STORAGE}"
+    if locks:
+        text += f", davon {len(locks)} gesperrt. {LOCK_STORAGE}"
     else:
         text += "."
     receipt = ReceiptKind.RETURN if form.cleaned_data["receipt"] else None
     actor = _actor(request)
     problems = [error for errors in photo_errors.values() for error in errors]
-    problems += [damage_photos.attach(loan.part, actor=actor) for loan in chosen if loan.pk in lock]
-    damage_photos.discard_drafts([loan.part for loan in chosen if loan.pk not in lock], actor=actor)
+    problems += [
+        damage_photos.attach(loan.part, actor=actor) for loan in chosen if loan.pk in locks
+    ]
+    damage_photos.discard_drafts(
+        [loan.part for loan in chosen if loan.pk not in locks], actor=actor
+    )
     return finish(request, text, booking=booking, receipt=receipt, note=_photo_note(problems))
 
 
