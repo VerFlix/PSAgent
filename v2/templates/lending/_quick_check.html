@@ -3,7 +3,7 @@
 {% for block in check_blocks %}{% with version=block.version %}
 <fieldset class="quick-check" data-quick-check>
   <legend>Kurzkontrolle {{ version.label }}: {{ block.parts|length }} Teil{{ block.parts|length|pluralize:"e" }}</legend>
-  <p class="hint">{% if block.parts|length > 1 %}Jeden Punkt an allen Teilen ansehen und einmal antworten: {% endif %}{% for part in block.parts %}{% include "inventory/_eis.html" with part=part only %}{% if not forloop.last %}; {% endif %}{% endfor %}</p>
+  <p class="hint">{% if step == "return" and check_total > 1 %}Nur nötig, wenn ein Teil dieser Art zurückkommt: {% elif block.parts|length > 1 %}Jeden Punkt an allen Teilen ansehen und einmal antworten: {% endif %}{% for part in block.parts %}{% include "inventory/_eis.html" with part=part only %}{% if not forloop.last %}; {% endif %}{% endfor %}</p>
   {% for point in block.points %}
   <div class="check-point" role="group" aria-labelledby="{{ point.name }}">
     <p id="{{ point.name }}"><strong>{{ point.text }}</strong></p>
@@ -14,7 +14,7 @@
     </div>
   </div>
   {% endfor %}
-  <p><button type="button" data-check-all>{% if block.parts|length > 1 %}Alle Punkte bei allen Teilen in Ordnung{% else %}Alle Punkte in Ordnung{% endif %}</button></p>
+  <p><button type="button" data-check-all>{% if step == "checkout" and block.parts|length > 1 %}Alle Punkte bei allen Teilen in Ordnung{% else %}Alle Punkte in Ordnung{% endif %}</button></p>
   <div class="check-damaged">
     {% if step == "checkout" %}
     <p><strong>Welches Teil ist beschädigt?</strong> Nur dieses wird gesperrt, der Rest geht ohne es weiter.</p>
@@ -22,6 +22,10 @@
     <input id="schaden_grund-{{ version.pk }}" name="schaden_grund-{{ version.pk }}" maxlength="500" autocomplete="off">
     <p class="hint">Steht im Sperrkommentar. Bitte keine Namen von Personen.</p>{% endif %}
     <p class="check-parts">{% for part in block.parts %}<button type="submit" name="beschaedigt" value="{{ version.pk }}:{{ part.pk }}" formnovalidate>{% include "inventory/_eis.html" with part=part only %} sperren</button>{% endfor %}</p>
+    {% elif at_counter %}
+    <p><strong>Welches Teil ist beschädigt?</strong> Bitte oben beim Teil „Schaden“ ankreuzen und den Grund wählen. Nur dieses wird gesperrt.</p>
+    {% else %}
+    <p><strong>Welches Teil ist beschädigt?</strong> Bitte oben beim Teil „sperren“ ankreuzen und den Grund angeben. Nur dieses wird gesperrt.</p>
     {% endif %}
   </div>
 </fieldset>

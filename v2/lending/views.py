@@ -709,17 +709,23 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
         messages.error(request, "In diesem Vorgang ist nichts ausgeliehen.")
         return redirect("lending:booking_detail", pk=booking.pk)
     data = request.POST if request.method == "POST" else None
-    form = ReturnForm(data, initial={"signer_name": booking.borrower.display_name})
+    chosen = _selected(request, loans, LoanStatus.LENT) if data is not None else lent
+    answers = guided_check.read(request.POST.items())
+    form = ReturnForm(
+        data,
+        initial={"signer_name": booking.borrower.display_name},
+        tick=guided_check.for_parts([loan.part for loan in chosen]).needs_tick,
+    )
     context: dict[str, Any] = {
         "booking": booking,
         "lent": lent,
         "chosen": {loan.pk for loan in lent},
         "locked": set(),
         "form": form,
+        **guided_check.context(guided_check.for_parts([loan.part for loan in lent], answers)),
     }
     if request.method == "GET":
         return render(request, "lending/booking_return.html", context)
-    chosen = _selected(request, loans, LoanStatus.LENT)
     marked = {value for value in request.POST.getlist("sperren") if value.isdigit()}
     lock = {loan.pk for loan in lent if str(loan.pk) in marked}
     context.update(chosen={loan.pk for loan in chosen}, locked=lock)
@@ -746,7 +752,8 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
         services.return_loans(
             chosen,
             actor=_actor(request),
-            quick_check=True,
+            quick_check=form.cleaned_data["quick_check"],
+            answers=answers,
             signature=form.cleaned_data["signature"],
             signer_name=form.cleaned_data["signer_name"],
             comment=form.cleaned_data["comment"],

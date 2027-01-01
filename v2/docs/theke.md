@@ -40,7 +40,9 @@ Weitere Wege an der Theke:
 - **Geführte Kurzkontrolle** (#230): Sind für eine Art Punkte freigegeben, stehen sie vor der
   Unterschrift mit Bildern, je Art einmal. Jeder Punkt braucht eine Antwort; ein Knopf setzt die offenen
   einer Art auf „in Ordnung“. „Beschädigt“ fragt nach dem Teil und sperrt nur dieses, der Rest geht
-  ohne es weiter. Für Teile ohne Punkte bleibt das Häkchen.
+  ohne es weiter. Für Teile ohne Punkte bleibt das Häkchen. Bei der
+  **Rückgabe** ebenso, aber nur für die Arten, die zurückkommen; „beschädigt“ verlangt dort ein Teil
+  dieser Art mit „Schaden“ und Grund.
 - **Tauschen** (#218): in „Teile“ zeigt der Knopf alle Teile, die für die Zeile frei sind, als
   Bilder; bei Gurten nur passende Größen, genau passende zuerst. Antippen übernimmt das Teil,
   „Abbrechen“ lässt die Zeile, wie sie ist. Der Server prüft das Teil dabei erneut. Von Hand

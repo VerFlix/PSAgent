@@ -27,8 +27,7 @@
   <p><button type="submit" name="alle" value="1">Alle zurück</button></p>
   {% include "counter/_damage_fields.html" with legend="Bei Schaden: Grund (das Teil wird gesperrt)" hint="Der Grund reicht; bei „Sonstiges“ bitte kurz beschreiben." %}
   {% with field=form.comment %}{% include "inventory/_field.html" %}{% endwith %}
-  <label class="check big">{{ form.quick_check }} {{ form.quick_check.label }}</label>
-  {% for error in form.quick_check.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+  {% include "lending/_quick_check.html" with field=form.quick_check step="return" at_counter=True big=True %}
   <label class="check big">{{ form.receipt }} {{ form.receipt.label }}</label>
   {% with field=form.signer_name %}{% include "inventory/_field.html" %}{% endwith %}
   <p id="signature-label">Unterschrift</p>
@@ -44,4 +43,5 @@
 <script src="{% static 'vendor/jsQR-1.4.0.js' %}" defer></script>
 <script src="{% static 'js/theke.js' %}" defer></script>
 <script src="{% static 'js/signature.js' %}" defer></script>
+<script src="{% static 'js/kurzkontrolle.js' %}" defer></script>
 {% endblock %}

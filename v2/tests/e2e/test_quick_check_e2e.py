@@ -1,11 +1,15 @@
 """Ende-zu-Ende: geführte Kurzkontrolle (#230). Nur künstliche Punkte und einfarbige Bilder."""
 
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 from playwright.sync_api import Locator, Page, expect
 
 from accounts.models import Role
-from inventory.models import EventKind, PartEvent
-from lending.models import Loan, LoanQuickCheck, LoanStatus
+from inventory.models import EventKind, Part, PartEvent
+from lending.models import Booking, Loan, LoanQuickCheck, LoanStatus
+from lending.services import lend
 from tests.e2e.conftest import assert_fits_width, sign_in
 from tests.e2e.test_theke_e2e import (
     TABLET,
@@ -124,3 +128,66 @@ def test_checkout_at_the_pc_and_on_the_phone(device_page: Page, site: str) -> No
     expect(page.get_by_text("Ausgegeben: 1 Teil(e).")).to_be_visible()
     expect(page.get_by_text("Klettergurt, Fassung 1")).to_be_visible()
     assert Loan.objects.get().part == good
+
+
+def lent_parts() -> tuple[Booking, Part, Part]:
+    """Gurt und Klettersteigset ausgegeben, danach kamen die Punkte."""
+    belt = ready_part("DAV-HL-G-1", "Klettergurt")
+    lanyard = ready_part("DAV-HL-KS-1", "Klettersteigset")
+    today = timezone.localdate()
+    booking = lend(
+        known_borrower(),
+        [belt, lanyard],
+        today,
+        today + timedelta(days=2),
+        actor=None,
+        quick_check=True,
+        gal_provided=True,
+        signature=[[[10, 10], [20, 20]]],
+        signer_name="Kim Beispiel",
+    )
+    release_check("G", "Testpunkt Nähte", pictures=True)
+    release_check("KS", "Testpunkt Dämpfer")
+    return booking, belt, lanyard
+
+
+def test_counter_return_with_damage(page: Page, site: str) -> None:
+    page.set_viewport_size(TABLET)
+    use_theke_device(page, site)
+    sign_in(page, site, Role.LENDER)
+    booking, belt, lanyard = lent_parts()
+
+    page.goto(f"{site}/theke/rueckgabe/{booking.pk}/")
+    page.get_by_role("button", name="Alle zurück").click()
+    answer(block(page, "Klettergurt"), "Testpunkt Nähte", "beschädigt")
+    hint = block(page, "Klettergurt").get_by_text("Bitte oben beim Teil „Schaden“ ankreuzen")
+    expect(hint).to_be_visible()
+    block(page, "Klettersteigset").get_by_role("button", name="Alle Punkte in Ordnung").click()
+    assert_fits_width(page)
+    sign(page)
+    page.get_by_role("button", name="Zurücknehmen").click()
+    expect(page.get_by_text("als beschädigt beantwortet, aber kein")).to_be_visible()
+    page.get_by_label("Schaden an DAV-HL-G-1").check()
+    page.get_by_label("Sichtbarer Schaden").check()
+    page.get_by_role("button", name="Zurücknehmen").click()
+
+    expect(page.get_by_text("Zurückgenommen: 2 Teile, davon 1 gesperrt.")).to_be_visible()
+    assert belt.is_locked() and not lanyard.is_locked()
+
+
+def test_partial_return_at_the_pc_and_on_the_phone(device_page: Page, site: str) -> None:
+    page = device_page
+    sign_in(page, site, Role.LENDER)
+    booking, _, lanyard = lent_parts()
+
+    page.goto(f"{site}/verleih/{booking.pk}/rueckgabe/")
+    page.get_by_label("Klettergurt zurücknehmen").uncheck()
+    expect(page.get_by_label("Kurzprüfung durchgeführt")).to_have_count(0)
+    block(page, "Klettersteigset").get_by_role("button", name="Alle Punkte in Ordnung").click()
+    assert_fits_width(page)
+    sign(page)
+    page.get_by_role("button", name="Zurücknehmen").click()
+
+    expect(page.get_by_text("Zurückgenommen: 1 Teil(e).")).to_be_visible()
+    expect(page.get_by_text("Klettersteigset, Fassung 1")).to_be_visible()
+    assert Loan.objects.get(status=LoanStatus.RETURNED).part == lanyard

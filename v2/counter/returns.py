@@ -32,7 +32,7 @@ from inventory.damage_photo_views import take_uploads
 from inventory.models import EventKind, Part
 from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, InventoryError, record_event
-from lending import services
+from lending import guided_check, services
 from lending.forms import ReturnForm
 from lending.models import Booking, Loan, LoanStatus
 from lending.receipts import ReceiptKind
@@ -153,7 +153,9 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
         damaged = _ids(post, "schaden", allowed)
         # Ein beschädigtes Teil liegt auf dem Tresen: „Schaden“ heißt auch „zurück“.
         back = _ids(post, "zurueck", allowed) | damaged
-        form = ReturnForm(post) if "zuruecknehmen" in post else None
+        chosen = [loan.part for loan in lent if loan.pk in back]
+        tick = guided_check.for_parts(chosen).needs_tick
+        form = ReturnForm(post, tick=tick) if "zuruecknehmen" in post else None
         damage = ReturnDamageForm(post)
     else:
         start = _int(request.GET, "teil")
@@ -202,6 +204,9 @@ def return_booking(request: HttpRequest, pk: int) -> HttpResponse:
         "form": shown,
         "damage": damage,
         "problem": problem,
+        **guided_check.context(
+            guided_check.for_parts([loan.part for loan in lent], guided_check.read(post.items()))
+        ),
         "may_extend": has_right(request.user, Right.EXTEND),
         **_entry_context(),
     }
@@ -235,7 +240,8 @@ def _take_back(
     services.return_loans(
         chosen,
         actor=_actor(request),
-        quick_check=True,
+        quick_check=form.cleaned_data["quick_check"],
+        answers=guided_check.read(request.POST.items()),
         signature=form.cleaned_data["signature"],
         signer_name=form.cleaned_data["signer_name"],
         comment=form.cleaned_data["comment"],

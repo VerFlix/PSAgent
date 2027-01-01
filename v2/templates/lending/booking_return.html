@@ -22,8 +22,7 @@
   </table></div>
   {% with field=form.lock_reason %}{% include "inventory/_field.html" %}{% endwith %}
   {% with field=form.comment %}{% include "inventory/_field.html" %}{% endwith %}
-  <label class="check">{{ form.quick_check }} {{ form.quick_check.label }}</label>
-  {% for error in form.quick_check.errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+  {% include "lending/_quick_check.html" with field=form.quick_check step="return" %}
   <label class="check">{{ form.receipt }} {{ form.receipt.label }}</label>
   {% with field=form.signer_name %}{% include "inventory/_field.html" %}{% endwith %}
   <p id="signature-label">Unterschrift</p>
@@ -35,4 +34,6 @@
 </form>
 <p><a href="{% url 'lending:booking_detail' booking.pk %}">Abbrechen</a></p>
 <script src="{% static 'js/signature.js' %}" defer></script>
+<script src="{% static 'js/kurzkontrolle.js' %}" defer></script>
+<script src="{% static 'js/foto.js' %}" defer></script>
 {% endblock %}

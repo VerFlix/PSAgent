@@ -170,10 +170,16 @@ class ReturnForm(forms.Form):
 
     clean_signature = CheckoutForm.clean_signature
 
+    def __init__(self, *args: Any, tick: bool = True, **kwargs: Any) -> None:
+        """`tick`: Das Häkchen ist nötig, nicht nur die Punkte der Kurzkontrolle (#230)."""
+        super().__init__(*args, **kwargs)
+        self.tick = tick
+
     def clean_quick_check(self) -> bool:
-        if not self.cleaned_data.get("quick_check"):
+        ticked = bool(self.cleaned_data.get("quick_check"))
+        if self.tick and not ticked:
             raise forms.ValidationError("Bitte die Kurzprüfung bestätigen.")
-        return True
+        return ticked
 
 
 class CancelForm(forms.Form):

@@ -489,6 +489,31 @@ def check_out(
     )
 
 
+def _check_return(
+    parts: Sequence[Part],
+    quick_check: bool,
+    answers: guided_check.Answers | None,
+    locking: Collection[int],
+) -> guided_check.Check:
+    """Kurzkontrolle bei der Rückgabe (#230): „beschädigt“ nur, wenn ein Teil der Art gesperrt wird.
+
+    Sonst ginge der Befund still verloren, und das Teil bliebe verleihbar.
+    """
+    check = guided_check.for_parts(parts, answers)
+    if check.unguided and not quick_check:
+        raise LendingError("Bitte die Kurzprüfung bestätigen.")
+    if problem := check.problem():
+        raise LendingError(problem)
+    for block in check.blocks:
+        if block.damaged and not any(part.pk in locking for part in block.parts):
+            raise LendingError(
+                f"Kurzkontrolle {block.version.label}: als beschädigt beantwortet, aber kein "
+                "zurückgegebenes Teil dieser Art wird gesperrt. Bitte das beschädigte Teil "
+                "ankreuzen und den Grund angeben."
+            )
+    return check
+
+
 @transaction.atomic
 def return_loans(
     loans: Sequence[Loan],
@@ -500,10 +525,12 @@ def return_loans(
     comment: str = "",
     lock_comment: str | None = None,
     lock: Collection[int] | None = None,
+    answers: guided_check.Answers | None = None,
 ) -> None:
     """Nimmt Teile zurück; mit `lock_comment` wird das Teil zugleich gesperrt (Parität 17).
 
-    `lock` nennt die Ausleihen, deren Teile gesperrt werden; ohne Angabe alle.
+    `lock` nennt die Ausleihen, deren Teile gesperrt werden; ohne Angabe alle. `answers` sind die
+    Antworten der geführten Kurzkontrolle (#230), nötig für die Arten der zurückgegebenen Teile.
     """
     require(actor, Right.LEND)
     if lock_comment is not None:
@@ -511,19 +538,25 @@ def return_loans(
         if not lock_comment.strip():
             raise LendingError("Bitte den Grund der Sperre angeben.")
     _require_status(loans, LoanStatus.LENT)
+    locking = {
+        loan.part_id
+        for loan in loans
+        if lock_comment is not None and (lock is None or loan.pk in lock)
+    }
+    check = _check_return([loan.part for loan in loans], quick_check, answers, locking)
     signed = _signature(signature, signer_name)
     for loan in loans:
         _transition(loan, LoanStatus.LENT, LoanStatus.RETURNED)
-        LoanEvent.objects.create(
+        event = LoanEvent.objects.create(
             loan=loan,
             kind=LoanEventKind.RETURNED,
             actor=actor,
-            quick_check=quick_check,
+            quick_check=True,  # geprüft in `_check_return`, mit Häkchen oder Punkten
             comment=comment,
             signature=signed,
         )
-        locks = lock is None or loan.pk in lock
-        if lock_comment is not None and locks and not loan.part.is_locked():
+        guided_check.record(event, check, damaged=loan.part_id in locking)
+        if lock_comment is not None and loan.part_id in locking and not loan.part.is_locked():
             record_event(loan.part, EventKind.LOCKED, actor=actor, comment=lock_comment)
 
 

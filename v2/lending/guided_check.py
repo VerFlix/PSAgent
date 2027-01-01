@@ -78,6 +78,11 @@ class Check:
     blocks: list[Block]
     unguided: list[Part]  # ohne Punkte: dafür gilt das Häkchen
 
+    @property
+    def needs_tick(self) -> bool:
+        """Ob es (auch) das Häkchen braucht: ohne Auswahl und für Teile ohne Punkte."""
+        return bool(self.unguided) or not self.blocks
+
     def problem(self) -> str:
         """Welche Punkte noch offen sind; leer, wenn jeder beantwortet ist."""
         return " ".join(
@@ -178,7 +183,9 @@ def context(check: Check) -> dict[str, Any]:
     """Für `lending/_quick_check.html`."""
     return {
         "check_blocks": check.blocks,
-        "show_tick": bool(check.unguided) or not check.blocks,
+        "check_total": len({part.pk for b in check.blocks for part in b.parts})
+        + len(check.unguided),
+        "show_tick": check.needs_tick,
         "tick_parts": check.unguided if check.blocks else [],
     }
 
