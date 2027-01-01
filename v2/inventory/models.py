@@ -652,6 +652,33 @@ class LockDigestSetting(AppendOnlyModel):
         return f"Sammelmail zu Sperren {state} ({len(self.recipients)} Adressen)"
 
 
+class UnsureMailSetting(AppendOnlyModel):
+    """Sofort-Mail bei „Unsicher“ (#234): nur der Schalter; Empfänger wie `LockDigestSetting`.
+
+    Eine eigene Tabelle, damit das Umschalten den Stand der Sammelmail nicht berührt. Es gilt der
+    jüngste Eintrag; ohne Eintrag ist sie aus.
+    """
+
+    enabled = models.BooleanField("Sofort-Mail an")
+    at = models.DateTimeField("Zeitpunkt", default=timezone.now)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="durch",
+    )
+
+    class Meta:
+        verbose_name = "Einstellung der Sofort-Mail bei „Unsicher“"
+        verbose_name_plural = "Einstellungen der Sofort-Mail bei „Unsicher“"
+        ordering = ("-at", "-id")
+
+    def __str__(self) -> str:
+        return f"Sofort-Mail bei „Unsicher“ {'an' if self.enabled else 'aus'}"
+
+
 class LockDigestRun(AppendOnlyModel):
     """Eine gesendete Sammelmail zu neuen Sperren (#141): Tag, Anzahlen und letzte Sperre.
 

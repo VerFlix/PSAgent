@@ -680,8 +680,7 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
             signature=form.cleaned_data["signature"],
             signer_name=form.cleaned_data["signer_name"],
             comment=form.cleaned_data["comment"],
-            lock_comment=reason if lock else None,
-            lock=lock,
+            locks=dict.fromkeys(lock, reason),
         )
     except LendingError as error:
         form.add_error(None, str(error))

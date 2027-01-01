@@ -25,7 +25,16 @@ from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from core.photo_files import MAX_PHOTOS
 from inspections.services import next_inspection_due
-from inventory import damage_photos, documents, export, labels, listing, lock_digest, photos
+from inventory import (
+    damage_photos,
+    documents,
+    export,
+    labels,
+    listing,
+    lock_digest,
+    photos,
+    unsure_mail,
+)
 from inventory.damage_photo_views import take_uploads
 from inventory.forms import (
     CommentForm,
@@ -782,8 +791,25 @@ def lock_digest_settings(request: HttpRequest) -> HttpResponse:
         "error": error,
         "maximum": MAX_RECIPIENTS,
         "runs": LockDigestRun.objects.all()[:10],
+        "unsure": unsure_mail.current(),
+        "has_recipients": bool(setting and setting.recipients),
     }
     return render(request, "inventory/lock_digest_settings.html", context)
+
+
+@requires(Right.LOCK_DIGEST)
+@requires_yubikey
+@require_POST
+def unsure_mail_settings(request: HttpRequest) -> HttpResponse:
+    """Schalter der Sofort-Mail bei „Unsicher“ (#234), nur mit YubiKey."""
+    on = request.POST.get("sofort") == "on"
+    try:
+        unsure_mail.configure(on, actor=_actor(request))
+    except DigestError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(request, f"Sofort-Mail bei „Unsicher“ {'an' if on else 'aus'}.")
+    return redirect("inventory:lock_digest_settings")
 
 
 @requires(Right.LOCK_DIGEST)

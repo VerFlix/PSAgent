@@ -24,6 +24,7 @@ from accounts.rights import Right, has_right, requires
 from counter import config, kinds, stock
 from counter.cart import Cart, Line, change, clear, load, save
 from counter.forms import ContactForm, PersonForm
+from inventory.lock_reasons import locked_ids
 from inventory.models import Part
 from inventory.photos import photos_for
 from lending import members, receipts, services
@@ -657,7 +658,8 @@ def checkout_sign(request: HttpRequest) -> HttpResponse:
         return redirect("counter:home")
     parts = [loan.part for loan in reserved] or _cart_parts(cart)
     form = CheckoutForm(request.POST or None, initial={"signer_name": borrower.display_name})
-    chosen_ids = {loan.pk for loan in reserved}
+    locked = locked_ids(parts)
+    chosen_ids = {loan.pk for loan in reserved if loan.part_id not in locked}
     if request.method == "POST":
         chosen_ids = {int(v) for v in request.POST.getlist("ausleihe") if v.isdigit()}
     photos = photos_for(parts)
@@ -666,7 +668,12 @@ def checkout_sign(request: HttpRequest) -> HttpResponse:
         "borrower": borrower,
         "end": cart.end,
         "rows": [
-            {"part": part, "loan": loan, "photo": photos.get(part.pk)}
+            {
+                "part": part,
+                "loan": loan,
+                "photo": photos.get(part.pk),
+                "locked": part.pk in locked,
+            }
             for part, loan in zip(parts, loans, strict=True)
         ],
         "chosen": chosen_ids,

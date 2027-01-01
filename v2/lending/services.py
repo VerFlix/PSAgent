@@ -11,7 +11,7 @@ stornieren erst ab Trainer/Materialwart. Kontaktdaten ändern darf, wer verleihe
 Kontaktdaten dieses Entleihers sehen darf; löschen nur ein Admin oder ein Verwaltungsbefehl.
 """
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Any
 
@@ -22,7 +22,7 @@ from django.utils import timezone
 from accounts.models import User
 from accounts.rights import Right, require
 from inspections.services import next_inspections_due
-from inventory.models import EventKind, Part
+from inventory.models import EventKind, Part, PartEvent
 from inventory.services import record_event
 from lending.models import (
     ACTIVE_STATUSES,
@@ -465,19 +465,25 @@ def return_loans(
     signer_name: str,
     comment: str = "",
     lock_comment: str | None = None,
-    lock: Collection[int] | None = None,
-) -> None:
+    locks: Mapping[int, str] | None = None,
+) -> list[PartEvent]:
     """Nimmt Teile zurück; mit `lock_comment` wird das Teil zugleich gesperrt (Parität 17).
 
-    `lock` nennt die Ausleihen, deren Teile gesperrt werden; ohne Angabe alle.
+    `lock_comment` sperrt alle Teile mit demselben Kommentar. `locks` sperrt nur die genannten
+    Ausleihen (Schlüssel: Ausleihe), jede mit ihrem eigenen. Gibt die neuen Sperren zurück; ein
+    schon gesperrtes Teil behält seine.
     """
     require(actor, Right.LEND)
     if lock_comment is not None:
+        locks = {loan.pk: lock_comment for loan in loans}
+    locks = locks or {}
+    if locks:
         require(actor, Right.LOCK)
-        if not lock_comment.strip():
+        if not all(text.strip() for text in locks.values()):
             raise LendingError("Bitte den Grund der Sperre angeben.")
     _require_status(loans, LoanStatus.LENT)
     signed = _signature(signature, signer_name)
+    locked = []
     for loan in loans:
         _transition(loan, LoanStatus.LENT, LoanStatus.RETURNED)
         LoanEvent.objects.create(
@@ -488,9 +494,11 @@ def return_loans(
             comment=comment,
             signature=signed,
         )
-        locks = lock is None or loan.pk in lock
-        if lock_comment is not None and locks and not loan.part.is_locked():
-            record_event(loan.part, EventKind.LOCKED, actor=actor, comment=lock_comment)
+        if loan.pk in locks and not loan.part.is_locked():
+            locked.append(
+                record_event(loan.part, EventKind.LOCKED, actor=actor, comment=locks[loan.pk])
+            )
+    return locked
 
 
 @transaction.atomic
