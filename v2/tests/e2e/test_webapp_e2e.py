@@ -1,16 +1,25 @@
 """Ende-zu-Ende: Chrome nimmt die Theke als Web-App an (#157).
 
 Playwright installiert nichts. Der Browser sagt aber selbst, ob er das Manifest laden und lesen
-kann und ob etwas gegen die Installation spricht.
+kann und ob etwas gegen die Installation spricht. Das kann nur das volle Chromium: Die „Headless
+Shell“, mit der Playwright sonst testet, meldet immer „nichts“. `test_pc_has_no_manifest` zeigt,
+dass die Auskunft echt ist.
 """
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-from playwright.sync_api import BrowserType, ConsoleMessage, Page, expect
+from playwright.sync_api import (
+    BrowserContext,
+    BrowserType,
+    ConsoleMessage,
+    Page,
+    ViewportSize,
+    expect,
+)
 
 from accounts.models import Role
 from tests.e2e.conftest import sign_in
@@ -18,20 +27,33 @@ from tests.e2e.test_theke_e2e import TABLET, use_theke_device
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 
+LAPTOP: ViewportSize = {"width": 1366, "height": 768}
+OpenBrowser = Callable[[ViewportSize], Page]
+
 
 @pytest.fixture
-def tablet_page(
+def open_browser(
     browser_type: BrowserType, browser_type_launch_args: dict[str, Any], tmp_path: Path
-) -> Iterator[Page]:
-    """Browser mit eigenem, leerem Profil im Tablet-Format.
+) -> Iterator[Callable[[ViewportSize], Page]]:
+    """Öffnet das volle Chromium mit eigenem, leerem Profil.
 
     Die üblichen Testseiten laufen wie „Inkognito“; dort installiert Chrome nie etwas.
     """
-    context = browser_type.launch_persistent_context(
-        tmp_path / "profil", viewport=TABLET, has_touch=True, **browser_type_launch_args
-    )
-    yield context.new_page()
-    context.close()
+    args = dict(browser_type_launch_args)
+    if "executable_path" not in args:
+        args["channel"] = "chromium"
+    opened: list[BrowserContext] = []
+
+    def start(viewport: ViewportSize) -> Page:
+        context = browser_type.launch_persistent_context(
+            tmp_path / f"profil-{len(opened)}", viewport=viewport, **args
+        )
+        opened.append(context)
+        return context.new_page()
+
+    yield start
+    for context in opened:
+        context.close()
 
 
 def watch_console(page: Page, site: str) -> list[str]:
@@ -59,8 +81,8 @@ def app_manifest(page: Page) -> tuple[dict[str, Any], list[str]]:
     return loaded, problems + [hint["errorId"] for hint in hints]
 
 
-def test_browser_accepts_the_manifest_at_the_counter(tablet_page: Page, site: str) -> None:
-    page = tablet_page
+def test_browser_accepts_the_manifest_at_the_counter(open_browser: OpenBrowser, site: str) -> None:
+    page = open_browser(TABLET)
     seen = watch_console(page, site)
     use_theke_device(page, site)
     page.goto(f"{site}/theke/")
@@ -79,8 +101,8 @@ def test_browser_accepts_the_manifest_at_the_counter(tablet_page: Page, site: st
     assert seen == []
 
 
-def test_icons_load_under_the_security_policy(tablet_page: Page, site: str) -> None:
-    page = tablet_page
+def test_icons_load_under_the_security_policy(open_browser: OpenBrowser, site: str) -> None:
+    page = open_browser(TABLET)
     seen = watch_console(page, site)
     use_theke_device(page, site)
     sign_in(page, site, Role.LENDER)
@@ -101,9 +123,9 @@ def test_icons_load_under_the_security_policy(tablet_page: Page, site: str) -> N
     assert seen == []
 
 
-@pytest.mark.browser_context_args(viewport={"width": 1366, "height": 768})
-def test_pc_has_no_manifest(page: Page, site: str) -> None:
+def test_pc_has_no_manifest(open_browser: OpenBrowser, site: str) -> None:
     """Am PC bleibt `/theke/` eine normale Seite, Chrome bietet keine Installation an."""
+    page = open_browser(LAPTOP)
     sign_in(page, site, Role.LENDER)
     page.goto(f"{site}/theke/")
     expect(page.locator(".theke")).to_be_visible()
