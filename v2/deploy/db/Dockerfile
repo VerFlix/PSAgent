@@ -18,5 +18,5 @@ RUN mkdir /tmp/wal-g \
     && tar -xzf "/tmp/wal-g-${TARGETARCH}.tar.gz" -C /tmp/wal-g \
     && install -m 0755 /tmp/wal-g/wal-g-pg-* /usr/local/bin/wal-g
 
-FROM postgres:17
+FROM postgres:19
 COPY --from=walg /usr/local/bin/wal-g /usr/local/bin/wal-g
