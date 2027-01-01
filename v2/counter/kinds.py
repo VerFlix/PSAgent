@@ -16,7 +16,7 @@ import re
 from itertools import count, islice
 
 from django.conf import settings
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
 from counter import config
 from inventory.models import Component, Part, normalize_ei
@@ -68,9 +68,18 @@ def _key_start(kind: Kind) -> str:
     return normalize_ei(f"{ei_prefix()}{kind.code}-")
 
 
-def parts_of(kind: Kind) -> QuerySet[Part]:
-    """Alle Teile mit einem Bauteil dieser Art (auch gesperrte; frei ist eine eigene Frage)."""
-    return Part.objects.filter(components__ei_key__startswith=_key_start(kind)).distinct()
+def parts_of(*wanted: Kind) -> QuerySet[Part]:
+    """Alle Teile mit einem Bauteil dieser Arten (auch gesperrte; frei ist eine eigene Frage)."""
+    match = Q(pk__in=[])
+    for kind in wanted:
+        match |= Q(components__ei_key__startswith=_key_start(kind))
+    return Part.objects.filter(match).distinct()
+
+
+def is_of(part: Part, kind: Kind) -> bool:
+    """Wie `parts_of`, für ein Teil mit geladenen Bauteilen."""
+    start = _key_start(kind)
+    return any(component.ei_key.startswith(start) for component in part.components.all())
 
 
 def next_eis(kind: Kind, amount: int, *, start: int | None = None) -> list[str]:

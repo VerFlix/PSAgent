@@ -1,21 +1,23 @@
-"""Freie Teile für die Ausgabe an der Theke (#127).
+"""Freie Teile nach Art und Größe, für die Theke (#127) und den Vorgang am PC (#290).
 
-Keine neue Fachlogik: Frei ist, was `lending.services.unavailability_by_part` für den Zeitraum
-von heute bis zur Rückgabe nicht beanstandet (gesperrt, PSA-Prüfung, Überschneidung).
+Keine neue Fachlogik: Frei ist, was `lending.services.unavailability_by_part` für den ganzen
+Zeitraum nicht beanstandet (gesperrt, PSA-Prüfung, Überschneidung). An der Theke beginnt er heute,
+am PC am gewählten Tag.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from urllib.parse import unquote
 
 from counter import kinds
 from counter.kinds import Kind
-from inventory.models import Component, Part, normalize_ei
-from inventory.sizes import size_label, sizes_covering
+from inventory.models import Component, EventKind, Part, normalize_ei
+from inventory.sizes import ADULT, KIDS, size_label, sizes_covering
 from lending import services
 
 NO_SIZE = ""  # Gurte ohne Größenangabe
+WANTED = [*ADULT, *KIDS, NO_SIZE]  # Größen, nach denen man bei Arten „nach Größe“ wählt
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,15 @@ class Offer:
     part: Part
     ei: str
     size: str
+
+
+@dataclass(frozen=True)
+class Wish:
+    """Gewünschte Anzahl einer Art; bei Arten „nach Größe“ in der Größe `wanted` (#290)."""
+
+    kind: Kind
+    wanted: str | None
+    amount: int
 
 
 def _component(part: Part, kind: Kind | None = None) -> Component | None:
@@ -45,17 +56,31 @@ def reasons_by_part(parts: Iterable[Part], end: date) -> dict[int, list[str]]:
     return services.unavailability_by_part(parts, services.today(), end)
 
 
-def offers(kind: Kind, end: date) -> list[Offer]:
-    """Freie Teile der Art, nach EI-Nummer sortiert."""
-    parts = list(kinds.parts_of(kind).prefetch_related("components"))
-    against = reasons_by_part(parts, end)
-    found = []
-    for part in parts:
-        component = _component(part, kind)
-        if component is None or against[part.pk]:
-            continue
-        found.append(Offer(part, component.ei, component.size))
-    return sorted(found, key=lambda offer: kinds.sort_key(offer.ei))
+def offers(kind: Kind, end: date, *, start: date | None = None) -> list[Offer]:
+    """Freie Teile der Art von `start` (ohne Angabe heute) bis `end`, nach EI-Nummer sortiert."""
+    return offers_by_kind([kind], end, start=start).get(kind.code, [])
+
+
+def offers_by_kind(
+    wanted: Sequence[Kind], end: date, *, start: date | None = None
+) -> dict[str, list[Offer]]:
+    """Wie `offers`, für viele Arten auf einmal (Schlüssel: Kürzel), nur Arten mit Bestand."""
+    in_stock = kinds.parts_of(*wanted).exclude(events__kind=EventKind.RETIRED)
+    parts = list(in_stock.prefetch_related("components"))
+    against = services.unavailability_by_part(parts, start or services.today(), end)
+    found: dict[str, list[Offer]] = {}
+    for kind in wanted:
+        for part in parts:
+            component = _component(part, kind) if kinds.is_of(part, kind) else None
+            if component is None:
+                continue
+            free = found.setdefault(kind.code, [])
+            if not against[part.pk]:
+                free.append(Offer(part, component.ei, component.size))
+    return {
+        code: sorted(free, key=lambda offer: kinds.sort_key(offer.ei))
+        for code, free in found.items()
+    }
 
 
 def fits(offer: Offer, wanted: str) -> bool:
@@ -69,6 +94,53 @@ def for_size(available: Iterable[Offer], wanted: str, taken: Collection[int]) ->
     order = [NO_SIZE] if wanted == NO_SIZE else sizes_covering(wanted)
     matching = [o for o in available if o.part.pk not in taken and fits(o, wanted)]
     return sorted(matching, key=lambda o: (order.index(o.size), kinds.sort_key(o.ei)))
+
+
+def candidates(
+    available: Iterable[Offer], wanted: str | None, taken: Collection[int]
+) -> list[Offer]:
+    """Freie Teile zur Wahl, das nächste zuerst; bei Arten „nach Größe“ nur passende."""
+    if wanted is not None:
+        return for_size(available, wanted, taken)
+    return [offer for offer in available if offer.part.pk not in taken]
+
+
+def pick(
+    wishes: Sequence[Wish], available: Mapping[str, Iterable[Offer]], taken: Collection[int]
+) -> list[list[Offer]]:
+    """Je Wunsch die nächsten freien Teile, höchstens `amount`; `taken` bleibt außen vor.
+
+    Ein verstellbarer Gurt passt zu mehreren Größen. Ist für einen Wunsch nichts mehr frei, weicht
+    deshalb ein anderer auf ein ebenfalls passendes Teil aus: Es fehlt nur, was wirklich fehlt.
+    """
+    options = [candidates(available.get(wish.kind.code, ()), wish.wanted, taken) for wish in wishes]
+    owner: dict[int, int] = {}  # Teil-ID → Wunsch
+
+    def assign(wish: int, asked: set[int]) -> bool:
+        asked.add(wish)
+        for offer in options[wish]:
+            if offer.part.pk not in owner:
+                owner[offer.part.pk] = wish
+                return True
+        for offer in options[wish]:
+            other = owner[offer.part.pk]
+            if other not in asked and assign(other, asked):
+                owner[offer.part.pk] = wish
+                return True
+        return False
+
+    for index, wish in enumerate(wishes):
+        for _ in range(wish.amount):
+            if not assign(index, set()):
+                break
+    return [
+        [offer for offer in found if owner.get(offer.part.pk) == index]
+        for index, found in enumerate(options)
+    ]
+
+
+def wanted_label(wanted: str) -> str:
+    return f"Größe {size_label(wanted)}" if wanted else "ohne Größenangabe"
 
 
 def describe_size(size: str) -> str:

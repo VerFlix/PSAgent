@@ -15,7 +15,7 @@ from accounts.rights import Right, requires
 from counter import kinds, stock
 from counter.kinds import Kind
 from counter.returns import _open_bookings
-from counter.views import WANTED, _wanted_label, pickup_rows
+from counter.views import pickup_rows
 from inventory.sizes import size_label, sizes_covering
 from lending import services
 from lending.models import Loan, LoanStatus
@@ -66,14 +66,14 @@ def stock_rows(kind: Kind) -> list[StockRow]:
     if not kind.sized:
         return [_row(kind.label, kind.label, [state for _, state in entries])]
     rows = []
-    for wanted in WANTED:
+    for wanted in stock.WANTED:
         fitting = [
             state
             for size, state in entries
             if (size == "" if wanted == stock.NO_SIZE else size in sizes_covering(wanted))
         ]
         label = size_label(wanted) if wanted else "ohne"
-        rows.append(_row(label, f"{kind.label} {_wanted_label(wanted)}", fitting))
+        rows.append(_row(label, f"{kind.label} {stock.wanted_label(wanted)}", fitting))
     return rows
 
 
