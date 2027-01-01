@@ -2,13 +2,15 @@
 
 from django.urls import path
 
-from inventory import catalog_views, damage_photo_views, series_views, views
+from inventory import catalog_views, damage_photo_views, decision_views, series_views, views
 
 app_name = "inventory"
 
 urlpatterns = [
     path("", views.part_list, name="part_list"),
     path("archiv/", views.part_archive, name="part_archive"),
+    path("zu-entscheiden/", decision_views.decision_list, name="decisions"),
+    path("<int:pk>/entscheiden/", decision_views.decision_save, name="decision_save"),
     path("neu/produkt/", views.product_create, name="product_create"),
     path("neu/system/", views.system_create, name="system_create"),
     path("neu/system/bauteilzeile/", views.system_component_row, name="system_component_row"),
