@@ -120,6 +120,7 @@ def test_change_based_on_an_old_version_is_refused(inspector: User) -> None:
     ("lines", "reason"),
     [
         (["Testpunkt", "testpunkt "], "doppelt"),
+        (["Test\x00punkt"], "unzulässige Zeichen"),
         (["x" * (checkpoints.MAX_LENGTH + 1)], "höchstens 200 Zeichen"),
         ([f"Testpunkt {n}" for n in range(checkpoints.MAX_POINTS + 1)], "Höchstens 20"),
     ],
