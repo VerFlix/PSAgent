@@ -1,14 +1,17 @@
 """Statuszeile zum Mailversand auf der Startseite des Admins (#237).
 
 Festlegung (Felix, 30.12.2026): immer sichtbar, mit Schalterstand, letztem Versand und einer
-Warnung, wenn eine fällige Mail hängt. Gespeichert werden nur gesendete Mails, keine Fehler. Ob
-etwas hängt, folgt daraus, dass die Mail von gestern fehlt; das prüft je Mail deren Modul
-(`stuck`). Dass der tägliche Lauf selbst ausbleibt, meldet zusätzlich das Monitoring (#24).
+Warnung, wenn eine fällige Mail hängt. Gespeichert werden nur erledigte Läufe, keine Fehler. Ob
+etwas hängt, folgt daraus, dass die Mail von gestern fehlt, bei der wöchentlichen zu Prüfungen
+(#244) die vom Montag; das prüft je Mail deren Modul (`stuck`). Dass der tägliche Lauf selbst
+ausbleibt, meldet zusätzlich das Monitoring (#24).
 """
 
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from inspections import due_digest
+from inspections.models import DueDigestRun
 from inventory import lock_digest
 from inventory.models import LockDigestRun
 from lending import digest, reminders
@@ -28,6 +31,8 @@ def lines(on: date) -> list[Line]:
     reminder = Reminder.objects.order_by("-sent_at").first()
     overdue = DigestRun.objects.order_by("-sent_at").first()
     locks = LockDigestRun.objects.order_by("-sent_at").first()
+    # Wochen, in denen nichts anstand, haben auch einen Eintrag, aber keine Empfänger.
+    due = DueDigestRun.objects.filter(recipients__gt=0).order_by("-at").first()
     return [
         Line(
             "Erinnerungen an Entleiher",
@@ -49,5 +54,12 @@ def lines(on: date) -> list[Line]:
             lock_digest.enabled(),
             locks.sent_at if locks else None,
             lock_digest.stuck(on),
+        ),
+        Line(
+            "Sammelmail zu fälligen Prüfungen",
+            due_digest.SETTINGS_URL,
+            due_digest.enabled(),
+            due.at if due else None,
+            due_digest.stuck(on),
         ),
     ]

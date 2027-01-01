@@ -55,6 +55,7 @@ EXPECTED: dict[Right, str] = {
     Right.REMINDERS: "+ - - - -",
     Right.OVERDUE_DIGEST: "+ - - - -",
     Right.LOCK_DIGEST: "+ - - - -",
+    Right.DUE_DIGEST: "+ - - - -",
     Right.EXTENSION_LIMITS: "+ - - - -",
     Right.COUNTER_LOGIN: "- - + + -",
     Right.COUNTER_CREDENTIALS: "- - + + -",

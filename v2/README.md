@@ -217,6 +217,11 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   letzten Mail (PC, Theke, PSA-Prüfung) mit Teil, EI, wer, Kommentar, Stand jetzt und Link, ohne
   Entleiher, an eine eigene Empfängerliste (z. B. PSA-Sachkundige). Schalter, Empfänger und
   Testmail: Admin unter `/teile/sperr-sammelmail/`, Änderungen mit YubiKey.
+  Sammelmail zu fälligen Prüfungen (#244): Derselbe Befehl schickt montags überfällige, im Vorlauf
+  (ohne Änderung 30 Tage) fällige und nie geprüfte Teile mit EI, Datum, „gesperrt“ und „verliehen
+  bis“, höchstens 50 Zeilen, ohne Personen. Fällt der Lauf am Montag aus, holt ihn der nächste
+  nach. Schalter, Empfänger, Vorlauf und Testmail: Admin unter `/pruefung/sammelmail/`, Änderungen
+  mit YubiKey.
 - Ausleihen (Parität 18, #288, `/verleih/`, ab Verleiher): eine Zeile je Vorgang, Überfällige zuerst,
   dann was unterwegs und was reserviert ist (`lending/board.py`). Wurden nur einzelne Teile verlängert,
   hat der Vorgang je Zeitraum einen eigenen Balken. „Verlängern“ steht nur da, solange die Grenzen es
@@ -319,7 +324,8 @@ Images unter `ghcr.io/verflix/psagent:sha-<commit>` und `ghcr.io/verflix/psagent
   Prüfung der Hash-Kette (#25); überschreibt nichts
 - `zustand.sh`: stündlich App, Datenbank, WAL-Archiv, Speicherplatz und SMART der SSD (#24)
 - `melden.sh`: Herzschlag jedes Timers an Uptime Kuma auf Unraid, ein Fehler sofort; Adressen
-  in `/etc/psagent/monitoring.env` (Vorlage `monitoring.env.example`)
+  in `/etc/psagent/monitoring.env` (Vorlage `monitoring.env.example`); antwortet Uptime Kuma nicht,
+  höchstens stündlich eine Meldung direkt an ntfy (#178)
 - `systemd/`: Timer für `kettenkopf`, `kette_pruefen`, die Sicherung, `loeschfristen`,
   `erinnerungen`, `notfallmappe` und den Zustand
 

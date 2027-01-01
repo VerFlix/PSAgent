@@ -136,12 +136,28 @@ Versand, endet `erinnerungen` mit Fehler, und Uptime Kuma meldet das.
 **Sammelmail zu neuen Sperren (#141):** Derselbe Lauf schickt, wenn eingeschaltet, alle Sperren
 seit der letzten Mail an eine eigene Empfängerliste, z. B. das Postfach der PSA-Sachkundigen.
 Einrichten als Admin unter „Verwaltung“ → „Sammelmail zu neuen Sperren“, wie oben. Die
-Mail nennt keine Entleiher. Scheitert eine der beiden Sammelmails, läuft die andere trotzdem;
-`erinnerungen` endet dann mit Fehler.
+Mail nennt keine Entleiher.
+
+**Sammelmail zu fälligen Prüfungen (#244):** Derselbe Lauf schickt montags, wenn eingeschaltet,
+die anstehenden PSA-Prüfungen an eine eigene Empfängerliste: überfällige, im Vorlauf fällige und
+nie geprüfte Teile, höchstens 50 Zeilen, dazu die Gesamtzahl und ein Link zur Liste. Einrichten
+als Admin unter „Verwaltung“ → „Sammelmail zu fälligen Prüfungen“, wie oben; dort steht auch der
+Vorlauf (ohne Änderung 30 Tage). Nach dem Import kann die erste Mail viele Teile nennen, deshalb
+zuerst die Anzahl für den nächsten Montag ansehen, hier für den 04.01.2027:
+
+```bash
+sudo /opt/psagent/v2/deploy/manage.sh erinnerungen --probelauf --stichtag=2027-01-04
+```
+
+Fällt der Lauf am Montag aus oder scheitert er, holt ihn der nächste Tag nach. Wer die Mail unter
+der Woche einschaltet, bekommt sie ab dem nächsten Montag.
+
+Scheitert eine der Sammelmails, laufen die anderen trotzdem; `erinnerungen` endet dann mit Fehler.
 
 **Stand auf der Startseite (#237):** Admins sehen dort immer, ob Erinnerungen und Sammelmails an
 sind und wann zuletzt eine Mail rausging. „hängt“ heißt: Der Lauf von gestern hätte etwas senden
-müssen, es ging aber nichts raus. Dann
+müssen, es ging aber nichts raus. Bei der Sammelmail zu Prüfungen zählt die Woche: „hängt“
+erscheint ab Dienstag, wenn die Mail vom Montag fehlt. Dann
 
 1. den letzten Lauf ansehen: `systemctl status psagent-erinnerungen.timer` und
    `journalctl -u psagent-befehl@erinnerungen --since "2 days ago"`,

@@ -14,7 +14,7 @@
   <p>Stand: {% if setting %}{{ setting.enabled|yesno:"an,aus" }}, geändert am {{ setting.at|date:"d.m.Y H:i" }}{% if setting.actor %} von {{ setting.actor }}{% endif %}{% else %}aus (noch nie eingestellt){% endif %}</p>
   <form method="post" data-yubikey="{% url 'accounts:yubikey_options' %}">{% csrf_token %}
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-    <p><label><input type="checkbox" name="an"{% if on %} checked{% endif %}> Sammelmail senden</label></p>
+    <p><label class="check"><input type="checkbox" name="an"{% if on %} checked{% endif %}> Sammelmail senden</label></p>
     <p><label for="empfaenger">Empfänger, eine Adresse je Zeile (höchstens {{ maximum }})</label><br>
       <textarea id="empfaenger" name="empfaenger" rows="5" cols="40" autocomplete="off">{{ text }}</textarea></p>
     <button type="submit" class="primary">Speichern (mit YubiKey)</button>
