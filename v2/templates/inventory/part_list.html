@@ -19,6 +19,7 @@
       <input id="q" name="q" value="{{ listing.query }}" type="search" placeholder="Name, EI, Hersteller, Seriennr.">
       <button type="submit">Suchen</button>
     </form>
+    {% if may_stocktake %}<a class="button" href="{% url 'stocktake:index' %}">Inventur</a>{% endif %}
     {% if may_create %}<details class="drop" name="aufklappen">
       <summary class="button primary">{% include "_icon.html" with name="plus" %}Anlegen</summary>
       <ul class="drop-box create-box">

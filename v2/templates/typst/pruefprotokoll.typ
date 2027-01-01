@@ -59,7 +59,8 @@
 #text(size: 11pt, weight: "bold")[Geprüfte Teile (#data.parts.len())]
 
 #for teil in data.parts {
-  block(stroke: 0.8pt, inset: 6pt, width: 100%, breakable: false)[
+  // Mit Prüfpunkten kann ein Teil länger als eine Seite sein; unteilbar fehlte dann Text.
+  block(stroke: 0.8pt, inset: 6pt, width: 100%, breakable: teil.checks.len() > 0)[
     #strong(if teil.system { "System: " } else { "Produkt: " })#teil.name
     #set text(size: 8pt)
     #table(
@@ -69,6 +70,15 @@
       [*Nr.*], [*EI*], [*Hersteller*], [*Produktname*], [*Herst.-Jahr*], [*Seriennummer*],
       ..teil.components.flatten().map(v => [#v]),
     )
+    #for liste in teil.checks {
+      table(
+        columns: (1.4fr, auto, 1fr),
+        stroke: 0.4pt + gray,
+        inset: 3pt,
+        table.header([*Prüfpunkte #liste.title*], [*Antwort*], [*Kommentar*]),
+        ..liste.rows.flatten().map(v => [#v]),
+      )
+    }
     #table(
       columns: (auto, 1fr),
       stroke: none,

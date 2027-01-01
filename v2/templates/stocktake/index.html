@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Inventur{% endblock %}
+{% block content %}
+<h1>Inventur</h1>
+{% if running %}
+<section class="card wrap">
+  <h2>{{ running }} läuft</h2>
+  <p>Umfang: {{ running.scope }} · begonnen von {{ running.actor.get_full_name|default:running.actor.username }}</p>
+  <p class="actions"><a class="button primary" href="{% url 'stocktake:scan_page' running.pk %}">Teile scannen</a>
+    <a class="button" href="{% url 'stocktake:result' running.pk %}">Ergebnis ansehen</a></p>
+</section>
+{% elif may_manage %}
+<section class="card">
+  <h2>Inventur beginnen</h2>
+  <p>Alle gehen mit dem Handy durchs Lager und scannen die Etiketten. Danach steht fest, was da ist und was fehlt.</p>
+  <form method="post" action="{% url 'stocktake:start' %}">
+    {% csrf_token %}
+    <label for="art">Umfang</label>
+    <select id="art" name="art">
+      <option value="">Ganzer Bestand</option>
+      {% for kind in kinds %}<option value="{{ kind.code }}">Nur {{ kind.label }} ({{ kind.code }})</option>{% endfor %}
+    </select>
+    <button type="submit" class="primary">Inventur beginnen</button>
+  </form>
+</section>
+{% else %}
+<p>Zurzeit läuft keine Inventur. Beginnen kann sie, wer mindestens Trainer/Materialwart ist.</p>
+{% endif %}
+{% if missing_sizes or labels %}
+<section class="card wrap">
+  <h2>Ergänzen</h2>
+  {% if missing_sizes %}<p><a href="{% url 'stocktake:sizes' %}">Größen nachtragen</a> ({{ missing_sizes }} {{ missing_sizes|pluralize:"Bauteil,Bauteile" }} ohne Größe)</p>{% endif %}
+  {% if labels %}
+  <h3>Etiketten zum Drucken vorgemerkt ({{ labels|length }})</h3>
+  <ul class="plain">{% for note in labels %}<li><a href="{% url 'inventory:part_detail' note.part.pk %}">{{ note.part.name }}</a> · {% include "inventory/_eis.html" with part=note.part %} <span class="hint">{{ note.actor.get_full_name|default:note.actor.username }}</span></li>{% endfor %}</ul>
+  <p><a class="button" href="{% url 'inventory:part_labels' %}?{% for note in labels %}teil={{ note.part.pk }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}">Etiketten als PDF</a></p>
+  <form method="post" action="{% url 'stocktake:labels_printed' %}">{% csrf_token %}{% for note in labels %}<input type="hidden" name="etikett" value="{{ note.pk }}">{% endfor %}
+    <button type="submit">Gedruckt, Liste leeren</button></form>
+  {% endif %}
+</section>
+{% endif %}
+{% if past %}
+<section class="card wrap">
+  <h2>Frühere Inventuren</h2>
+  <ul class="plain spaced">{% for stocktake in past %}
+    <li><a href="{% url 'stocktake:result' stocktake.pk %}">{{ stocktake }}</a> ({{ stocktake.scope }}) · {{ stocktake.end.get_kind_display }} am {{ stocktake.end.at|date:"d.m.Y H:i" }} von {{ stocktake.end.actor.get_full_name|default:stocktake.end.actor.username }}{% if stocktake.end.comment %}: {{ stocktake.end.comment }}{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

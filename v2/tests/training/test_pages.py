@@ -5,6 +5,7 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from django.test import Client, override_settings
@@ -19,6 +20,8 @@ from inspections import services
 from inspections.models import Outcome, RoundProtocol
 from inventory import export, labels
 from inventory.services import create_product
+from stocktake import services as stocktaking
+from stocktake.report import render as render_stocktake
 from tests.helpers import make_inspector
 from tests.test_colors import PAIRS, contrast, source, split_root, variables
 from training import state
@@ -146,9 +149,19 @@ def label() -> bytes:
     return labels.render(labels.entries([part]))
 
 
+def stocktake_report() -> bytes:
+    trainer = make_inspector(role=Role.TRAINER, qualified=False)
+    create_product({"designation": "Helm", "ei": "UEB-H-902"})
+    running = stocktaking.start(actor=trainer)
+    stocktaking.scan(running, "UEB-H-902", uuid4(), actor=trainer)
+    stocktaking.close(running, set(), actor=trainer)
+    return render_stocktake(running)
+
+
 DOCUMENTS: dict[str, Callable[[], bytes]] = {
     "Notfallmappe": lambda: path_of(create_binder(actor=None)).read_bytes(),
     "Prüfprotokoll": protocol,
+    "Inventurprotokoll": stocktake_report,
     "Etiketten": label,
     "Theke-Karte": lambda: counter_card(make_inspector(role=Role.LENDER), "nur-test"),
     "Teileliste": lambda: export.to_pdf([], title="Teile", stand="heute"),

@@ -46,7 +46,9 @@ from core import chain, photo_files, timestamp, witness
 from core.photo_files import FileState
 from inspections import photos
 from inspections.models import (
+    CheckPointList,
     InspectionResult,
+    ResultCheck,
     ResultPhoto,
     ResultPhotoErasure,
     RoundEvent,
@@ -134,14 +136,14 @@ def _check_content(signed: SignedProtocol, result: CheckResult, anchor: Anchor |
     if anchor is not None and anchor.content_format not in KNOWN_FORMATS:
         # Ältere Formate (Format 1: vor #166) rechnet PSAgent nicht mehr nach. Kein Befund:
         # Zeilen, Kette und Signatur des Berichts prüfen die übrigen Schritte weiter.
-        known = " und ".join(str(number) for number in KNOWN_FORMATS)
+        known = f"{', '.join(map(str, KNOWN_FORMATS[:-1]))} und {KNOWN_FORMATS[-1]}"
         result.unchecked.append(
             f"Die Prüfsumme der Ergebnisse hat Format {anchor.content_format}; PSAgent rechnet "
             f"nur die Formate {known} nach (#166)."
         )
         return
-    # Das Format folgt aus den Zeilen (mit oder ohne Befundfotos) und steht in der Prüfsumme:
-    # Fehlen Fotos oder kommen welche dazu, passt sie nicht mehr.
+    # Das Format folgt aus den Zeilen (Prüfpunkte, Befundfotos) und steht in der Prüfsumme: Fehlen
+    # welche oder kommen welche dazu, passt sie nicht mehr.
     round_ = signed.round
     closed = RoundEvent.objects.filter(round=round_, kind=RoundEventKind.CLOSED).first()
     digest = content_sha256(round_)
@@ -191,11 +193,14 @@ def _check_chain(
     round_ = signed.round
     of_round = ResultPhoto.objects.filter(result__round=round_).values_list("pk", flat=True)
     erased = ResultPhotoErasure.objects.filter(photo__in=of_round).values_list("pk", flat=True)
+    checks = ResultCheck.objects.filter(result__round=round_)
     problems = (
         chain.verify_rows(SignedProtocol, [signed.pk])
         + chain.verify_rows(RoundProtocol, [signed.protocol_id])
         + chain.verify_rows(RoundEvent, round_.events.values_list("pk", flat=True))
         + chain.verify_rows(InspectionResult, round_.results.values_list("pk", flat=True))
+        + chain.verify_rows(ResultCheck, checks.values_list("pk", flat=True))
+        + chain.verify_rows(CheckPointList, checks.values_list("source", flat=True))
         + chain.verify_rows(ResultPhoto, of_round)
         + chain.verify_rows(ResultPhotoErasure, erased)
     )

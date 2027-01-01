@@ -221,7 +221,7 @@ from core.models import ChainLink
 from inventory.models import Part
 from training import state
 print(json.dumps([User.objects.count(), Part.objects.count(), ChainLink.objects.count(),
-                  state.marked()]))
+                  state.marked(), state.is_empty()]))
 """
 
 
@@ -245,7 +245,7 @@ def test_whole_reset_twice(own_database: dict[str, str], tmp_path: Path) -> None
     seen = []
     for run_number in range(2):
         ok("uebung_zuruecksetzen")
-        assert count(env) == [0, 0, 0, True]
+        assert count(env) == [0, 0, 0, True, True]  # `is_empty` sieht jede Tabelle
         assert not media.exists() or not any(media.iterdir())
         source = str(tmp_path / f"alt{run_number}")
         ok("legacy_testdb", "--uebung", "--out", source)
@@ -256,7 +256,7 @@ def test_whole_reset_twice(own_database: dict[str, str], tmp_path: Path) -> None
         seen.append(count(env))
 
     assert seen[0] == seen[1]
-    users, parts, links, _ = seen[0]
+    users, parts, links, *_ = seen[0]
     assert users >= len(ACCOUNTS) and parts >= 60 and links > 0
 
     # Ohne Einstellung bleibt alles da, obwohl die Datenbank markiert ist.

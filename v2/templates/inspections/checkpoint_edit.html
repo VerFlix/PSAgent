@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Prüfpunkte {{ target.label }}{% endblock %}
+{% block content %}
+<h1>Prüfpunkte: {{ target.label }}{% if target.kind %} ({{ target.kind }}){% endif %}</h1>
+<form method="post" class="card">
+  {% csrf_token %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <input type="hidden" name="fassung" value="{{ number }}">
+  <label for="punkte">Ein Punkt je Zeile, in der Reihenfolge der Prüfung</label>
+  <textarea id="punkte" name="punkte" rows="10" autocomplete="off" aria-describedby="punkte-hinweis">{{ text }}</textarea>
+  <p class="hint" id="punkte-hinweis">Höchstens {{ max_points }} Punkte mit je {{ max_length }} Zeichen, keine Namen von Personen. Eine leere Liste heißt: keine {% if target.kind %}Prüfpunkte für diese Art{% else %}eigenen Punkte für dieses Modell{% endif %}. {% if number %}Beim Speichern entsteht Fassung {{ number|add:1 }}; die alten bleiben im Verlauf.{% endif %}</p>
+  <button type="submit" class="primary">Als neue Fassung speichern</button>
+</form>
+<section class="card">
+  <h2>Verlauf</h2>
+  {% for version in versions %}
+  <details{% if forloop.first %} open{% endif %}>
+    <summary>Fassung {{ version.number }} vom {{ version.at|date:"d.m.Y H:i" }}{% if version.actor %} · {{ version.actor.get_full_name|default:version.actor }}{% endif %}</summary>
+    {% if version.points %}<ol>{% for point in version.points %}<li>{{ point }}</li>{% endfor %}</ol>{% else %}<p>Keine Prüfpunkte.</p>{% endif %}
+  </details>
+  {% empty %}<p>Noch keine Fassung.</p>{% endfor %}
+</section>
+<p><a href="{% url 'inspections:checkpoint_lists' %}">Alle Prüfpunkte</a></p>
+{% endblock %}

@@ -16,7 +16,10 @@ from django.test import override_settings
 from accounts.models import Role
 from core.models import WitnessHead
 from inspections import due_digest
-from inventory import lock_digest
+from inventory import lock_digest, unsure_mail
+from inventory.lock_reasons import FixedReason, lock_text
+from inventory.models import EventKind
+from inventory.services import create_product, record_event
 from lending import digest
 from mailer.graph import GraphEmailBackend, GraphError
 from tests.helpers import make_inspector
@@ -130,6 +133,22 @@ def test_collective_mails_stay_on_the_server(training: None, db: None) -> None:
     due_digest.send_test(actor=admin)
 
     assert TrainingMail.objects.count() == 3
+    assert mail.outbox == []
+
+
+def test_unsure_mail_stays_on_the_server(training: None, db: None) -> None:
+    """Sofort-Mail bei „Unsicher“ (#234)."""
+    admin = make_inspector(role=Role.ADMIN)
+    lock_digest.configure(False, ["sachkunde@example.org"], actor=admin)
+    unsure_mail.configure(True, actor=admin)
+    part = create_product({"designation": "Klettergurt", "ei": "UEB-G-900"})
+    comment = lock_text(FixedReason.UNSURE, "Naht sieht komisch aus")
+    lock = record_event(part, EventKind.LOCKED, comment=comment, actor=admin)
+
+    assert unsure_mail.notify([lock]) == ""
+
+    [entry] = TrainingMail.objects.all()
+    assert entry.recipients == ["sachkunde@example.org"] and "UEB-G-900" in entry.body
     assert mail.outbox == []
 
 

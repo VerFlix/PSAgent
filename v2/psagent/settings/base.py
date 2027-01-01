@@ -82,6 +82,7 @@ INSTALLED_APPS = [
     "lending",
     "counter",
     "emergency",
+    "stocktake",
     "legacy",
     "privacy",
     "mailer",

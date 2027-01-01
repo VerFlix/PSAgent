@@ -43,12 +43,14 @@ def test_band_on_every_menu_page(device_page: Page, site: str, practice: None) -
     sign_in(page, site, Role.ADMIN)
     ready_part("UEB-G-1", "Klettergurt")
     views = [entry.view for entry in menu.ENTRIES if entry.view != "inspections:round_mode"]
-    for view in (*views, "training:tasks", "training:mails", "accounts:account"):
+    extra = ("accounts:account", "stocktake:index")
+    for view in (*views, *extra, "training:tasks", "training:mails"):
         response = page.goto(f"{site}{reverse(view)}")
         assert response is not None and response.ok, view
         expect_band(page)
 
-    for path in (reverse("inspections:round_mode"), "/gibt-es-nicht/"):  # 403 und 404
+    refused = [reverse(view) for view in ("inspections:round_mode", "inventory:decisions")]
+    for path in (*refused, "/gibt-es-nicht/"):  # 403 ohne Sachkunde, 404
         response = page.goto(f"{site}{path}")
         assert response is not None and response.status in (403, 404), path
         expect_band(page)

@@ -1,0 +1,3 @@
+{# Antworten zu den Prüfpunkten eines Ergebnisses (#235), im Wortlaut der Prüfung. Braucht `result` mit `checks`. #}
+{% with checks=result.checks.all %}{% if checks %}<details><summary>Prüfpunkte ({{ checks|length }})</summary>
+<ul class="plain">{% for check in checks %}{% ifchanged check.source_id %}<li class="hint">{{ check.source.label }}, Fassung {{ check.source.number }}</li>{% endifchanged %}<li>{{ check.text }}: <strong>{{ check.get_state_display }}</strong>{% if check.comment %} – {{ check.comment }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}{% endwith %}

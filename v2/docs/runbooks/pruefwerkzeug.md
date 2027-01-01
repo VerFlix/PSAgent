@@ -37,9 +37,13 @@ Prüfsumme steht im PDF (Schlüsselwort `psagent-format`). Berichte von vor #166
 dieses Schlüsselwort) meldet die Prüfung als „nicht prüfbar“ mit Grund, nicht als „verändert“;
 Zeilen, Kette, Signatur und Zeitstempel prüft sie weiter.
 
+**Prüfpunkte (#235):** Hat eine Runde Antworten zu Prüfpunkten, gehören sie mit ihrem Wortlaut dazu
+(Format 4, auch zusammen mit Fotos). Runden ohne Prüfpunkte behalten Format 2 oder 3. PSAgent rechnet
+die Formate 2, 3 und 4 nach. Eine spätere Fassung der Punkte ändert alte Berichte nicht.
+
 **Befundfotos (#219):** Hat eine Runde Fotos zum Kommentar, gehören deren Prüfsummen dazu
 (Format 3); das signierte PDF nennt sie, bildet die Fotos aber nicht ab. Runden ohne Foto behalten
-Format 2. PSAgent rechnet beide Formate nach. Der Prüfknopf und `kette_pruefen` vergleichen auch
+Format 2. Der Prüfknopf und `kette_pruefen` vergleichen auch
 die Bilddateien mit ihren Prüfsummen:
 
 | Meldung | Bedeutung |

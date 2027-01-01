@@ -65,6 +65,7 @@ def report_detail(request: HttpRequest, pk: int) -> HttpResponse:
         .select_related("part", "skipped")
         .prefetch_related(
             "part__components",
+            "checks__source",
             Prefetch("photos", queryset=ResultPhoto.objects.select_related("erasure")),
         )
         .order_by("part__name", "pk")
