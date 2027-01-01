@@ -6,11 +6,13 @@ Ohne JavaScript ist es ein gewöhnliches Formular.
 """
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
@@ -18,10 +20,12 @@ from django.views.decorators.http import require_GET, require_POST
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from counter import kinds
-from inventory.models import PartStatus
+from inventory import photos
+from inventory.models import Component, PartStatus
+from inventory.sizes import SIZE_CHOICES
 from inventory.timeline import actor_name
 from lending.models import Loan, LoanStatus
-from stocktake import results, services
+from stocktake import results, services, supplements
 from stocktake.models import Stocktake
 from stocktake.results import Group
 from stocktake.services import Outcome, Scanned, StocktakeError, StocktakeOverError
@@ -57,12 +61,17 @@ def _stocktake(pk: int) -> Stocktake:
 @requires(Right.STOCKTAKE)
 @require_GET
 def index(request: HttpRequest) -> HttpResponse:
-    context = {
+    context: dict[str, Any] = {
         "running": services.current(),
         "past": Stocktake.objects.filter(end__isnull=False).select_related("end__actor"),
         "kinds": kinds.all_kinds(),
         "may_manage": has_right(request.user, Right.MANAGE_STOCKTAKE),
     }
+    if has_right(request.user, Right.MANAGE_PARTS):
+        context |= {
+            "missing_sizes": supplements.without_size(None).count(),
+            "labels": supplements.noted_labels(),
+        }
     return render(request, "stocktake/index.html", context)
 
 
@@ -81,11 +90,12 @@ def start(request: HttpRequest) -> HttpResponse:
 @require_GET
 def scan_page(request: HttpRequest, pk: int) -> HttpResponse:
     stocktake = _stocktake(pk)
-    context = {
+    context: dict[str, Any] = {
         "stocktake": stocktake,
         "over": hasattr(stocktake, "end"),
         "client_id": uuid4(),
         "count": stocktake.scans.count(),
+        "sizes": SIZE_CHOICES if has_right(request.user, Right.MANAGE_PARTS) else None,
     }
     return render(request, "stocktake/scan.html", context)
 
@@ -103,6 +113,20 @@ def _claimed(value: str) -> datetime | None:
     except ValueError:
         return None
     return moment if moment is not None and timezone.is_aware(moment) else None
+
+
+def _supplement(component: Component, user: User) -> dict[str, str]:
+    """Was die Person an diesem Teil ergänzen kann: Adressen für die Knöpfe unter dem Scan."""
+    part = component.part
+    if part.is_retired():
+        return {}
+    links = {"label_url": reverse("stocktake:label", args=[part.pk])}
+    if has_right(user, Right.MANAGE_PARTS):
+        if not component.size and supplements.is_sized(component):
+            links["size_url"] = reverse("stocktake:size", args=[component.pk])
+        if user.show_photos and not photos.photos_for([part]):
+            links["photo_url"] = f"{reverse('inventory:part_detail', args=[part.pk])}#foto"
+    return links
 
 
 def _describe(scanned: Scanned) -> dict[str, str]:
@@ -158,6 +182,8 @@ def scan(request: HttpRequest, pk: int) -> HttpResponse:
     else:
         status = 200
         answer = {**_describe(scanned), "outcome": scanned.outcome.value}
+        if scanned.scan.component is not None:
+            answer |= _supplement(scanned.scan.component, _actor(request))
     if request.headers.get("Accept") == "application/json":
         return JsonResponse({**answer, "count": stocktake.scans.count()}, status=status)
     level = {"error": messages.ERROR, "warning": messages.WARNING}.get(

@@ -1,5 +1,7 @@
 """Inventur (#227): Beginn, Scans und Ende. Alles wird nur angehängt und steht in der Hash-Kette.
 
+Ausnahme ist der Merkzettel für Etiketten (`LabelNote`), der nach dem Drucken verschwindet.
+
 Was gefunden ist und was fehlt, steht in keiner Tabelle: `stocktake.results` rechnet es aus den
 Scans und dem Stand der Teile aus. Ob eine Inventur noch läuft, sagt ihr Ende (`StocktakeEnd`).
 """
@@ -10,7 +12,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from core.append_only import AppendOnlyModel
-from inventory.models import Component
+from inventory.models import Component, Part
 
 
 class Stocktake(AppendOnlyModel):
@@ -78,6 +80,26 @@ class StocktakeScan(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Scan #{self.pk}: {self.ei}"
+
+
+class LabelNote(models.Model):
+    """Merkzettel: Dieses Teil braucht ein neues Etikett. Verschwindet nach dem Drucken."""
+
+    part = models.OneToOneField(
+        Part, on_delete=models.PROTECT, related_name="+", verbose_name="Teil"
+    )
+    at = models.DateTimeField("vorgemerkt am", default=timezone.now)
+    actor = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="+", verbose_name="vorgemerkt von"
+    )
+
+    class Meta:
+        verbose_name = "vorgemerktes Etikett"
+        verbose_name_plural = "vorgemerkte Etiketten"
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"Etikett für {self.part}"
 
 
 class EndKind(models.TextChoices):

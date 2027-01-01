@@ -138,6 +138,8 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 - Inventur (#227, Felix, 01.01.2027): Scannen und Ergebnis ab Verleiher, beginnen und beenden ab
   Trainer/Materialwart. Ein Scan ändert am Teil nichts; die Größe trägt weiter erst
   Trainer/Materialwart nach. Das Ergebnis nennt, wer gescannt hat, aber nie Entleiher.
+  Ein Etikett zum Drucken vormerken darf, wer scannt; gedruckt und abgehakt wird ab
+  Trainer/Materialwart.
 - Löschsperre (Felix, 17.10.2026): Admin und PSA-Sachkundige, für einen konkreten Schadensfall
   oder Rechtsstreit, mit Pflichtgrund; Setzen und Aufheben werden nur angehängt.
 - Eine Reservierung ausgeben, die jemand anderes angelegt hat, ist Verleihen, kein Ändern.

@@ -264,3 +264,45 @@ def test_login_card_never_reaches_the_memory(page: Page, site: str) -> None:
     assert "geheim" not in page.locator("main").inner_text()
     assert page.evaluate("localStorage.length") == 0
     assert not [url for url in requests if url.endswith("/scan/")]
+
+
+@pytest.mark.browser_context_args(viewport=PHONE, is_mobile=True, has_touch=True)
+def test_trainer_adds_size_and_label_right_after_the_scan(page: Page, site: str) -> None:
+    stock("DAV-HL-G-1", "DAV-HL-G-2")
+    stocktake = begin()
+    sign_in(page, site, Role.TRAINER)
+    page.goto(f"{site}/inventur/{stocktake.pk}/")
+    type_ei(page, "DAV-HL-G-1")
+    size = page.get_by_label("Größe für DAV-HL-G-1")
+    expect(size).to_be_visible()
+    assert_fits_width(page)
+
+    # Ohne Empfang sagt die Zeile, dass nichts gespeichert ist; danach geht es noch einmal.
+    page.route("**/groesse/**", lambda route: route.abort())
+    size.select_option("M-XL")
+    expect(page.get_by_text("Nicht gespeichert")).to_be_visible()
+    page.unroute("**/groesse/**")
+    size.select_option("L")
+    expect(page.get_by_text("Größe L gespeichert.")).to_be_visible()
+    page.get_by_role("button", name="Etikett vormerken").click()
+    expect(page.get_by_text("Etikett vorgemerkt.")).to_be_visible()
+
+    page.goto(f"{site}/inventur/")
+    expect(page.get_by_text("Etiketten zum Drucken vorgemerkt (1)")).to_be_visible()
+    assert_fits_width(page)
+    page.get_by_role("link", name="Größen nachtragen").click()
+    assert_fits_width(page)
+    page.get_by_label("DAV-HL-G-2").select_option("S")
+    page.get_by_role("button", name="Größen speichern").click()
+    expect(page.get_by_text("Alle haben eine Größe.")).to_be_visible()
+
+
+def test_lender_sees_no_size_field(page: Page, site: str) -> None:
+    stock("DAV-HL-G-1")
+    stocktake = begin()
+    sign_in(page, site)
+    page.goto(f"{site}/inventur/{stocktake.pk}/")
+    type_ei(page, "DAV-HL-G-1")
+
+    expect(page.get_by_role("button", name="Etikett vormerken")).to_be_visible()
+    expect(page.locator("#inventur-liste select")).to_have_count(0)

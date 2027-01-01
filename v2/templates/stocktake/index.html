@@ -26,6 +26,19 @@
 {% else %}
 <p>Zurzeit läuft keine Inventur. Beginnen kann sie, wer mindestens Trainer/Materialwart ist.</p>
 {% endif %}
+{% if missing_sizes or labels %}
+<section class="card wrap">
+  <h2>Ergänzen</h2>
+  {% if missing_sizes %}<p><a href="{% url 'stocktake:sizes' %}">Größen nachtragen</a> ({{ missing_sizes }} {{ missing_sizes|pluralize:"Bauteil,Bauteile" }} ohne Größe)</p>{% endif %}
+  {% if labels %}
+  <h3>Etiketten zum Drucken vorgemerkt ({{ labels|length }})</h3>
+  <ul class="plain">{% for note in labels %}<li><a href="{% url 'inventory:part_detail' note.part.pk %}">{{ note.part.name }}</a> · {% include "inventory/_eis.html" with part=note.part %} <span class="hint">{{ note.actor.get_full_name|default:note.actor.username }}</span></li>{% endfor %}</ul>
+  <p><a class="button" href="{% url 'inventory:part_labels' %}?{% for note in labels %}teil={{ note.part.pk }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}">Etiketten als PDF</a></p>
+  <form method="post" action="{% url 'stocktake:labels_printed' %}">{% csrf_token %}{% for note in labels %}<input type="hidden" name="etikett" value="{{ note.pk }}">{% endfor %}
+    <button type="submit">Gedruckt, Liste leeren</button></form>
+  {% endif %}
+</section>
+{% endif %}
 {% if past %}
 <section class="card wrap">
   <h2>Frühere Inventuren</h2>

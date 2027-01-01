@@ -67,6 +67,9 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   zuerst im Speicher des Handys (`static/js/inventur.js`) und wird dort erst gelöscht, wenn der
   Server ihn bestätigt hat; eine Kennung je Scan verhindert doppeltes Zählen. Das Ergebnis rechnet
   `stocktake/results.py` aus Scans und Stand der Teile aus. Nur eine Inventur läuft zur Zeit.
+  Direkt am Scan trägt Trainer/Materialwart eine fehlende Größe nach und öffnet die Fotos; was übrig
+  bleibt, steht unter `/inventur/ohne-groesse/` als Liste. Vorgemerkte Etiketten stehen auf der Seite
+  der Inventur zum Drucken bereit (`stocktake/supplements.py`).
 - Einstellungen für den ganzen Verein stehen unter „Verwaltung“ (`/verwaltung/`).
 - Farben und Schrift: nur die Variablen oben in `static/css/app.css`; `tests/test_colors.py` prüft
   die Kontraste.

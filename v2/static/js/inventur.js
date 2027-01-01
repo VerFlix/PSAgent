@@ -103,6 +103,63 @@
     row.append(button);
   }
 
+  // --- Ergänzen: Größe, Etikett, Foto. Anders als ein Scan wartet das nicht auf Empfang; die Zeile
+  // sagt, ob es geklappt hat, und der Knopf bleibt für den nächsten Versuch stehen. ---
+  function supplement(url, data, line, control, done) {
+    control.disabled = true;
+    line.textContent = "Wird gespeichert …";
+    request(url, data).then(function (result) {
+      if (result.answer) return result;
+      throw new Error(result.status);
+    }).then(function (result) {
+      line.textContent = result.answer.text;
+      if (result.status === 200) done();
+      else control.disabled = false;
+    }, function () {
+      line.textContent = "Nicht gespeichert: keine Verbindung oder abgemeldet. Bitte noch einmal.";
+      control.disabled = false;
+    });
+  }
+
+  function offer(row, answer) {
+    var box = document.createElement("div");
+    var line = document.createElement("span");
+    box.className = "scan-extra";
+    line.setAttribute("role", "status");
+    var choices = document.getElementById("inventur-groessen");
+    if (answer.size_url && choices) {
+      var select = document.createElement("select");
+      select.setAttribute("aria-label", "Größe für " + answer.title);
+      select.append(choices.content.cloneNode(true));
+      select.addEventListener("change", function () {
+        if (!select.value) return;
+        supplement(answer.size_url, { groesse: select.value }, line, select, function () {});
+      });
+      box.append(select);
+    }
+    if (answer.label_url) {
+      var label = document.createElement("button");
+      label.type = "button";
+      label.textContent = "Etikett vormerken";
+      label.addEventListener("click", function () {
+        supplement(answer.label_url, {}, line, label, function () { label.remove(); });
+      });
+      box.append(label);
+    }
+    if (answer.photo_url) {
+      var photo = document.createElement("a");
+      photo.href = answer.photo_url;
+      photo.target = "_blank"; // die Scan-Seite bleibt offen
+      photo.rel = "noopener";
+      photo.textContent = "Foto fehlt";
+      photo.className = "button";
+      box.append(photo);
+    }
+    if (!box.childElementCount) return;
+    box.append(line);
+    row.append(box);
+  }
+
   var trouble = ""; // warum gerade nichts übertragen wird
 
   function report() {
@@ -130,13 +187,15 @@
   }
 
   function post(item) {
+    return request(page.dataset.url, { ei: item.ei, client_id: item.token, at: item.at });
+  }
+
+  function request(url, values) {
     var data = new FormData();
-    data.append("ei", item.ei);
-    data.append("client_id", item.token);
-    data.append("at", item.at);
+    Object.keys(values).forEach(function (name) { data.append(name, values[name]); });
     var stop = new AbortController();
     var clock = window.setTimeout(function () { stop.abort(); }, PATIENCE);
-    return window.fetch(page.dataset.url, {
+    return window.fetch(url, {
       method: "POST",
       body: data,
       signal: stop.signal,
@@ -165,7 +224,9 @@
         return true;
       }
       forget(item);
-      delete show(item, answer.title, answer.text, answer.tone).dataset.open;
+      var row = show(item, answer.title, answer.text, answer.tone);
+      delete row.dataset.open;
+      offer(row, answer);
       if (answer.tone !== "success" && navigator.vibrate) navigator.vibrate([80, 60, 80]);
       return true;
     }

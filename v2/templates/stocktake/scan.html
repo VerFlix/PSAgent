@@ -25,6 +25,7 @@
     <button type="submit">Zählen</button>
   </form>
   {% endif %}
+  {% if sizes %}<template id="inventur-groessen"><option value="">Größe fehlt: bitte wählen</option>{% for value, label in sizes %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</template>{% endif %}
   <ol id="inventur-liste" class="plain scan-log" aria-live="polite" aria-label="Zuletzt gescannt"></ol>
 </div>
 <script src="{% static 'vendor/jsQR-1.4.0.js' %}" defer></script>
