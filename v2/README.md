@@ -179,6 +179,10 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   gewählten Teile. Jeder Knopf übernimmt eingetragene Anzahlen, „Reservieren“ und „Weiter zur Ausgabe“
   zeigen dann erst die Teile und buchen noch nichts. Arten, Namen und „nach Größe“ pflegt der Admin unter
   „Theke-Einstellungen“; Teile ohne erkanntes Kürzel wählt man einzeln in der Liste.
+- Kurzkontrolle pflegen (#230, `/verleih/kurzkontrolle/`, Link auf der Seite „Modelle“): je Materialart (Kürzel in
+  der EI) bis zu fünf Punkte mit Bildern „so ist es gut“ und „so nicht“. Ab Trainer entwerfen,
+  freigeben nur mit gültiger Sachkunde; jede Freigabe ist eine neue Fassung. PSAgent bringt keine
+  Inhalte mit.
 - Mitgliedsausweis (#125): Der Strichcode des DAV-Ausweises findet bei Reservierung und Ausgabe
   die verbundene Person (Suchfeld, Handscanner oder Kamera des Tablets). Gespeichert ist nur die
   Mitgliedsnummer (Sektion/Ortsgruppe/Mitglied, 11 Ziffern), lokal am Entleiher. Der Strichcode

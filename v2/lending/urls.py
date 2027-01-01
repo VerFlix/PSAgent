@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from lending import overview, views
+from lending import overview, quick_check_views, views
 
 app_name = "lending"
 
@@ -23,6 +23,28 @@ urlpatterns = [
     path("<int:pk>/quittung/", views.booking_receipt, name="booking_receipt"),
     path("<int:pk>/erinnerungen/", views.booking_reminders, name="booking_reminders"),
     path("erinnerungen/", views.reminder_switch, name="reminder_switch"),
+    path("kurzkontrolle/", quick_check_views.quick_check_lists, name="quick_check_lists"),
+    path("kurzkontrolle/<str:code>/", quick_check_views.quick_check_edit, name="quick_check_edit"),
+    path(
+        "kurzkontrolle/<str:code>/freigeben/",
+        quick_check_views.quick_check_release,
+        name="quick_check_release",
+    ),
+    path(
+        "kurzkontrolle/<str:code>/verwerfen/",
+        quick_check_views.quick_check_discard,
+        name="quick_check_discard",
+    ),
+    path(
+        "kurzkontrolle/bild/<int:pk>/klein/",
+        quick_check_views.quick_check_image_small,
+        name="quick_check_image_small",
+    ),
+    path(
+        "kurzkontrolle/bild/<int:pk>/gross/",
+        quick_check_views.quick_check_image_large,
+        name="quick_check_image_large",
+    ),
     path("sammelmail/", views.digest_settings, name="digest_settings"),
     path("verlaengerung/grenzen/", views.extension_limits, name="extension_limits"),
     path("sammelmail/testmail/", views.digest_test, name="digest_test"),

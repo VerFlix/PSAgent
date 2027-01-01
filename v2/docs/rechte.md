@@ -24,6 +24,8 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | PD und Haftungsausschluss erzeugen (mit eigenem Namen und Stempel) | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Export mit Personendaten | ✓ | ✓ | – | – | – |
 | Prüfungsrunde, entsperren, aussondern, nächste Prüfung setzen | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
+| Kurzkontrolle: Punkte und Bilder je Materialart entwerfen | ✓ | ✓ | ✓ | – | – |
+| Kurzkontrolle: Entwurf freigeben (neue Fassung) | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Bilddatei eines Befund- oder Schadensfotos löschen (mit Pflichtgrund; Eintrag und Prüfsumme bleiben) | ✓ | ✓ | – | – | – |
 | Import-Siegel des Altbestands signieren | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
@@ -233,6 +235,10 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Runde signiert ist, sieht sie jede angemeldete Rolle, wie den Kommentar. Ist versehentlich eine
   Person zu sehen, löschen Admin oder PSA-Sachkundige die Bilddatei, auch ohne gültige Sachkunde
   (wie bei der Löschsperre), mit Pflichtgrund. Eintrag und Prüfsumme bleiben.
+- Kurzkontrolle pflegen (#230, Felix, 01.01.2027): Entwerfen ab Trainer/Materialwart; ein Entwurf gilt
+  nirgends. Erst die Freigabe mit gültiger Sachkunde, auch für den Admin, macht daraus eine neue
+  Fassung in der Hash-Kette (`QuickCheckList`). Bilder sind selbst aufgenommen oder nennen, wer sie
+  erlaubt hat. Verleiher sehen nur Bilder freigegebener Fassungen.
 - Fotos vom Schaden (#220, Felix, 27.12.2026): Aufnehmen gehört zu „Sperren …“ (ab Verleiher), an
   der Theke bei „Schaden melden“ und bei der Rückgabe mit Schaden, sonst auf der Teileseite. Bis
   zur Sperre sieht und entfernt jede Person nur ihre eigenen Fotos. Danach lässt sich nichts mehr

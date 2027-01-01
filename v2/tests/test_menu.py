@@ -93,6 +93,7 @@ def test_menu_is_part_of_the_page_twice_but_only_once_for_the_screen_reader(clie
         ("/teile/archiv/", "Archiv", "page"),
         ("/teile/modelle/", "Modelle", "page"),
         ("/teile/modelle/neu/", "Modelle", "true"),
+        ("/verleih/kurzkontrolle/", "Modelle", "true"),
         ("/verleih/", "Ausleihen", "page"),
         ("/verleih/neu/", "Neuer Vorgang", "page"),
         ("/verleih/kalender/", "Kalender", "page"),

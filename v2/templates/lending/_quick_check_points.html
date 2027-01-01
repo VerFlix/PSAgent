@@ -1,0 +1,7 @@
+{# Kontrollpunkte zum Ansehen (Vorschau, Verlauf). Braucht `points`. #}
+{% if points %}
+<ol class="check-points">
+  {% for point in points %}<li><p>{{ point.text }}</p>
+    {% if point.good or point.bad %}<div class="check-images">{% if point.good %}{% include "lending/_quick_check_image.html" with image=point.good side="good" text=point.text only %}{% endif %}{% if point.bad %}{% include "lending/_quick_check_image.html" with image=point.bad side="bad" text=point.text only %}{% endif %}</div>{% endif %}</li>{% endfor %}
+</ol>
+{% else %}<p>Keine Punkte; es gilt das Häkchen „Kurzkontrolle durchgeführt“.</p>{% endif %}
