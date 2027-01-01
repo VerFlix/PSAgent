@@ -108,6 +108,8 @@ def model_rows() -> list[Row]:
 def clean(lines: Iterable[str]) -> list[str]:
     """Ein Punkt je Zeile: ohne leere Zeilen, eindeutig, nicht zu lang, nicht zu viele."""
     points = [text for line in lines if (text := clean_text(line))]
+    if any("\x00" in point for point in points):
+        raise CheckPointError("Die Liste enthält unzulässige Zeichen.")
     seen: set[str] = set()
     for point in points:
         if len(point) > MAX_LENGTH:
