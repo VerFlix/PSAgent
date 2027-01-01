@@ -5,6 +5,9 @@
 <p>Konto <strong>{{ account.get_username }}</strong>. Der Link gilt nur einmal.</p>
 <section class="card">
   <h2>Passkey einrichten</h2>
+  {% if account.requires_yubikey %}<p>Für Admin und PSA-Sachkundige zählt nur ein <strong>YubiKey</strong>, kein Passkey auf dem Handy.
+    Fragt der Browser, ob die Website Marke und Modell des Schlüssels sehen darf: zulassen. Vor der ersten
+    Anmeldung wird der YubiKey auf dem Server freigegeben.</p>{% endif %}
   {% if password_form %}<p>Empfohlen: ein Sicherheitsschlüssel (z. B. YubiKey) oder der Passkey des Geräts.</p>{% endif %}
   <label for="passkey-name">Bezeichnung</label>
   <input id="passkey-name" maxlength="100" placeholder="z. B. YubiKey blau">

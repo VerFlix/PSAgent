@@ -1,4 +1,7 @@
-"""Management-Befehl: den ersten YubiKey eines Kontos für Bestätigungen freigeben (#95).
+"""Management-Befehl: den ersten YubiKey eines Kontos freigeben (#95).
+
+Erst danach melden sich Admin und PSA-Sachkundige damit an (#96), und erst danach bestätigt er
+Änderungen in der Nutzerverwaltung.
 
 Weitere YubiKeys gibt ein schon freigegebener YubiKey beim Einrichten frei. Den ersten nur hier
 auf dem Server: Wer bloß eine fremde Sitzung übernimmt, kann so keinen eigenen YubiKey
@@ -15,8 +18,9 @@ from accounts.models import User
 
 class Command(BaseCommand):
     help = (
-        "Gibt die bescheinigten YubiKey-Passkeys eines Kontos frei, damit sie Änderungen in der "
-        "Nutzerverwaltung bestätigen. Ohne --passkey nur anzeigen."
+        "Gibt die bescheinigten YubiKey-Passkeys eines Kontos frei, damit sich Admin und "
+        "PSA-Sachkundige damit anmelden und Änderungen in der Nutzerverwaltung bestätigen. "
+        "Ohne --passkey nur anzeigen."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:

@@ -35,4 +35,9 @@ class Command(BaseCommand):
         token = issue_enrollment(user, actor=None, hours=hours)
         path = reverse("accounts:enroll", args=[token])
         self.stdout.write(f"Einrichtungslink (einmal gültig): {path}")
+        if user.requires_yubikey:
+            self.stdout.write(
+                "Nur mit YubiKey. Danach freigeben, vorher ist keine Anmeldung möglich: "
+                f"manage.py yubikey_freigeben {user.get_username()}"
+            )
         self.stdout.write("Den Link nur persönlich weitergeben; er ersetzt die Anmeldung.")

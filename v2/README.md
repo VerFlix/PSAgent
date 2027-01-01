@@ -26,6 +26,9 @@ uv run python manage.py runserver    # http://127.0.0.1:8000/healthz
 Ohne `.env` gelten die Standardwerte aus `psagent/settings/dev.py`. Eigene Werte kommen in
 `.env` (Vorlage: `.env.example`) und werden mit `uv run --env-file .env …` geladen.
 
+Als Admin oder PSA-Sachkundige*r meldet man sich auch lokal nur mit echtem YubiKey an (siehe
+„Anmeldung“); nötig ist dafür `PSAGENT_YUBICO_FIDO_CA_PATH`.
+
 ## Prüfen
 
 ```bash
@@ -66,7 +69,8 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
 ## Anmeldung
 
 - Passkey (FIDO2/WebAuthn, z. B. YubiKey) für alle Rollen; Admin und PSA-Sachkundige melden
-  sich **nur** mit Passkey an. Trainer/Materialwart, Verleiher und Viewer dürfen zusätzlich
+  sich **nur** mit einem YubiKey an, der von Yubico bescheinigt und auf dem Server freigegeben ist
+  (#96, `docs/runbooks/zertifikate.md`, Abschnitt 3). Trainer/Materialwart, Verleiher und Viewer dürfen zusätzlich
   ein Passwort nutzen. Nach 5 Fehlversuchen ist die Kombination aus Benutzername und
   Adresse 15 Minuten gesperrt.
 - Konten legt ein Admin unter „Nutzer verwalten“ an (`/verwaltung/nutzer/`): Rolle,
@@ -74,17 +78,19 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   60 Tage vor Ablauf einer Sachkunde zeigt die Startseite der Person und dem Admin einen
   Hinweis (#26); Verlängern und Widerrufen: `docs/runbooks/sachkunde.md`.
   Zugang gibt es nur über einen Einmal-Link (72 Stunden gültig): Admin und PSA-Sachkundige
-  richten damit einen Passkey ein, die übrigen Rollen wahlweise einen Passkey oder ein eigenes
+  richten damit einen YubiKey ein, die übrigen Rollen wahlweise einen Passkey oder ein eigenes
   Passwort. Ein neuer Link macht ältere ungültig.
 - Notzugang auf dem Server (z. B. für das erste Admin-Konto nach `createsuperuser`), 24 Stunden
   gültig, ebenfalls protokolliert:
 
   ```bash
   sudo /opt/psagent/v2/deploy/manage.sh passkey_einrichtung <benutzername>
+  sudo /opt/psagent/v2/deploy/manage.sh yubikey_freigeben <benutzername>   # danach, bei YubiKey
   ```
 
-- Weitere Passkeys verwaltet jede Person unter „Konto“. Der letzte Passkey eines Admins oder
-  Sachkundigen lässt sich nicht widerrufen.
+- Weitere Passkeys verwaltet jede Person unter „Konto“. Den letzten freigegebenen
+  YubiKey eines Admins oder Sachkundigen kann man dort nicht widerrufen; darum einen zweiten als
+  Reserve einrichten.
 - Theke (#126): Ein Vereinsgerät der Art „Theke“ (Häkchen beim Festlegen) erlaubt die Anmeldung
   mit persönlichem QR-Code und 6-stelliger PIN (`/anmelden/theke/` bzw. auf der
   Anmeldeseite). Dort gelten höchstens Verleiher-Rechte; Admin, PSA-Sachkundige und Viewer werden

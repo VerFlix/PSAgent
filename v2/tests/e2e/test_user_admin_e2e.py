@@ -9,6 +9,7 @@ from playwright.sync_api import Browser, Page, Route, expect
 
 from accounts.models import Passkey, Role, User
 from tests.e2e.conftest import add_yubikey, sign_in
+from tests.yubikey_client import accept_attestation
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 PASSWORD = "ein-langes-Test-Passwort-42"  # gitleaks:allow – künstliches Testpasswort
@@ -48,9 +49,14 @@ def test_admin_creates_lender_who_sets_password(page: Page, site: str, browser: 
 
 
 def test_admin_creates_expert_who_enrolls_passkey(
-    page: Page, site: str, browser: Browser, authenticator: str
+    page: Page,
+    site: str,
+    browser: Browser,
+    authenticator: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """PSA-Sachkundige: kein Passwort angeboten, Passkey über den Link; Sachkunde im Browser."""
+    """PSA-Sachkundige: kein Passwort angeboten, YubiKey über den Link; Sachkunde im Browser."""
+    accept_attestation(monkeypatch)
     admin_context = browser.new_context()
     admin_page = admin_context.new_page()
     add_yubikey(admin_page, sign_in(admin_page, site, Role.ADMIN))
@@ -60,7 +66,7 @@ def test_admin_creates_expert_who_enrolls_passkey(
     expect(page.get_by_role("button", name="Passwort festlegen")).to_have_count(0)
     page.get_by_label("Bezeichnung").fill("YubiKey")
     page.get_by_role("button", name="Passkey einrichten").click()
-    expect(page.get_by_text("Passkey eingerichtet. Sie sind angemeldet.")).to_be_visible()
+    expect(page.get_by_text("yubikey_freigeben robin")).to_be_visible()
 
     expert = User.objects.get(username="robin")
     admin_page.goto(f"{site}/verwaltung/nutzer/{expert.pk}/")
@@ -101,13 +107,17 @@ def test_promotion_ends_running_session_in_browser(page: Page, site: str, browse
     admin_context.close()
 
 
-def test_further_passkey_is_confirmed_with_yubikey(page: Page, site: str) -> None:
+def test_further_passkey_is_confirmed_with_yubikey(
+    page: Page, site: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Mit freigegebenem YubiKey verlangt ein weiterer Passkey dessen Bestätigung (#95).
 
     Ein virtueller Schlüssel: Er bestätigt mit dem freigegebenen Passkey; bevor der neue entsteht,
     nimmt der Test den alten heraus, sonst schließt der Browser den Schlüssel als schon
-    eingetragen aus (excludeCredentials).
+    eingetragen aus (excludeCredentials). Die Bescheinigung von Yubico gilt hier als geprüft;
+    ohne sie trägt der Server für einen Admin nichts ein (#96).
     """
+    accept_attestation(monkeypatch)
     admin = sign_in(page, site, Role.ADMIN)
     remove_yubikey = add_yubikey(page, admin)
 

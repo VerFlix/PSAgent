@@ -515,11 +515,15 @@ Die App läuft im Container als Benutzer 10001 mit Gruppe 10001 (Images ab #190)
    ```
 
    Sonst endet z. B. die Einrichtung eines Passkeys mit Fehler 500 (#190).
-6. Erstes Admin-Konto und Passkey (README, „Anmeldung“):
+6. Erstes Admin-Konto und YubiKey. Vorher muss `PSAGENT_YUBICO_FIDO_CA_PATH` gesetzt sein, und der
+   YubiKey zählt erst nach der Freigabe (`zertifikate.md`, Abschnitt 3):
 
    ```bash
    sudo /opt/psagent/v2/deploy/manage.sh createsuperuser
    sudo /opt/psagent/v2/deploy/manage.sh passkey_einrichtung <benutzername>
+   # Link öffnen, YubiKey einrichten, dann freigeben:
+   sudo /opt/psagent/v2/deploy/manage.sh yubikey_freigeben <benutzername>
+   sudo /opt/psagent/v2/deploy/manage.sh yubikey_freigeben <benutzername> --passkey <Nummer>
    ```
 
 7. **Client-Adresse prüfen** (Sperre nach Fehlversuchen): von einem Gerät im Tailnet einmal
@@ -605,6 +609,8 @@ Kuma, ein Fehler sofort (`deploy/melden.sh`, `docs/runbooks/monitoring.md`).
    ```
 
    Danach in Uptime Kuma beim Monitor „Notfallmappe“ den Abstand auf 3900 s stellen.
+9. Einmalig **vor** dem ersten Image mit #96 (Anmeldung nur mit YubiKey): `zertifikate.md`,
+   Abschnitt 3.5. Sonst kommen Admin und PSA-Sachkundige danach nur über den Server wieder hinein.
 
 ### Wenn die neue Version Fehler hat
 
@@ -660,7 +666,7 @@ man sie nur selten braucht.
 - [ ] Theken-Tablet: Das Symbol „Theke“ öffnet die Theke im Vollbild, Prüfliste in `../theke.md`,
       „Theke-Tablet einrichten“, abgehakt
 - [ ] SSH mit Passwort wird abgewiesen
-- [ ] Anmeldung mit Passkey funktioniert
+- [ ] Anmeldung des Admins mit beiden YubiKeys funktioniert (`zertifikate.md`, Abschnitt 3.3)
 - [ ] Fehlversuch zeigt die Tailscale-Adresse des Geräts (Schritt 6.7)
 - [ ] `stat -c '%a %u:%g' /etc/psagent/certs` zeigt `750 0:10001`, und die App liest jede Datei
       darin (Schritt 6.5). Mit Zahlen, weil es die Gruppe 10001 nur im Image gibt; `%U:%G` zeigt

@@ -191,30 +191,6 @@ def test_cannot_revoke_foreign_passkey(client: Client, key: SoftKey, make_user: 
     assert Passkey.objects.get().revoked_at is None
 
 
-@pytest.mark.parametrize("role", [Role.ADMIN, Role.PPE_EXPERT])
-def test_last_passkey_of_admin_cannot_be_revoked(
-    role: Role, client: Client, make_user: MakeUser
-) -> None:
-    admin = make_user(role)
-    client.force_login(admin)
-    register(client, SoftKey())
-
-    client.post(reverse("accounts:passkey_revoke", args=[Passkey.objects.get().pk]))
-
-    assert Passkey.objects.get().revoked_at is None
-
-
-def test_admin_signs_in_with_passkey(client: Client, make_user: MakeUser) -> None:
-    admin = make_user(Role.ADMIN)
-    soft = SoftKey()
-    client.force_login(admin)
-    register(client, soft)
-    client.logout()
-
-    assert sign_in(client, soft).status_code == 200
-    assert client.session["_auth_user_id"] == str(admin.pk)
-
-
 def test_account_page_lists_passkeys(client: Client, user: User, key: SoftKey) -> None:
     client.force_login(user)
 
@@ -254,26 +230,24 @@ def test_admin_passkey_with_yubico_attestation_counts_as_yubikey(
     assert Passkey.objects.get().yubikey_attested
 
 
-@pytest.mark.parametrize(
-    "case", ["ohne Bescheinigung", "Selbstbescheinigung", "fremde Wurzel", "nicht eingerichtet"]
-)
+@pytest.mark.parametrize("case", ["ohne Bescheinigung", "Selbstbescheinigung", "fremde Wurzel"])
 def test_other_passkeys_do_not_count_as_yubikey(
-    case: str, client: Client, make_user: MakeUser, fido_root: FakeFidoRoot, settings: Any
+    case: str, client: Client, make_user: MakeUser, fido_root: FakeFidoRoot
 ) -> None:
-    """Handy-Passkeys (ohne oder mit fremder Bescheinigung) zählen nicht als YubiKey."""
+    """Handy-Passkeys (ohne oder mit fremder Bescheinigung) zählen nicht als YubiKey.
+
+    Für einen Admin trägt der Server sie seit #96 gar nicht erst ein.
+    """
     client.force_login(make_user(Role.ADMIN))
     key = SoftKey()
     if case == "Selbstbescheinigung":
         key.attestation_key = key.private_key  # „packed“ ohne Zertifikatskette
     elif case == "fremde Wurzel":
         key = FakeFidoRoot().yubikey()
-    elif case == "nicht eingerichtet":
-        key = fido_root.yubikey()
-        settings.PSAGENT_YUBICO_FIDO_CA_PATH = ""
 
-    assert register(client, key).status_code == 200
+    assert register(client, key).status_code == 400
 
-    assert not Passkey.objects.get().yubikey_attested
+    assert not Passkey.objects.exists()
 
 
 def test_lenders_are_not_asked_for_attestation(client: Client, user: User) -> None:

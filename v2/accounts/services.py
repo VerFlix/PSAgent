@@ -15,7 +15,7 @@ from datetime import date
 from django.db import transaction
 from django.utils import timezone
 
-from accounts import enrollment
+from accounts import enrollment, webauthn
 from accounts.models import (
     AccountEvent,
     AccountEventKind,
@@ -132,7 +132,7 @@ def issue_enrollment(user: User, *, actor: User | None, hours: int = INVITATION_
 
 @transaction.atomic
 def change_role(user: User, role: Role, *, actor: User | None, reason: str) -> User:
-    """Ändert die Rolle. Wird daraus Admin oder PSA-Sachkundig, gilt sofort die Passkey-Pflicht."""
+    """Ändert die Rolle. Wird daraus Admin oder PSA-Sachkundig, gilt sofort die YubiKey-Pflicht."""
     require(actor, Right.MANAGE_USERS)
     reason = _reason(reason)
     user = _lock(user)
@@ -270,19 +270,16 @@ def revoke_passkey(passkey: Passkey, *, actor: User | None, reason: str) -> Pass
 
     Anders als beim Widerruf im eigenen Konto auch den letzten: Ein verlorener Schlüssel muss
     sofort ungültig werden. Danach hilft ein neuer Einrichtungslink. Nur den eigenen letzten
-    Passkey nimmt sich ein Admin nicht, sonst sperrt er sich aus.
+    freigegebenen YubiKey nimmt sich ein Admin nicht, sonst sperrt er sich aus (#96).
     """
     require(actor, Right.MANAGE_USERS)
     reason = _reason(reason)
+    _lock(passkey.user)
     passkey = Passkey.objects.select_for_update().select_related("user").get(pk=passkey.pk)
     if passkey.revoked_at is not None:
         raise AccountError("Dieser Passkey ist bereits widerrufen.")
-    if actor is not None and actor.pk == passkey.user_id:
-        active = Passkey.objects.filter(user=passkey.user, revoked_at__isnull=True)
-        if passkey.user.requires_passkey and active.exclude(pk=passkey.pk).count() == 0:
-            raise AccountError(
-                "Das ist Ihr letzter Passkey. Bitte zuerst einen weiteren einrichten."
-            )
+    if actor is not None and actor.pk == passkey.user_id and webauthn.is_last_yubikey(passkey):
+        raise AccountError(webauthn.LAST_YUBIKEY)
     passkey.revoked_at = timezone.now()
     passkey.save(update_fields=["revoked_at"])
     passkey.user.end_sessions()  # auch eine mit dem gestohlenen Schlüssel geöffnete Sitzung

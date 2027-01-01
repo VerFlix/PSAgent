@@ -22,7 +22,7 @@
     </select>
     <label for="role-reason">Begründung</label>
     <input id="role-reason" name="reason" maxlength="500" required>
-    <p>Admin und PSA-Sachkundige melden sich nur mit Passkey an; das gilt sofort nach dem Wechsel.</p>
+    <p>Admin und PSA-Sachkundige melden sich nur mit freigegebenem YubiKey an; das gilt sofort nach dem Wechsel. Danach einen Einrichtungslink ausstellen.</p>
     <button type="submit">Rolle ändern</button>
   </form>
   {% endif %}
@@ -30,6 +30,11 @@
 
 <section class="card">
   <h2>Zugang</h2>
+  {% if yubikey_missing %}
+    <p><strong>kein freigegebener YubiKey:</strong> Mit dieser Rolle ist so keine Anmeldung möglich. Einrichtungslink
+      ausstellen, die Person richtet damit ihren YubiKey ein; danach auf dem Server freigeben:
+      <code>manage.py yubikey_freigeben {{ account.username }}</code></p>
+  {% endif %}
   {% if passkeys %}
     <div class="table-scroll"><table class="list">
       <thead><tr><th>Passkey</th><th>angelegt</th><th>zuletzt benutzt</th><th>Widerrufen (z. B. Schlüssel verloren)</th></tr></thead>
@@ -51,7 +56,7 @@
       </tbody>
     </table></div>
   {% else %}
-    <p>Kein Passkey eingerichtet.{% if account.requires_passkey %} Diese Rolle meldet sich nur mit Passkey an; ohne Passkey hilft ein Einrichtungslink.{% endif %}</p>
+    <p>Kein Passkey eingerichtet.</p>
   {% endif %}
   {% if account.is_active %}
   <form method="post" data-yubikey="{% url 'accounts:yubikey_options' %}" action="{% url 'accounts:user_enrollment' account.pk %}">{% csrf_token %}

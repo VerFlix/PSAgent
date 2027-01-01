@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from accounts import certificates, counter, services
+from accounts import certificates, counter, services, webauthn
 from accounts.confirm import requires_yubikey
 from accounts.models import Passkey, Qualification, Role, SigningCertificate, User
 from accounts.rights import Right, requires
@@ -88,7 +88,8 @@ def _accounts() -> QuerySet[User]:
     ).prefetch_related(
         Prefetch(
             "passkeys", queryset=Passkey.objects.filter(revoked_at__isnull=True), to_attr="active"
-        )
+        ),
+        Prefetch("passkeys", queryset=webauthn.approved_yubikeys(), to_attr="approved_yubikeys"),
     )
 
 
@@ -140,6 +141,7 @@ def user_detail(request: HttpRequest, pk: int) -> HttpResponse:
     account = get_object_or_404(User, pk=pk)
     context: dict[str, Any] = {
         "account": account,
+        "yubikey_missing": account.requires_yubikey and not webauthn.yubikeys(account).exists(),
         "passkeys": account.passkeys.filter(revoked_at__isnull=True).order_by("created_at"),
         "qualifications": Qualification.objects.filter(user=account)
         .select_related("revocation")

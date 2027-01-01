@@ -7,7 +7,7 @@
 {% endif %}
 <section class="card">
   <h2>Mit Passkey</h2>
-  <p>Sicherheitsschlüssel (YubiKey) oder Passkey auf dem eigenen Gerät. Pflicht für Admin und PSA-Sachkundige.</p>
+  <p>Sicherheitsschlüssel (YubiKey) oder Passkey auf dem eigenen Gerät. Admin und PSA-Sachkundige: nur mit freigegebenem YubiKey.</p>
   <button type="button" class="primary" data-passkey="login"
           data-options-url="{% url 'accounts:passkey_login_options' %}"
           data-submit-url="{% url 'accounts:passkey_login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">
@@ -17,7 +17,7 @@
 </section>
 <section class="card">
   <h2>Mit Passwort</h2>
-  <p>Nicht für Admin und PSA-Sachkundige; sie melden sich nur mit Passkey an.</p>
+  <p>Nicht für Admin und PSA-Sachkundige; sie melden sich nur mit YubiKey an.</p>
   <form method="post" action="{% url 'accounts:login' %}">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">

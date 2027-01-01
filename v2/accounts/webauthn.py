@@ -15,6 +15,9 @@ der Ablauf und die Regeln:
   nach der Freigabe: Den ersten YubiKey eines Kontos gibt der Server frei
   (`manage.py yubikey_freigeben`), jeden weiteren ein schon freigegebener YubiKey. Wer nur eine
   fremde Sitzung übernimmt, kann so keinen eigenen YubiKey unterschieben.
+- Admin und PSA-Sachkundige melden sich nur mit einem solchen bescheinigten und freigegebenen
+  YubiKey an (#96, Festlegung Felix, 31.12.2026). Andere Passkeys trägt der Server für sie nicht
+  mehr ein, und ihr letzter freigegebener YubiKey lässt sich im eigenen Konto nicht widerrufen.
 """
 
 import json
@@ -61,8 +64,35 @@ AUTHENTICATION_CHALLENGE = "webauthn_authentication_challenge"
 CONFIRMATION_CHALLENGE = "webauthn_confirmation_challenge"
 
 
+NO_YUBICO_ROOT = (
+    "Auf dem Server fehlt das Wurzelzertifikat von Yubico (PSAGENT_YUBICO_FIDO_CA_PATH). Ohne es "
+    "lässt sich für Admin und PSA-Sachkundige kein YubiKey einrichten."
+)
+NOT_A_YUBIKEY = (
+    "Admin und PSA-Sachkundige brauchen einen YubiKey mit Herstellerbescheinigung von Yubico; "
+    "dieser Schlüssel hat keine geliefert. Bitte einen YubiKey verwenden und im Browser zulassen, "
+    "dass die Website Marke und Modell des Schlüssels sieht."
+)
+LOGIN_NEEDS_YUBIKEY = (
+    "Admin und PSA-Sachkundige melden sich nur mit YubiKey an; dieser Passkey zählt nicht (kein "
+    "YubiKey oder ohne geprüfte Bescheinigung eingerichtet). Bitte einen anderen YubiKey "
+    "verwenden oder sich einen neuen Einrichtungslink geben lassen."
+)
+LAST_YUBIKEY = (
+    "Das ist der letzte freigegebene YubiKey dieses Kontos. Bitte zuerst einen weiteren einrichten."
+)
+
+
 class PasskeyError(Exception):
     """Ein Passkey-Vorgang ist gescheitert. Die Meldung ist für die Oberfläche gedacht."""
+
+
+def approval_needed(user: User) -> str:
+    """Hinweis, wie der Server einen eingerichteten YubiKey dieses Kontos freigibt."""
+    return (
+        "Dieser YubiKey ist noch nicht freigegeben. Freigabe auf dem Server: "
+        f"manage.py yubikey_freigeben {user.get_username()}"
+    )
 
 
 def _take_challenge(session: SessionBase, key: str) -> bytes:
@@ -77,11 +107,18 @@ def _store_challenge(session: SessionBase, key: str, challenge: bytes) -> None:
 
 
 def registration_options(user: User, session: SessionBase) -> str:
-    """Optionen für einen neuen Passkey (JSON für `navigator.credentials.create`)."""
-    existing = [
-        PublicKeyCredentialDescriptor(id=bytes(passkey.credential_id))
-        for passkey in user.passkeys.filter(revoked_at__isnull=True)
-    ]
+    """Optionen für einen neuen Passkey (JSON für `navigator.credentials.create`).
+
+    Bei YubiKey-Pflicht sperren alte Passkeys ohne Bescheinigung ihren Schlüssel nicht: Derselbe
+    YubiKey muss sich mit Bescheinigung noch einmal einrichten lassen (#96). Fehlt die Wurzel von
+    Yubico, bricht der Vorgang hier ab, bevor der Schlüssel etwas speichert.
+    """
+    if user.requires_yubikey and not yubico_fido_roots():
+        raise PasskeyError(NO_YUBICO_ROOT)
+    active = user.passkeys.filter(revoked_at__isnull=True)
+    if user.requires_yubikey:
+        active = active.filter(yubikey_attested=True)
+    existing = [PublicKeyCredentialDescriptor(id=bytes(p.credential_id)) for p in active]
     options = generate_registration_options(
         rp_id=settings.PSAGENT_WEBAUTHN_RP_ID,
         rp_name=settings.PSAGENT_WEBAUTHN_RP_NAME,
@@ -94,7 +131,7 @@ def registration_options(user: User, session: SessionBase) -> str:
         ),
         exclude_credentials=existing,
         attestation=AttestationConveyancePreference.DIRECT
-        if user.requires_passkey
+        if user.requires_yubikey
         else AttestationConveyancePreference.NONE,
     )
     _store_challenge(session, REGISTRATION_CHALLENGE, options.challenge)
@@ -113,7 +150,8 @@ def register(
     """Prüft die Antwort des Schlüssels und speichert den Passkey.
 
     `approved`: Die Einrichtung wurde mit einem freigegebenen YubiKey des Kontos bestätigt; ein
-    neuer YubiKey ist dann gleich freigegeben.
+    neuer YubiKey ist dann gleich freigegeben. Für Konten mit YubiKey-Pflicht (#96) wird nur ein
+    bescheinigter YubiKey eingetragen.
     """
     challenge = _take_challenge(session, REGISTRATION_CHALLENGE)
     name = name.strip()[:100] or "Passkey"
@@ -125,6 +163,8 @@ def register(
         raise PasskeyError("Dieser Passkey ist bereits eingetragen.")
     transports = _transports(credential)
     attested = _attested_by_yubico(credential, challenge, verified)
+    if user.requires_yubikey and not attested:
+        raise PasskeyError(NOT_A_YUBIKEY)
     return Passkey.objects.create(
         user=user,
         name=name,
@@ -203,7 +243,11 @@ def authentication_options(session: SessionBase) -> str:
 
 @transaction.atomic
 def authenticate(credential: str | dict[str, Any], session: SessionBase) -> User:
-    """Prüft eine Anmeldung per Passkey und liefert das Konto."""
+    """Prüft eine Anmeldung per Passkey und liefert das Konto.
+
+    Admin und PSA-Sachkundige nur mit bescheinigtem und freigegebenem YubiKey (#96). Den Grund
+    erfährt erst, wer mit gültiger Signatur nachweist, dass ihm der Passkey gehört.
+    """
     challenge = _take_challenge(session, AUTHENTICATION_CHALLENGE)
     try:
         parsed = parse_authentication_credential_json(credential)
@@ -232,20 +276,40 @@ def authenticate(credential: str | dict[str, Any], session: SessionBase) -> User
         )
     except InvalidAuthenticationResponse as error:
         raise PasskeyError("Die Anmeldung mit Passkey ist fehlgeschlagen.") from error
+    if passkey.user.requires_yubikey and not yubikeys(passkey.user).filter(pk=passkey.pk).exists():
+        raise PasskeyError(
+            approval_needed(passkey.user) if passkey.yubikey_attested else LOGIN_NEEDS_YUBIKEY
+        )
     passkey.sign_count = verified.new_sign_count
     passkey.last_used_at = timezone.now()
     passkey.save(update_fields=["sign_count", "last_used_at"])
     return passkey.user
 
 
-# --- Änderung mit YubiKey bestätigen (#95) ---
+# --- Freigegebene YubiKeys: Anmeldung (#96) und Bestätigung von Änderungen (#95) ---
+
+
+def approved_yubikeys() -> "QuerySet[Passkey]":
+    """Passkeys, die als YubiKey zählen: bescheinigt, freigegeben, nicht widerrufen."""
+    return Passkey.objects.filter(
+        revoked_at__isnull=True, yubikey_attested=True, yubikey_approved_at__isnull=False
+    )
 
 
 def yubikeys(user: User) -> "QuerySet[Passkey]":
-    """Passkeys, die Änderungen bestätigen: bescheinigt, freigegeben, nicht widerrufen."""
-    return user.passkeys.filter(
-        revoked_at__isnull=True, yubikey_attested=True, yubikey_approved_at__isnull=False
-    )
+    """Freigegebene YubiKeys eines Kontos."""
+    return approved_yubikeys().filter(user=user)
+
+
+def is_last_yubikey(passkey: Passkey) -> bool:
+    """Letzter freigegebener YubiKey eines Kontos mit YubiKey-Pflicht? Ohne ihn wäre es ausgesperrt.
+
+    Nur in einer Transaktion aufrufen, die das Konto gesperrt hat; sonst könnten zwei
+    gleichzeitige Widerrufe je den anderen YubiKey übrig glauben.
+    """
+    return passkey.user.requires_yubikey and list(
+        yubikeys(passkey.user).values_list("pk", flat=True)
+    ) == [passkey.pk]
 
 
 def confirmation_options(user: User, session: SessionBase, path: str) -> str:
@@ -312,12 +376,11 @@ def confirm(
     return passkey
 
 
+@transaction.atomic
 def revoke(passkey: Passkey) -> None:
-    """Widerruft einen Passkey; der letzte eines Kontos mit Passkey-Pflicht bleibt bestehen."""
-    active = passkey.user.passkeys.filter(revoked_at__isnull=True)
-    if passkey.user.requires_passkey and active.exclude(pk=passkey.pk).count() == 0:
-        raise PasskeyError(
-            "Das ist der letzte Passkey dieses Kontos. Bitte zuerst einen weiteren einrichten."
-        )
+    """Widerruft einen Passkey; der letzte freigegebene YubiKey bei YubiKey-Pflicht bleibt (#96)."""
+    User.objects.select_for_update().get(pk=passkey.user_id)
+    if is_last_yubikey(passkey):
+        raise PasskeyError(LAST_YUBIKEY)
     passkey.revoked_at = timezone.now()
     passkey.save(update_fields=["revoked_at"])
