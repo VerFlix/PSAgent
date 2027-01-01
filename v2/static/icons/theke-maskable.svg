@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Wie theke.svg, aber mit Grund bis zum Rand und kleinerem Zeichen: Android schneidet das
+       Symbol selbst zu. Sicher sichtbar ist nur ein Kreis von 80 % der Breite. -->
+  <rect width="512" height="512" fill="#0b6e4f"/>
+  <g transform="translate(256 256) scale(18.5) translate(-12 -12)">
+    <path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" fill="#ffffff"/>
+    <path d="M8.6 12l2.4 2.4 4.6-4.6" fill="none" stroke="#0b6e4f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

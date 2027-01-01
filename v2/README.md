@@ -191,6 +191,10 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   `docs/theke.md` listet den Weg zu jeder Verleiher-Funktion. Art-Kürzel, Schnellzugriff,
   „nach Größe“ und die Vorauswahl der Leihdauer stellt der Admin unter
   `/theke/einstellungen/` ein (mit YubiKey).
+- Theke als App (#157): Am Theke-Gerät bietet Chrome „App installieren“ an; das Symbol öffnet die
+  Theke im Vollbild, ohne Adress- und Tableiste. Das Manifest liegt unter `/manifest.webmanifest`
+  (`counter/webapp.py`, öffentlich, ohne Daten), die Symbole unter `static/icons/` (PNG, daneben
+  die SVG-Vorlagen). Andere Geräte bekommen den Verweis darauf nicht. Einrichten: `docs/theke.md`.
 - QR-Etiketten (ab Trainer): auf der Teileseite oder für markierte bzw. alle Teile in der
   Teileliste, als PDF für A4-Bögen mit 65 Etiketten 38 x 21,2 mm (z. B. Avery Zweckform 3666).
   Der QR-Code enthält `PSAGENT_BASE_URL/q/<EI>`; die Kamera-App öffnet damit nach der Anmeldung
