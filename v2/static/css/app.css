@@ -929,3 +929,14 @@ kbd { padding: 0 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem; 
   .series select { padding-inline: 0.4rem 0; }
   .series label { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; margin: 0; }
 }
+
+/* Inventur (#227): am Handy bedient, deshalb große Flächen; der jüngste Scan steht oben. */
+.scan-card video.camera { width: 100%; max-width: 24rem; }
+.scan-log li { overflow-wrap: anywhere; }
+.scan-log strong { display: block; }
+.scan-log .message { background: var(--neutral-bg); }
+.scan-log .message.success { background: var(--ok-bg); }
+.scan-log .message.warning { background: var(--warn-bg); }
+.scan-log .message.error { background: var(--danger-bg); }
+.scan-extra { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+.scan-extra button, .scan-extra select { width: auto; margin: 0; min-height: 2.75rem; }

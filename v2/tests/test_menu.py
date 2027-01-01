@@ -90,6 +90,7 @@ def test_menu_is_part_of_the_page_twice_but_only_once_for_the_screen_reader(clie
         ("/", "Start", "page"),
         ("/teile/", "Teile", "page"),
         ("/teile/neu/produkt/", "Teile", "true"),
+        ("/inventur/", "Teile", "true"),
         ("/teile/archiv/", "Archiv", "page"),
         ("/teile/modelle/", "Modelle", "page"),
         ("/teile/modelle/neu/", "Modelle", "true"),

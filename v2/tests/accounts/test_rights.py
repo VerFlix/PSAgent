@@ -40,6 +40,8 @@ EXPECTED: dict[Right, str] = {
     Right.LINK_MEMBER_CARD: "+ + + + -",
     Right.CHANGE_MEMBER_CARD: "+ + + - -",
     Right.LOCK: "+ + + + -",
+    Right.STOCKTAKE: "+ + + + -",
+    Right.MANAGE_STOCKTAKE: "+ + + - -",
     Right.BACKFILL_LOANS: "+ + o o -",
     Right.BACKFILL_INSPECTIONS: "q oq - - -",
     Right.MANAGE_PARTS: "+ + + - -",

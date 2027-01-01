@@ -17,6 +17,8 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | Mitgliedsausweis mit Entleiher verbinden | ✓ | ✓ | ✓ | ✓ | – |
 | Verbindung zum Mitgliedsausweis lösen oder ändern | ✓ | ✓ | ✓ | – | – |
 | Sperren, jederzeit (mit Pflichtkommentar) | ✓ | ✓ | ✓ | ✓ | – |
+| Inventur: Teile scannen, Ergebnis sehen | ✓ | ✓ | ✓ | ✓ | – |
+| Inventur beginnen und beenden | ✓ | ✓ | ✓ | – | – |
 | Ausleihen nacherfassen (Notbetrieb) | ✓ | ✓ | eigene | eigene | – |
 | Prüfprotokolle nacherfassen (Notbetrieb) | ✓, nur mit Sachkunde | eigene, nur mit Sachkunde | – | – | – |
 | Teile anlegen, Beschreibung, Fotos und GAL pflegen, Einsatzdokumentation erzeugen | ✓ | ✓ | ✓ | – | – |
@@ -81,7 +83,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   | freie Teile, Zeitstrahl mit Anzahlen statt Namen | Eigenes Konto und Startseite |
   | überfällige Rückgaben, Abholungen, Rückgaben heute, Namen im Zeitstrahl | Reservieren, ausgeben, zurücknehmen |
   | Teile ohne gültige Prüfung, gesperrte und neue Teile, Prüfungen je Woche | Teile anlegen, Beschreibung, Fotos und GAL pflegen |
-  | Runden ohne Signatur, offene Runde, Knöpfe „Prüfmodus“ und „In Runde legen“ | Prüfungsrunde (nur mit Sachkunde) |
+  | Teile „Zu entscheiden“ (#234), Runden ohne Signatur, offene Runde, Knöpfe „Prüfmodus“ und „In Runde legen“ | Prüfungsrunde (nur mit Sachkunde) |
   | Stand des Mailversands | E-Mail-Erinnerungen für alle ein- und ausschalten |
 
 ## Festlegungen, die das Konzept offenlässt
@@ -134,6 +136,13 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Änderung mit dem YubiKey, nur angehängt (`ExtensionLimit`). Jede Verlängerung ist ein
   angehängter Eintrag in der Hash-Kette (`LoanExtension`); der Zeitraum der Ausleihe ändert sich
   nur so.
+- Inventur (#227, Felix, 01.01.2027): Scannen und Ergebnis ab Verleiher, beginnen und beenden ab
+  Trainer/Materialwart. Ein Scan ändert am Teil nichts; die Größe trägt weiter erst
+  Trainer/Materialwart nach. Das Ergebnis nennt, wer gescannt hat, aber nie Entleiher.
+  Der Abschluss sperrt, was fehlt, mit dem festen Grund „vermisst“ (`inventory/lock_reasons.py`);
+  entsperren wie immer nur mit gültiger Sachkunde. Das Protokoll ist nur angehängt.
+  Ein Etikett zum Drucken vormerken darf, wer scannt; gedruckt und abgehakt wird ab
+  Trainer/Materialwart.
 - Löschsperre (Felix, 17.10.2026): Admin und PSA-Sachkundige, für einen konkreten Schadensfall
   oder Rechtsstreit, mit Pflichtgrund; Setzen und Aufheben werden nur angehängt.
 - Eine Reservierung ausgeben, die jemand anderes angelegt hat, ist Verleihen, kein Ändern.
@@ -163,7 +172,20 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Rückgabe sperrt das Teil (Recht „Sperren“); dafür reicht der angetippte Grund, bei
   „Sonstiges“ braucht es einen Kommentar. „Schaden melden“ (ab Verleiher, Recht „Sperren“)
   verlangt Grund und Kommentar. Der Grund steht als Text im Sperrkommentar, z. B. „Sturz
-  belastet: …“. Eine Benachrichtigung der PSA-Sachkundigen ist für später vorgemerkt (#141).
+  belastet: …“. Die PSA-Sachkundigen erfahren davon in der Sammelmail zu neuen Sperren (#141).
+- „Unsicher“ an der Theke (#234): gehört zu „Sperren …“ (ab Verleiher), mit Pflichtsatz. Der feste
+  Grund „unsicher, bitte ansehen“ steht vorn im Sperrkommentar (`inventory/lock_reasons.py`).
+  Die Liste „Zu entscheiden“ gehört zu „Prüfungsrunde, entsperren, aussondern …“: ansehen und
+  entscheiden nur mit gültiger Sachkunde, auch für Admin. Entschieden wird über die angezeigte
+  Sperre; gilt inzwischen eine andere, weist der Server ab. Entsperren und aussondern brauchen einen
+  Kommentar und stehen als Vorgang am Teil. „Zur Prüfung vormerken“ legt das Teil nur in die eigene
+  Runde (Arbeitsliste, kein Vorgang); es bleibt gesperrt. Entschieden wird im Verein am Teil:
+  Entsperren allein nach einem Foto ist nicht vorgesehen; die Seite weist darauf hin, prüfen kann
+  der Server das nicht (Felix, 01.01.2027).
+- Sofort-Mail bei „Unsicher“ (#234, Felix, 01.01.2027): zusätzlich zur Sammelmail zu neuen Sperren,
+  an deren Empfänger, mit eigenem Schalter, anfangs aus. Ihn stellt nur der Admin, mit YubiKey
+  (Recht wie die Sammelmail). Die Mail nennt Teil, EI, Zeitpunkt und Kommentar, aber kein Foto und
+  nichts über den Entleiher, auch nicht im Betreff. Scheitert sie, bleibt das Teil gesperrt.
 - Nutzer verwalten (#67): Ein Admin nimmt sich nicht selbst die Admin-Rolle und deaktiviert
   sich nicht selbst; das letzte aktive Admin-Konto bleibt erhalten. Rollenwechsel, Deaktivieren,
   Reaktivieren, Einrichtungslinks und vom Admin widerrufene Passkeys stehen im nur anhängbaren

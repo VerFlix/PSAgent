@@ -20,7 +20,7 @@ from accounts.models import User
 from accounts.rights import Right, has_right
 from core.axis import DAY, WEEK, monday
 from inspections import services as inspections
-from inventory import listing
+from inventory import decisions, listing
 from inventory.listing import Row
 from inventory.models import PartStatus
 from lending import board as loans
@@ -227,6 +227,17 @@ def _unsigned(user: User) -> list[Task]:
     ]
 
 
+def _doubts() -> list[Task]:
+    """Teile, bei denen jemand an der Theke „Unsicher“ gewählt hat (#234)."""
+    found = decisions.count()
+    if not found:
+        return []
+    title = f"{parts_text(found)} zu entscheiden"
+    detail = "An der Theke war jemand unsicher; bis zur Entscheidung gesperrt"
+    url = reverse("inventory:decisions")
+    return [Task("warning", "soon", title, detail, url, "Ansehen", primary=True)]
+
+
 def _open_round(user: User) -> list[Task]:
     round_ = inspections.open_round(user)
     if round_ is None:
@@ -257,6 +268,7 @@ def tasks(user: User, board: Board, rows: list[Row]) -> list[Task]:
     returns = _bookings(board.returns, _return, "Rückgaben heute", "zurueck")
     return [
         *(late if lend else []),
+        *(_doubts() if inspect else []),
         *(_unsigned(user) if inspect else []),
         *(_parts(rows, "due", to_round=inspect) if stock else []),
         *([*pickups, *returns] if lend else []),

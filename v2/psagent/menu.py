@@ -54,7 +54,7 @@ ENTRIES = (
         overdue=lambda: lending.overdue_bookings(lending.today()),
     ),
     Entry("Verleih", "Kalender", "lending:calendar", "calendar"),
-    Entry("Bestand", "Teile", "inventory:part_list", "box", section=("inventory:",)),
+    Entry("Bestand", "Teile", "inventory:part_list", "box", section=("inventory:", "stocktake:")),
     Entry("Bestand", "Archiv", "inventory:part_archive", "archive"),
     Entry("Bestand", "Modelle", "inventory:model_list", "tag", section=("inventory:model_",)),
     Entry("Prüfung", "Prüfmodus", "inspections:round_mode", "shield", section=("inspections:",)),
