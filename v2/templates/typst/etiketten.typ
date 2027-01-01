@@ -1,6 +1,7 @@
 // QR-Etiketten (#14): A4-Bogen mit 65 Etiketten 38 x 21,2 mm (5 x 13), z. B. Avery Zweckform
 // 3666/L7651. Werte kommen als JSON und werden nur als Text gesetzt; der QR-Code als SVG-Bild.
 #let data = json(bytes(sys.inputs.data))
+#let uebung = "uebung" in sys.inputs // Übungsinstanz (#226)
 
 // Maße des Bogens (mm): Rand oben/links, Abstand der Etiketten (Raster), Etikettengröße.
 #let oben = 10.7mm
@@ -23,6 +24,7 @@
     column-gutter: 1.5mm,
     align(horizon, image(bytes(e.qr), format: "svg", width: 16mm, height: 16mm)),
     align(horizon)[
+      #if uebung [#box(fill: black, inset: 1pt, text(size: 6pt, weight: "bold", fill: white)[ÜBUNG]) \ ]
       #text(size: 8pt, weight: "bold")[#e.ei] \
       #e.title
       #if e.detail != "" [ \ #text(size: 5.5pt)[#e.detail]]

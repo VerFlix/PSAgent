@@ -16,6 +16,7 @@ es dabei die Standardeingabe ganz mit; so fallen Schleifen auf, die ihre Liste v
 - `FAKE_IMPORT`: Bericht, den `legacy_import` in den eingehängten Ordner schreibt (#223); leer:
   keiner. `FAKE_IMPORT_CODE`: Rückgabewert danach. `FAKE_IMPORT_LINK`: statt des Berichts eine
   Verknüpfung auf diese Datei, wie aus einem übernommenen Container
+- `legacy_testdb` legt eine leere `psa.db` in den eingehängten Ordner (#226)
 - `FAKE_APP_ENV`: Ausgabe von `env` im Dienst app (#169)
 """
 
@@ -65,6 +66,9 @@ def main() -> int:
         sys.stdout.write(state + "\n")
     elif "kette_pruefen" in args:
         return int(os.environ.get("FAKE_KETTE", "0"))
+    elif "legacy_testdb" in args:
+        [folder] = [v.split(":")[0] for flag, v in pairwise(args) if flag == "-v"]
+        open(f"{folder}/psa.db", "x").close()
     elif "legacy_import" in args:
         mounts = dict(value.split(":")[1::-1] for flag, value in pairwise(args) if flag == "-v")
         if target := os.environ.get("FAKE_IMPORT_LINK", ""):

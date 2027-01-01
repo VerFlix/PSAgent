@@ -366,6 +366,8 @@ Images unter `ghcr.io/verflix/psagent:sha-<commit>` und `ghcr.io/verflix/psagent
 - `melden.sh`: Herzschlag jedes Timers an Uptime Kuma auf Unraid, ein Fehler sofort; Adressen
   in `/etc/psagent/monitoring.env` (Vorlage `monitoring.env.example`); antwortet Uptime Kuma nicht,
   höchstens stündlich eine Meldung direkt an ntfy (#178)
+- `uebung-zuruecksetzen.sh`: nur auf der Übungsinstanz (#226), löscht alles und füllt neu mit
+  erfundenen Daten; bricht auf der echten Instanz ab (`docs/runbooks/uebungsinstanz.md`)
 - `systemd/`: Timer für `kettenkopf`, `kette_pruefen`, die Sicherung, `loeschfristen`,
   `erinnerungen`, `notfallmappe` und den Zustand
 

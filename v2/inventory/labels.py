@@ -16,10 +16,10 @@ from typing import Any
 from urllib.parse import quote
 
 import segno
-import typst
 from django.conf import settings
 from django.urls import reverse
 
+from core.typeset import compile_pdf
 from inventory.models import Part
 from inventory.sizes import size_label
 
@@ -68,6 +68,4 @@ def render(labels: list[dict[str, Any]], *, start: int = 1) -> bytes:
     """PDF mit den Etiketten; `start` = erstes freies Etikett auf dem Bogen (1–65)."""
     start = start if 1 <= start <= PER_SHEET else 1
     data = json.dumps({"start": start, "labels": labels})
-    result = typst.compile(TEMPLATE, format="pdf", sys_inputs={"data": data})
-    assert isinstance(result, bytes)  # noqa: S101 – ein Dokument, eine Datei
-    return result
+    return compile_pdf(TEMPLATE, data)

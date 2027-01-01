@@ -12,7 +12,7 @@
     column-gutter: 3mm,
     align(horizon, image(bytes(data.qr), format: "svg", width: 38mm, height: 38mm)),
     align(horizon)[
-      #text(size: 10pt, weight: "bold")[PSAgent · Theke] \
+      #text(size: 10pt, weight: "bold")[PSAgent · Theke#if "uebung" in sys.inputs [ · ÜBUNG]] \
       #if data.club != "" [#data.club \ ]
       #v(2mm)
       #text(size: 9pt)[#data.name]

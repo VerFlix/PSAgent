@@ -40,7 +40,6 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-import typst
 from django.conf import settings
 from django.utils import timezone
 from pyhanko.pdf_utils import generic
@@ -50,6 +49,7 @@ from pyhanko.sign.fields import SigFieldSpec, append_signature_field
 
 from accounts.models import Qualification
 from core.chain import Head
+from core.typeset import compile_pdf
 from inspections.models import (
     CheckState,
     InspectionRound,
@@ -276,9 +276,7 @@ def render(
     data = json.dumps(
         payload(round_, head=head, closed_at=closed_at, content_sha256=content_sha256, note=note)
     )
-    pdf = typst.compile(TEMPLATE, format="pdf", sys_inputs={"data": data})
-    assert isinstance(pdf, bytes)  # noqa: S101 – ein Dokument, eine Datei
-    return with_signature_field(pdf)
+    return with_signature_field(compile_pdf(TEMPLATE, data))
 
 
 def sha256(pdf: bytes) -> str:

@@ -18,10 +18,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-import typst
 from django.conf import settings
 from django.db.models import Prefetch, QuerySet
 
+from core.typeset import compile_pdf
 from inspections.services import next_inspections_due
 from inventory.models import Component, Part, PartStatus
 
@@ -127,6 +127,4 @@ def to_pdf(data: list[dict[str, str]], *, title: str, stand: str) -> bytes:
         "columns": [label for _, label in COLUMNS],
         "rows": [[row[key] for key, _ in COLUMNS] for row in data],
     }
-    result = typst.compile(TEMPLATE, format="pdf", sys_inputs={"data": json.dumps(payload)})
-    assert isinstance(result, bytes)  # noqa: S101 – ein Dokument, eine Datei
-    return result
+    return compile_pdf(TEMPLATE, json.dumps(payload))

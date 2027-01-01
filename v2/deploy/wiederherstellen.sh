@@ -58,6 +58,9 @@ key="$(cd "$(dirname "$key")" && pwd)/$(basename "$key")"
 for file in image.env psagent.env db.env sicherung/public.asc; do
     [[ -f "$etc/$file" ]] || die "$etc/$file fehlt (Runbook server-einrichten.md, Schritt 5)."
 done
+if "$here/uebung.sh"; then
+    die "PSAGENT_TRAINING=1 in $etc/psagent.env: Auf die Übungsinstanz kommen nie echte Daten (#226)."
+fi
 for dir in postgres media; do
     [[ -d "$var/$dir" ]] || die "$var/$dir fehlt (Runbook server-einrichten.md, Schritt 5)."
     [[ -z "$(ls -A "$var/$dir")" ]] || die "$var/$dir ist nicht leer; es wird nichts überschrieben."

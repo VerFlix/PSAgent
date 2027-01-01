@@ -98,5 +98,9 @@ uv run python manage.py legacy_testdb --liste
 uv run python manage.py legacy_testdb --variant s5_aktualisiert --seed 42 --out /tmp/altdaten
 ```
 
+Mit `--uebung` entsteht der Bestand der Übungsinstanz (#226): 60 Produkte mit EIs wie `UEB-KS-3`
+und Ausleihen, die zu den Übungsaufgaben passen (heute zurück, heute abzuholen, überfällig). Dafür
+`--stichtag` auf heute setzen; `deploy/uebung-zuruecksetzen.sh` macht das selbst.
+
 Der Zielordner muss leer sein; vorhandene Datenbanken werden nie überschrieben. In Tests:
 `legacy.testdata.build_legacy_db(tmp_path, "s7", seed=1)`.

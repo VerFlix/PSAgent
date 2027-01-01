@@ -12,11 +12,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import typst
 from django.conf import settings
 from django.utils import timezone
 
 from accounts.models import User
+from core.typeset import compile_pdf
 from inventory.models import ComponentRecord, RecordKind
 from inventory.timeline import actor_name
 from stocktake.models import Stocktake, StocktakeScan
@@ -148,6 +148,4 @@ def render(stocktake: Stocktake) -> bytes:
         "comment": end.comment,
         **view(stocktake.report.content),
     }
-    pdf = typst.compile(TEMPLATE, format="pdf", sys_inputs={"data": json.dumps(data)})
-    assert isinstance(pdf, bytes)  # noqa: S101 – ein Dokument, eine Datei
-    return pdf
+    return compile_pdf(TEMPLATE, json.dumps(data))

@@ -31,9 +31,12 @@ def generated_sources(tmp_path_factory: pytest.TempPathFactory) -> Generate:
         key = (variant, seed, edge_cases, reference_date)
         if key not in cache:
             target = tmp_path_factory.mktemp(f"alt-{variant}-{seed}")
-            options = {"reference_date": reference_date} if reference_date else {}
             cache[key] = build_legacy_db(
-                target / "quelle", variant, seed, edge_cases=edge_cases, **options
+                target / "quelle",
+                variant,
+                seed,
+                edge_cases=edge_cases,
+                reference_date=reference_date or DEFAULT_REFERENCE_DATE,
             )
         return cache[key]
 

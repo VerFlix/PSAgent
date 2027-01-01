@@ -34,7 +34,6 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-import typst
 from django.conf import settings
 from django.db import IntegrityError, models, transaction
 from django.db.backends.postgresql.psycopg_any import DateRange
@@ -45,6 +44,7 @@ from accounts.rights import Right, require
 from core import chain
 from core.append_only import AppendOnlyModel
 from core.models import ChainLink
+from core.typeset import compile_pdf
 from inspections import protocol, signature
 from inspections.models import InspectionResult, InspectionRound, RoundEvent, RoundPart
 from inspections.signature import SignatureError
@@ -255,9 +255,7 @@ def _render(
         "statement": STATEMENT,
         "field": protocol.FIELD_CM,
     }
-    pdf = typst.compile(TEMPLATE, format="pdf", sys_inputs={"data": json.dumps(data)})
-    assert isinstance(pdf, bytes)  # noqa: S101 – ein Dokument, eine Datei
-    return protocol.with_signature_field(pdf)
+    return protocol.with_signature_field(compile_pdf(TEMPLATE, json.dumps(data)))
 
 
 # --- Anlegen ---

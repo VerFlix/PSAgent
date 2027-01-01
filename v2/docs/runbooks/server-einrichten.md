@@ -698,6 +698,8 @@ Die Images gibt es auch für arm64. Statt Schritt 1:
 3. Zeitzone und Updates wie in 1.5; die Docker-Zeile gilt genauso. Ohne TPM bleibt die SSD des Pi
    unverschlüsselt (Konzept, Stufe 1).
 
+Als Übungsinstanz für Schulungen: `uebungsinstanz.md` (#226).
+
 Ab Schritt 2 gilt alles wie oben. Als Probegerät in Schritt 2 mit
 `--hostname=psagent-probe --advertise-tags=tag:psagent-probe` anmelden; nur im Ernstfall als
 `psagent` mit `tag:psagent` (`sicherung.md`, Abschnitt 5).
