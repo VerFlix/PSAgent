@@ -2,6 +2,7 @@
 #show: merkblatt.with(
   nummer: 2,
   titel: "PSA prüfen und signieren",
+  groesse: 10.5pt,
   untertitel: "Für PSA-Sachkundige mit gültiger Sachkunde. Jeder Kasten ist ein Knopf auf dem Bildschirm.",
 )
 
@@ -20,6 +21,8 @@
   + Im Menü #knopf[Prüfmodus], dann #knopf[Prüfungsrunde beginnen]
   + EI eintippen, dann #knopf[Öffnen]. Oder #knopf[Kamera starten] und das QR-Etikett scannen.
   + EI auf dem Teil mit dem Bildschirm vergleichen. Teil prüfen.
+  + Stehen dort #feld[Prüfpunkte]? Jeden beantworten. Nur wenn es stimmt: #knopf[Alle in Ordnung] \
+    Bei #feld[auffällig] und #feld[nicht geprüft] einen Kommentar dazuschreiben.
   + Ergebnis wählen: #knopf[in Ordnung] oder #knopf[Mangel, sperren] oder #knopf[aussondern] (endgültig!)
   + Kommentar schreiben, ohne Namen. Pflicht bei Mangel, beim Aussondern und wenn das Teil gesperrt ist.
   + Mangel? Das Teil sofort ins Sperrlager legen. PSAgent sperrt es erst nach dem Signieren.
@@ -46,4 +49,8 @@
   + Nach einer halben Stunde: im Menü #knopf[Notbetrieb], dann
     #knopf[Neueste Notfallmappe herunterladen (PDF)]. \
     Ausdrucken, ins Fach legen und die alte Mappe vernichten. Ausgefüllte Formulare behalten!
+]
+#abschnitt[5. Hat jemand an der Theke „Unsicher“ gewählt?][
+  + Startseite: Bei #feld[zu entscheiden] auf #knopf[Ansehen] klicken. Das Teil im Sperrlager selbst ansehen.
+  + Kommentar schreiben, dann #knopf[Entsperren]. Oder ohne Kommentar #knopf[Zur Prüfung vormerken].
 ]

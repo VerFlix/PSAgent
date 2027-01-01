@@ -9,7 +9,7 @@ Aushängen:
 | [`sachkundige.pdf`](sachkundige.pdf) | PSA-Sachkundige: Prüfmodus und Signieren |
 | [`notbetrieb.pdf`](notbetrieb.pdf) | alle ab Verleiher: PSAgent ist nicht erreichbar |
 
-**Erst nach #230, #234 und #235 drucken.** Sie ändern Schritte, die hier stehen. Wenige
+**Erst nach #230 drucken.** Es ändert Schritte, die hier stehen. Wenige
 Bildschirmfotos kommen ebenfalls erst danach dazu (Felix, 01.01.2027), nur mit künstlichen Daten.
 
 **Hilfe und Vertretung** nach dem Drucken von Hand eintragen. Namen und Nummern gehören nicht ins

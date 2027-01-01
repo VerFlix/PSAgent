@@ -38,7 +38,7 @@
   // Ohne Datum in den Metadaten: Gleiche Quelle ergibt die gleiche Datei.
   set document(title: "Merkblatt: " + titel, date: none)
   set page(paper: "a4", margin: (x: 1.5cm, top: 1.3cm, bottom: 1.5cm), footer: text(size: 8pt)[
-    PSAgent · Merkblatt #nummer von 3 · Stand 01.01.2027 #h(1fr) Ausgefüllt nur im Verein aushängen
+    PSAgent · Merkblatt #nummer von 3 · Stand 02.01.2027 #h(1fr) Ausgefüllt nur im Verein aushängen
   ])
   set text(lang: "de", size: groesse, hyphenate: false)
   set par(leading: 0.62em)

@@ -30,10 +30,11 @@
       + Zurückgegebene Teile ankreuzen. Sind alle da: #knopf[Alle zurück]
       + Jedes Teil ansehen.
       + Etwas kaputt? Am Teil #feld[Schaden] ankreuzen. Darunter den Grund antippen.
+      + Nicht sicher? Am Teil #feld[Unsicher] ankreuzen. In einem Satz schreiben, was unklar ist.
       + #feld[Kurzprüfung durchgeführt] ankreuzen.
       + Unterschreiben lassen.
       + #knopf[Zurücknehmen]
-      + Kaputte Teile sofort ins Sperrlager legen.
+      + Kaputte und unsichere Teile sofort ins Sperrlager legen.
     ]
   ],
   [
@@ -51,7 +52,9 @@
         Ja: #knopf[unverändert (nachgefragt)] \
         Nein: #knopf[Neue Angaben eintragen], danach #knopf[Neue Angaben speichern]
       + #knopf[Weiter: Unterschrift]
-      + Jedes Teil ansehen. #feld[Kurzkontrolle durchgeführt] ankreuzen.
+      + Jedes Teil ansehen. Nicht sicher? Am Teil #knopf[Unsicher], einen Satz schreiben, dann
+        #knopf[Sperren und ohne dieses Teil weiter]
+      + #feld[Kurzkontrolle durchgeführt] ankreuzen.
       + Gebrauchsanleitung (GAL) mitgeben oder zeigen. #feld[GAL bereitgestellt] ankreuzen.
       + Unterschreiben lassen.
       + #knopf[Ausgeben]
@@ -69,7 +72,7 @@
   ],
 )
 #wichtig[
-  *Im Zweifel nicht ausgeben, sondern #knopf[Schaden melden].* Sperren darfst du immer. Entsperren
-  dürfen nur PSA-Sachkundige. \
+  *Im Zweifel nicht ausgeben, sondern sperren.* Das darfst du immer. Das Teil kommt sofort ins
+  Sperrlager. Entsperren dürfen nur PSA-Sachkundige. \
   *PSAgent geht nicht?* Nimm das Merkblatt „Notbetrieb“.
 ]
