@@ -28,10 +28,12 @@ from accounts.devices import finish_operation
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from counter import stock
-from inventory.models import Component, Part, PartStatus
+from inventory import unsure_mail
+from inventory.lock_reasons import FixedReason, lock_text, locked_ids
+from inventory.models import Component, EventKind, Part, PartStatus
 from inventory.photos import photos_for
-from inventory.services import LOCK_STORAGE, search_parts
-from lending import digest, extensions, members, receipts, reminders, services
+from inventory.services import LOCK_STORAGE, InventoryError, record_event, search_parts
+from lending import digest, extensions, guided_check, members, receipts, reminders, services
 from lending.amounts import AmountsForm
 from lending.forms import (
     BorrowerForm,
@@ -54,6 +56,7 @@ from lending.models import (
     LoanEvent,
     LoanExtension,
     LoanStatus,
+    QuickCheckAnswer,
     Reminder,
 )
 from lending.receipts import ReceiptKind
@@ -333,6 +336,7 @@ def new_booking(request: HttpRequest) -> HttpResponse:
             "parts": parts,
             "checkout": CheckoutForm(initial={"signer_name": _signer(borrower_form)}),
             "existing": _existing(borrower_form),
+            **guided_check.context(guided_check.for_parts(parts)),
         }
         return render(request, "lending/checkout.html", context)
 
@@ -356,6 +360,37 @@ def _signer(form: BorrowerForm) -> str:
     return borrower.display_name if borrower else ""
 
 
+def _lock_reported(
+    request: HttpRequest, check: guided_check.Check
+) -> tuple[guided_check.Report | None, CheckoutForm | None]:
+    """„Beschädigt“ oder „unsicher“ in der Kurzkontrolle (#230): sperrt nur das gewählte Teil.
+
+    Zurück kommen das Teil und ein Formular ohne Fehlermeldungen: Ausgegeben wird noch nicht.
+    """
+    report = check.reported(request.POST)
+    if report is None:
+        return None, None
+    unsure = report.answer == QuickCheckAnswer.UNSURE
+    field = "unsicher_grund" if unsure else "schaden_grund"
+    reason = request.POST.get(f"{field}-{report.block.version.pk}", "").strip()[:500]
+    if not reason:
+        raise LendingError(f"Bitte kurz beschreiben, was {report.answer.label} ist.")
+    text = f"{report.finding}: {reason}"
+    try:
+        lock = record_event(
+            report.part,
+            EventKind.LOCKED,
+            actor=_actor(request),
+            comment=lock_text(FixedReason.UNSURE, text) if unsure else text,
+        )
+    except InventoryError as error:
+        raise LendingError(str(error)) from error
+    messages.success(request, f"Gesperrt: {report.part.name}. {LOCK_STORAGE}")
+    if problem := unsure_mail.notify([lock]):
+        messages.warning(request, problem)
+    return report, CheckoutForm(initial=request.POST.dict())
+
+
 @requires(Right.LEND)
 @require_POST
 def checkout_new(request: HttpRequest) -> HttpResponse:
@@ -368,15 +403,27 @@ def checkout_new(request: HttpRequest) -> HttpResponse:
         messages.error(request, "Die Auswahl ist unvollständig; bitte neu beginnen.")
         return redirect("lending:new_booking")
     parts = _parts(chosen)
+    answers = guided_check.read(request.POST.items())
+    check = guided_check.for_parts(parts, answers)
     context: dict[str, Any] = {
         "period": period,
         "borrower_form": borrower_form,
         "parts": parts,
         "checkout": checkout,
         "existing": None,
+        **guided_check.context(check),
     }
     try:
         context["existing"] = _existing(borrower_form)
+        report, fresh = _lock_reported(request, check)
+        if report is not None:
+            parts = [part for part in parts if part != report.part]
+            if not parts:
+                messages.info(request, "Kein Teil mehr übrig; bitte neu wählen.")
+                return redirect("lending:new_booking")
+            check = guided_check.for_parts(parts, guided_check.without(answers, report.answer))
+            context.update(parts=parts, checkout=fresh, **guided_check.context(check))
+            return render(request, "lending/checkout.html", context)
         if not checkout.is_valid():
             return render(request, "lending/checkout.html", context, status=400)
         actor = _actor(request)
@@ -393,6 +440,7 @@ def checkout_new(request: HttpRequest) -> HttpResponse:
                 gal_provided=data["gal_provided"],
                 signature=data["signature"],
                 signer_name=data["signer_name"],
+                answers=answers,
             )
     except LendingError as error:
         checkout.add_error(None, str(error))
@@ -503,7 +551,11 @@ def _booking(pk: int) -> Booking:
 
 
 def _loans(booking: Booking) -> list[Loan]:
-    events = LoanEvent.objects.select_related("actor", "signature__content").order_by("at", "id")
+    events = (
+        LoanEvent.objects.select_related("actor", "signature__content")
+        .prefetch_related("checks__version")
+        .order_by("at", "id")
+    )
     return list(
         Loan.objects.filter(booking=booking)
         .select_related("part")
@@ -589,20 +641,44 @@ def booking_checkout(request: HttpRequest, pk: int) -> HttpResponse:
         messages.error(request, "Die Kontaktdaten dieses Entleihers sind gelöscht.")
         return redirect("lending:booking_detail", pk=booking.pk)
     data = request.POST if request.method == "POST" else None
+    # Ein gesperrtes Teil bleibt reserviert, geht aber nicht raus; kontrolliert wird es nicht mehr.
+    locked = locked_ids(loan.part for loan in reserved)
+    answers = guided_check.read(request.POST.items())
+    check = guided_check.for_parts(
+        [loan.part for loan in reserved if loan.part_id not in locked], answers
+    )
     borrower_form = BorrowerForm(data, initial={"borrower": booking.borrower_id})
     checkout = CheckoutForm(data, initial={"signer_name": booking.borrower.display_name})
     context: dict[str, Any] = {
         "booking": booking,
         "reserved": reserved,
-        "chosen": {loan.pk for loan in reserved},
+        "chosen": {loan.pk for loan in reserved if loan.part_id not in locked},
+        "locked": locked,
         "borrower_form": borrower_form,
         "checkout": checkout,
+        **guided_check.context(check),
         **_status(request, booking.borrower),
     }
     if request.method == "GET":
         return render(request, "lending/booking_checkout.html", context)
     chosen = _selected(request, loans, LoanStatus.RESERVED)
     context["chosen"] = {loan.pk for loan in chosen}
+    try:
+        report, fresh = _lock_reported(request, check)
+    except LendingError as error:
+        checkout.add_error(None, str(error))
+        return render(request, "lending/booking_checkout.html", context, status=400)
+    if report is not None:
+        locked.add(report.part.pk)
+        left = [loan.part for loan in reserved if loan.part_id not in locked]
+        context["chosen"] = {loan.pk for loan in chosen if loan.part_id not in locked}
+        context.update(
+            checkout=fresh,
+            **guided_check.context(
+                guided_check.for_parts(left, guided_check.without(answers, report.answer))
+            ),
+        )
+        return render(request, "lending/booking_checkout.html", context)
     if not (borrower_form.is_valid() and checkout.is_valid()):
         return render(request, "lending/booking_checkout.html", context, status=400)
     try:
@@ -620,6 +696,7 @@ def booking_checkout(request: HttpRequest, pk: int) -> HttpResponse:
                 gal_provided=checkout.cleaned_data["gal_provided"],
                 signature=checkout.cleaned_data["signature"],
                 signer_name=checkout.cleaned_data["signer_name"],
+                answers=answers,
             )
     except LendingError as error:
         checkout.add_error(None, str(error))
@@ -639,17 +716,23 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
         messages.error(request, "In diesem Vorgang ist nichts ausgeliehen.")
         return redirect("lending:booking_detail", pk=booking.pk)
     data = request.POST if request.method == "POST" else None
-    form = ReturnForm(data, initial={"signer_name": booking.borrower.display_name})
+    chosen = _selected(request, loans, LoanStatus.LENT) if data is not None else lent
+    answers = guided_check.read(request.POST.items())
+    form = ReturnForm(
+        data,
+        initial={"signer_name": booking.borrower.display_name},
+        tick=guided_check.for_parts([loan.part for loan in chosen]).needs_tick,
+    )
     context: dict[str, Any] = {
         "booking": booking,
         "lent": lent,
         "chosen": {loan.pk for loan in lent},
         "locked": set(),
         "form": form,
+        **guided_check.context(guided_check.for_parts([loan.part for loan in lent], answers)),
     }
     if request.method == "GET":
         return render(request, "lending/booking_return.html", context)
-    chosen = _selected(request, loans, LoanStatus.LENT)
     marked = {value for value in request.POST.getlist("sperren") if value.isdigit()}
     lock = {loan.pk for loan in lent if str(loan.pk) in marked}
     context.update(chosen={loan.pk for loan in chosen}, locked=lock)
@@ -673,18 +756,29 @@ def booking_return(request: HttpRequest, pk: int) -> HttpResponse:
                 "Grund der Sperre angegeben, aber kein Teil zum Sperren angekreuzt. Bitte das "
                 "Teil unter „sperren“ ankreuzen oder den Grund entfernen."
             )
-        services.return_loans(
+        check = guided_check.for_parts([loan.part for loan in chosen], answers)
+        new_locks = services.return_loans(
             chosen,
             actor=_actor(request),
-            quick_check=True,
+            quick_check=form.cleaned_data["quick_check"],
+            answers=answers,
             signature=form.cleaned_data["signature"],
             signer_name=form.cleaned_data["signer_name"],
             comment=form.cleaned_data["comment"],
-            locks=dict.fromkeys(lock, reason),
+            locks={
+                # „Unsicher“ bekommt den festen Grund, damit es unter „Zu entscheiden“ steht (#234).
+                loan.pk: lock_text(FixedReason.UNSURE, reason)
+                if check.only_unsure(loan.part)
+                else reason
+                for loan in chosen
+                if loan.pk in lock
+            },
         )
     except LendingError as error:
         form.add_error(None, str(error))
         return render(request, "lending/booking_return.html", context, status=400)
+    if problem := unsure_mail.notify(new_locks):
+        messages.warning(request, problem)
     text = f"Zurückgenommen: {len(chosen)} Teil(e)"
     if lock:
         text += f", davon {len(lock)} gesperrt. {LOCK_STORAGE}"

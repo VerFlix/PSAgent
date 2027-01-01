@@ -56,7 +56,14 @@ ENTRIES = (
     Entry("Verleih", "Kalender", "lending:calendar", "calendar"),
     Entry("Bestand", "Teile", "inventory:part_list", "box", section=("inventory:", "stocktake:")),
     Entry("Bestand", "Archiv", "inventory:part_archive", "archive"),
-    Entry("Bestand", "Modelle", "inventory:model_list", "tag", section=("inventory:model_",)),
+    Entry(
+        "Bestand",
+        "Modelle",
+        "inventory:model_list",
+        "tag",
+        # Die Kurzkontrolle (#230) pflegt man selten; ein eigener Punkt passt nicht in die Höhe.
+        section=("inventory:model_", "lending:quick_check_"),
+    ),
     Entry("Prüfung", "Prüfmodus", "inspections:round_mode", "shield", section=("inspections:",)),
     Entry(
         "Prüfung",

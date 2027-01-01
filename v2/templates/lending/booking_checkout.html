@@ -11,7 +11,8 @@
   <fieldset>
     <legend>Teile</legend>
     {% for loan in reserved %}
-      <label class="check"><input type="checkbox" name="ausleihe" value="{{ loan.pk }}" class="check"{% if loan.pk in chosen %} checked{% endif %}> {{ loan.part.name }} ({{ loan.start|date:"d.m." }}–{{ loan.end|date:"d.m.Y" }})</label>
+      {% if loan.part_id in locked %}<p>{{ loan.part.name }} <span class="status status-locked">gesperrt, bleibt hier</span></p>
+      {% else %}<label class="check"><input type="checkbox" name="ausleihe" value="{{ loan.pk }}" class="check"{% if loan.pk in chosen %} checked{% endif %}> {{ loan.part.name }} ({{ loan.start|date:"d.m." }}–{{ loan.end|date:"d.m.Y" }})</label>{% endif %}
       <p class="hint">GAL: {% for document in loan.part.documents.all %}<a href="{% if document.url %}{{ document.url }}{% else %}{% url 'inventory:document_open' document.pk %}{% endif %}" target="_blank" rel="noopener noreferrer">{{ document.title }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="error">keine</span>{% endfor %}</p>
     {% endfor %}
   </fieldset>
@@ -21,7 +22,7 @@
     <legend>Neue Angaben (leer = unverändert)</legend>
     {% for field in borrower_form %}{% if field.name != "borrower" and field.name != "contact_confirmed" %}{% include "inventory/_field.html" %}{% endif %}{% endfor %}
   </fieldset>
-  <label class="check">{{ checkout.quick_check }} {{ checkout.quick_check.label }}</label>
+  {% include "lending/_quick_check.html" with field=checkout.quick_check step="checkout" %}
   <label class="check">{{ checkout.gal_provided }} {{ checkout.gal_provided.label }}</label>
   <label class="check">{{ checkout.receipt }} {{ checkout.receipt.label }}</label>
   {% with field=checkout.signer_name %}{% include "inventory/_field.html" %}{% endwith %}
@@ -35,4 +36,6 @@
 </form>
 <p><a href="{% url 'lending:booking_detail' booking.pk %}">Abbrechen</a></p>
 <script src="{% static 'js/signature.js' %}" defer></script>
+<script src="{% static 'js/kurzkontrolle.js' %}" defer></script>
+<script src="{% static 'js/foto.js' %}" defer></script>
 {% endblock %}

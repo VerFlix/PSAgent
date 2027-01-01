@@ -26,6 +26,8 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | PD und Haftungsausschluss erzeugen (mit eigenem Namen und Stempel) | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Export mit Personendaten | ✓ | ✓ | – | – | – |
 | Prüfungsrunde, entsperren, aussondern, nächste Prüfung setzen | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
+| Kurzkontrolle: Punkte und Bilder je Materialart entwerfen | ✓ | ✓ | ✓ | – | – |
+| Kurzkontrolle: Entwurf freigeben (neue Fassung) | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Prüfpunkte der PSA-Prüfung je Materialart und Modell pflegen | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Bilddatei eines Befund- oder Schadensfotos löschen (mit Pflichtgrund; Eintrag und Prüfsumme bleiben) | ✓ | ✓ | – | – | – |
@@ -256,6 +258,15 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Runde signiert ist, sieht sie jede angemeldete Rolle, wie den Kommentar. Ist versehentlich eine
   Person zu sehen, löschen Admin oder PSA-Sachkundige die Bilddatei, auch ohne gültige Sachkunde
   (wie bei der Löschsperre), mit Pflichtgrund. Eintrag und Prüfsumme bleiben.
+- Kurzkontrolle pflegen (#230, Felix, 01.01.2027): Entwerfen ab Trainer/Materialwart; ein Entwurf gilt
+  nirgends. Erst die Freigabe mit gültiger Sachkunde, auch für den Admin, macht daraus eine neue
+  Fassung in der Hash-Kette (`QuickCheckList`). Bilder sind selbst aufgenommen oder nennen, wer sie
+  erlaubt hat. Verleiher sehen nur Bilder freigegebener Fassungen.
+- Geführte Kurzkontrolle (#230, Felix, 01.01.2027): gehört zu „Reservieren, ausgeben, zurücknehmen“ und
+  ist für alle Rollen Pflicht, am PC wie an der Theke. Der Server weist Ausgabe und Rückgabe ab, solange
+  ein Punkt offen ist. „Beschädigt“ und „unsicher“ sperren das gewählte Teil (Recht „Sperren“),
+  „unsicher“ mit dem festen Grund aus #234, auch am PC. Am Vorgang steht die Fassung,
+  die galt (`LoanQuickCheck`). Ohne freigegebene Punkte bleibt das Häkchen.
 - Prüfpunkte pflegen (#235): ansehen und ändern nur mit gültiger Sachkunde, auch für den Admin. Jede
   Änderung ist eine neue Fassung in der Hash-Kette (`CheckPointList`). Ein Modell mit eigenen Punkten
   lässt sich erst zusammenführen, wenn sie dort geleert sind. Beantworten gehört zur Prüfungsrunde

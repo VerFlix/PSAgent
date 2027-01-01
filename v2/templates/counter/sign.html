@@ -21,7 +21,7 @@
     {% endfor %}
   </ul>
   {% for error in form.non_field_errors %}<p class="notice error" role="alert">{{ error }}</p>{% endfor %}
-  <label class="check big">{{ form.quick_check }} {{ form.quick_check.label }}</label>
+  {% include "lending/_quick_check.html" with field=form.quick_check big=True step="checkout" at_counter=True %}
   <label class="check big">{{ form.gal_provided }} {{ form.gal_provided.label }}</label>
   <label class="check big">{{ form.receipt }} {{ form.receipt.label }}</label>
   {% with field=form.signer_name %}{% include "inventory/_field.html" %}{% endwith %}
@@ -36,4 +36,5 @@
   </p>
 </form>
 <script src="{% static 'js/signature.js' %}" defer></script>
+<script src="{% static 'js/kurzkontrolle.js' %}" defer></script>
 {% endblock %}

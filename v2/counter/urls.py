@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from counter import returns, settings_views, today, unsure, views
+from counter import damaged, returns, settings_views, today, unsure, views
 
 app_name = "counter"
 
@@ -16,6 +16,7 @@ urlpatterns = [
     path("ausgabe/entleiher/", views.checkout_borrower, name="checkout_borrower"),
     path("ausgabe/entleiher/suche/", views.borrower_search, name="borrower_search"),
     path("ausgabe/unterschrift/", views.checkout_sign, name="checkout_sign"),
+    path("ausgabe/beschaedigt/<int:pk>/", damaged.checkout_damaged, name="checkout_damaged"),
     path("ausgabe/unsicher/<int:pk>/", unsure.checkout_unsure, name="checkout_unsure"),
     path("ausgabe/reservierungen/", views.checkout_reservations, name="checkout_reservations"),
     path("rueckgabe/", returns.returns, name="returns"),

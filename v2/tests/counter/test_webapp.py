@@ -40,6 +40,7 @@ NO_PAGE = {
     "checkout_parts",
     "checkout_borrower",
     "checkout_sign",
+    "checkout_damaged",
     "return_booking",
     "extend",
 }

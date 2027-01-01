@@ -3,7 +3,7 @@
 {% block width %}wide{% endblock %}
 {% block content %}
 <h1>Modelle</h1>
-<p><a href="{% url 'inventory:model_create' %}">Modell anlegen</a> · <a href="{% url 'inventory:part_list' %}">Zurück zur Teileliste</a></p>
+<p><a href="{% url 'inventory:model_create' %}">Modell anlegen</a> · <a href="{% url 'lending:quick_check_lists' %}">Kurzkontrolle je Materialart</a> · <a href="{% url 'inventory:part_list' %}">Zurück zur Teileliste</a></p>
 <p class="hint">Ein Modell beschreibt gleiche Teile einmal: Hersteller, Produktname, Norm und GAL. Es entsteht von selbst mit dem ersten Teil.</p>
 {% if similar %}
 <section class="card wrap" id="aehnlich">

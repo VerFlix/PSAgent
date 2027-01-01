@@ -20,7 +20,7 @@
   {% for part in parts %}<input type="hidden" name="teil" value="{{ part.pk }}">{% endfor %}
   {% for field in borrower_form %}{{ field.as_hidden }}{% endfor %}
   {% for error in checkout.non_field_errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
-  <label class="check">{{ checkout.quick_check }} {{ checkout.quick_check.label }}</label>
+  {% include "lending/_quick_check.html" with field=checkout.quick_check step="checkout" %}
   <label class="check">{{ checkout.gal_provided }} {{ checkout.gal_provided.label }}</label>
   <label class="check">{{ checkout.receipt }} {{ checkout.receipt.label }}</label>
   {% with field=checkout.signer_name %}{% include "inventory/_field.html" %}{% endwith %}
@@ -33,4 +33,6 @@
   <button type="submit" class="primary">Ausgeben</button>
 </form>
 <script src="{% static 'js/signature.js' %}" defer></script>
+<script src="{% static 'js/kurzkontrolle.js' %}" defer></script>
+<script src="{% static 'js/foto.js' %}" defer></script>
 {% endblock %}

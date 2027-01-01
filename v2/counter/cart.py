@@ -37,6 +37,10 @@ class Cart:
     borrower: int | None = None
     confirmed: bool = False  # Kontaktdaten nachgefragt („seit … unverändert“) oder neu
     reservation: int | None = None  # Vorgang mit Reservierungen, die abgeholt werden
+    # Geführte Kurzkontrolle (#230): Antworten, während ein beschädigtes Teil gesperrt wird, und die
+    # Teile, für die sie gegeben wurden. Kommt ein Teil dazu, zählen sie nicht mehr.
+    checks: dict[str, str] = field(default_factory=dict)
+    checked: list[int] = field(default_factory=list)
 
     def part_ids(self) -> list[int]:
         return [line.part for line in self.lines]
@@ -57,6 +61,8 @@ class Cart:
                 borrower=data.get("borrower"),
                 confirmed=bool(data.get("confirmed")),
                 reservation=data.get("reservation"),
+                checks=dict(data.get("checks") or {}),
+                checked=list(data.get("checked") or []),
             )
         except (KeyError, TypeError, ValueError):
             return cls()
