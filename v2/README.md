@@ -291,6 +291,10 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Nicht gespeicherte Eingaben bleiben beim Teil, bis die Seite verlassen wird (#269).
   Ein Befundfoto geht immer an das Teil, bei dem es gewählt wurde, auch wenn inzwischen ein anderes
   zu sehen ist; eine Zeile oben meldet dann, ob es gespeichert ist.
+- Prüfpunkte pflegen (#235, `/pruefung/pruefpunkte/`, unter „Verwaltung“, nur mit gültiger
+  Sachkunde): was je Materialart (Kürzel in der EI) und zusätzlich je Modell anzusehen ist, ein Punkt
+  je Zeile. Jede Änderung ist eine neue Fassung; PSAgent bringt keine Punkte mit. Im Prüfmodus und im
+  Protokoll erscheinen sie noch nicht.
 - Signatur (Parität 8, #38): Beim Abschluss entsteht das Prüfprotokoll als PDF. Der Prüfer
   signiert es am PC mit dem YubiKey (Signier-Tool `signiertool/`, Befehl `signieren`) und lädt es
   im Prüfmodus hoch; der Server prüft Datei, Zertifikatsliste und Sachkunde, ergänzt den

@@ -24,6 +24,7 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
 | PD und Haftungsausschluss erzeugen (mit eigenem Namen und Stempel) | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Export mit Personendaten | ✓ | ✓ | – | – | – |
 | Prüfungsrunde, entsperren, aussondern, nächste Prüfung setzen | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
+| Prüfpunkte der PSA-Prüfung je Materialart und Modell pflegen | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
 | Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Bilddatei eines Befund- oder Schadensfotos löschen (mit Pflichtgrund; Eintrag und Prüfsumme bleiben) | ✓ | ✓ | – | – | – |
 | Import-Siegel des Altbestands signieren | ✓, nur mit Sachkunde | ✓, nur mit Sachkunde | – | – | – |
@@ -233,6 +234,9 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   Runde signiert ist, sieht sie jede angemeldete Rolle, wie den Kommentar. Ist versehentlich eine
   Person zu sehen, löschen Admin oder PSA-Sachkundige die Bilddatei, auch ohne gültige Sachkunde
   (wie bei der Löschsperre), mit Pflichtgrund. Eintrag und Prüfsumme bleiben.
+- Prüfpunkte pflegen (#235): ansehen und ändern nur mit gültiger Sachkunde, auch für den Admin. Jede
+  Änderung ist eine neue Fassung in der Hash-Kette (`CheckPointList`). Ein Modell mit eigenen Punkten
+  lässt sich erst zusammenführen, wenn sie dort geleert sind.
 - Fotos vom Schaden (#220, Felix, 27.12.2026): Aufnehmen gehört zu „Sperren …“ (ab Verleiher), an
   der Theke bei „Schaden melden“ und bei der Rückgabe mit Schaden, sonst auf der Teileseite. Bis
   zur Sperre sieht und entfernt jede Person nur ihre eigenen Fotos. Danach lässt sich nichts mehr

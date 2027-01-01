@@ -22,7 +22,7 @@ from django.utils import timezone
 from accounts.models import User
 from core.append_only import AppendOnlyModel
 from core.photo_files import PhotoErasure, PhotoFiles
-from inventory.models import Part
+from inventory.models import EquipmentModel, Part
 
 
 class Outcome(models.TextChoices):
@@ -537,6 +537,70 @@ class ResultPhotoErasure(PhotoErasure):
 
     def __str__(self) -> str:
         return f"{self.photo} gelöscht am {timezone.localtime(self.at):%d.%m.%Y}"
+
+
+# --- Prüfpunkte (#235) ---
+
+
+class CheckPointList(AppendOnlyModel):
+    """Eine Fassung der Prüfpunkte für eine Materialart oder ein Modell (#235).
+
+    Nur angehängt: Jede Änderung ist eine neue Fassung, es gilt die mit der höchsten Nummer. Eine
+    leere Liste heißt „keine Prüfpunkte“. Regeln und Rechte prüft `inspections.checkpoints`.
+
+    Die Art ist das Kürzel aus der EI (`counter.kinds`). Modelle lassen sich löschen und
+    zusammenführen (#224), diese Einträge nicht; der Verweis hat deshalb keine Fremdschlüsselregel
+    in der Datenbank, und `label` hält den Namen von damals fest.
+    """
+
+    kind = models.CharField("Art-Kürzel", max_length=3, blank=True)
+    equipment_model = models.ForeignKey(
+        EquipmentModel,
+        on_delete=models.DO_NOTHING,
+        db_constraint=False,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="Modell",
+    )
+    label = models.CharField("Name der Art oder des Modells", max_length=401)
+    number = models.PositiveIntegerField("Fassung")
+    points = models.JSONField("Prüfpunkte", default=list, blank=True)
+    at = models.DateTimeField("Zeitpunkt", default=timezone.now)
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="durch",
+    )
+
+    class Meta:
+        verbose_name = "Fassung der Prüfpunkte"
+        verbose_name_plural = "Fassungen der Prüfpunkte"
+        ordering = ("-number", "-id")
+        constraints = (
+            models.CheckConstraint(
+                condition=(Q(equipment_model__isnull=True) & ~Q(kind=""))
+                | (Q(equipment_model__isnull=False) & Q(kind="")),
+                name="inspections_checkpoints_kind_or_model",
+            ),
+            models.CheckConstraint(
+                condition=Q(number__gte=1), name="inspections_checkpoints_number"
+            ),
+            models.UniqueConstraint(
+                fields=["kind", "number"],
+                condition=Q(equipment_model__isnull=True),
+                name="inspections_checkpoints_kind_once",
+            ),
+            models.UniqueConstraint(
+                fields=["equipment_model", "number"], name="inspections_checkpoints_model_once"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Prüfpunkte {self.label}, Fassung {self.number}"
 
 
 # Vorlauf der Sammelmail in Tagen: mindestens eine Woche, sonst liefe eine Prüfung zwischen zwei
