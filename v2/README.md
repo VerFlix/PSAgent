@@ -166,6 +166,13 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Wochentag (wie an der Theke), „Wochenende“ von Freitag bis Sonntag. Schnellwahl, „×“ an einem
   gewählten Teil, „Filtern“ und „Verfügbarkeit anzeigen“ sind Knöpfe desselben Formulars und gehen
   ohne JavaScript; gebucht wird erst mit „Reservieren“ oder nach „Weiter zur Ausgabe“.
+- Nach Menge wählen (#290, auf derselben Seite): Anzahl je Art, bei Arten „nach Größe“ je Größe. PSAgent
+  nimmt die nächsten freien Teile nach derselben Regel wie die Theke (`counter/stock.py`), aber für den
+  gewählten Zeitraum, und nennt, was fehlt. Passt ein verstellbarer Gurt zu mehreren Größen, verteilt es
+  die Gurte so, dass möglichst wenig fehlt. Die Anzahl kommt zur Auswahl dazu; „n frei“ zählt ohne die
+  gewählten Teile. Jeder Knopf übernimmt eingetragene Anzahlen, „Reservieren“ und „Weiter zur Ausgabe“
+  zeigen dann erst die Teile und buchen noch nichts. Arten, Namen und „nach Größe“ pflegt der Admin unter
+  „Theke-Einstellungen“; Teile ohne erkanntes Kürzel wählt man einzeln in der Liste.
 - Mitgliedsausweis (#125): Der Strichcode des DAV-Ausweises findet bei Reservierung und Ausgabe
   die verbundene Person (Suchfeld, Handscanner oder Kamera des Tablets). Gespeichert ist nur die
   Mitgliedsnummer (Sektion/Ortsgruppe/Mitglied, 11 Ziffern), lokal am Entleiher. Der Strichcode

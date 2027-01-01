@@ -27,10 +27,12 @@ from accounts.confirm import requires_yubikey
 from accounts.devices import finish_operation
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
+from counter import stock
 from inventory.models import Component, Part, PartStatus
 from inventory.photos import photos_for
 from inventory.services import LOCK_STORAGE, search_parts
 from lending import digest, extensions, members, receipts, reminders, services
+from lending.amounts import AmountsForm
 from lending.forms import (
     BorrowerForm,
     CancelForm,
@@ -185,7 +187,7 @@ def _send_receipt(booking: Booking, kind: ReceiptKind) -> tuple[int, str]:
         return messages.WARNING, str(error)
 
 
-def _problems(form: PeriodForm | BorrowerForm) -> list[dict[str, str]]:
+def _problems(form: PeriodForm | BorrowerForm | AmountsForm) -> list[dict[str, str]]:
     """Alle Meldungen eines Formulars; am Handy steht der Vorgang weit unter dem Material (#290)."""
     found = [{"text": str(error)} for error in form.non_field_errors()]
     for field in form.visible_fields():
@@ -202,15 +204,29 @@ def _page(
     borrower_form: BorrowerForm,
     chosen: set[int],
     status: int = 200,
+    amounts: AmountsForm | None = None,
 ) -> HttpResponse:
+    """Die Seite zum Zeitraum; aus eingetragenen Anzahlen werden dabei gewählte Teile (#290)."""
+    amounts = amounts or AmountsForm()
     context: dict[str, Any] = {
         "period": period,
         "borrower_form": borrower_form,
-        "problems": [*_problems(period), *_problems(borrower_form)],
+        "problems": [*_problems(period), *_problems(amounts), *_problems(borrower_form)],
+        "amounts": amounts,
     }
     if period.is_valid():
         data = period.cleaned_data
+        free = stock.offers_by_kind(amounts.kinds, data["end"], start=data["start"])
+        if amounts.is_valid():
+            choice = amounts.choose(free, chosen)
+            chosen = chosen | choice.parts
+            context["choice"] = choice
+            amounts = AmountsForm()
+        context["amount_rows"] = amounts.rows(free, chosen)
         rows = _rows(data["start"], data["end"], data["q"].strip(), chosen)
+        fitting = amounts.fields_by_part(free)
+        for row in rows:
+            row["amounts"] = fitting.get(row["part"].pk, [])
         # Nicht freie Teile haben kein Häkchen; die Auswahl schrumpft deshalb nicht wortlos.
         dropped = [row for row in rows if row["chosen"] and row["reasons"]]
         selection = [row for row in rows if row["chosen"] and not row["reasons"]]
@@ -246,6 +262,9 @@ def new_booking(request: HttpRequest) -> HttpResponse:
     anzeigen“ behält Auswahl und Angaben (#275). Personendaten gehen dabei nur per POST, nie in
     die Adresse der Seite. Die Schnellwahl für den Zeitraum (`dauer`) und „×“ an einem gewählten
     Teil (`weg`) zeigen ebenso nur an (#290).
+
+    Eine eingetragene Anzahl (`menge-…`) übernimmt jeder Knopf in die Auswahl. Auch „Reservieren“
+    zeigt dann erst, welche Teile das sind: Ungesehen wird nichts gebucht.
     """
     if request.method == "GET":
         period = PeriodForm(request.GET) if "start" in request.GET else None
@@ -257,13 +276,22 @@ def new_booking(request: HttpRequest) -> HttpResponse:
 
     period = PeriodForm.with_quick_period(request.POST)
     borrower_form = BorrowerForm(request.POST)
+    amounts = AmountsForm(request.POST)
     chosen = _chosen(request)
-    if request.POST.get("action") == "show" or request.POST.keys() & {"dauer", "weg"}:
+    shows = request.POST.get("action") == "show" or request.POST.keys() & {"dauer", "weg"}
+    if shows or amounts.entered():
         chosen = [pk for pk in chosen if str(pk) != request.POST.get("weg")]
         # Ungebunden: Fehlt der Entleiher noch, ist das hier kein Fehler.
         entered = BorrowerForm(initial=request.POST.dict())
+        fine = period.is_valid() and amounts.is_valid()
+        if fine and not shows:
+            messages.warning(
+                request,
+                "Noch nichts gebucht: Bitte die gewählten Teile prüfen, dann noch einmal "
+                "„Reservieren“ oder „Weiter zur Ausgabe“ wählen.",
+            )
         return _page(
-            request, period, entered, set(chosen), status=200 if period.is_valid() else 400
+            request, period, entered, set(chosen), status=200 if fine else 400, amounts=amounts
         )
     if not (period.is_valid() and borrower_form.is_valid()):
         return _page(request, period, borrower_form, set(chosen), status=400)

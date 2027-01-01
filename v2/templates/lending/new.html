@@ -16,21 +16,42 @@
     {% if problems %}<ul class="message error" role="alert">{% for problem in problems %}<li>{% if problem.field %}<a href="#{{ problem.field }}">{{ problem.label }}</a>: {% endif %}{{ problem.text }}</li>{% endfor %}</ul>{% endif %}
     {% if dropped %}<p class="message warning" role="alert">Nicht gewählt, weil im Zeitraum nicht verfügbar: {% for row in dropped %}{{ row.part }} ({{ row.reasons|join:", " }}){% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
     <h2 id="teile">Teile{% if period.is_valid %} {{ period.cleaned_data.start|date:"d.m.Y" }} bis {{ period.cleaned_data.end|date:"d.m.Y" }}{% endif %}</h2>
+    {% if choice.picked %}<p class="message" role="status">Dazu gewählt: {{ choice.picked|join:", " }}.</p>{% endif %}
+    {% if choice.missing %}<p class="message warning" role="alert">Vom {{ period.cleaned_data.start|date:"d.m.Y" }} bis {{ period.cleaned_data.end|date:"d.m.Y" }} ist nicht genug frei. Es fehl{{ choice.lacking|pluralize:"t,en" }}: {{ choice.missing|join:", " }}.</p>{% endif %}
+    {% if amount_rows %}
+    <div class="booking-amounts" role="group" aria-labelledby="menge">
+      <h3 id="menge">Nach Menge wählen</h3>
+      {% for row in amount_rows %}
+      <div class="amount-kind{% if row.kind.sized %} amount-sized{% endif %}">
+        {% if row.kind.sized %}<p class="amount-name">{{ row.kind.label }}</p>{% endif %}
+        {% for cell in row.cells %}<div class="amount">
+          <label for="{{ cell.field.id_for_label }}">{{ cell.short }}</label>
+          {{ cell.field }}
+          <span class="hint" id="{{ cell.field.id_for_label }}-frei" data-free="{{ cell.field.html_name }}">{{ cell.free }} frei</span>
+        </div>{% endfor %}
+      </div>
+      {% endfor %}
+      {# Erster Knopf im Formular: Auch die Eingabetaste zeigt nur an und reserviert nichts. #}
+      <div class="amount-pick"><button type="submit" name="action" value="show" formnovalidate>Freie Teile wählen</button><p class="hint">PSAgent nimmt die nächsten freien Teile und nennt, was fehlt.</p></div>
+    </div>
+    <h3>Einzelne Teile wählen</h3>
+    {% endif %}
     <div class="booking-filter">
       <div>{% include "inventory/_field.html" with field=period.q %}</div>
-      {# Erster Knopf im Formular: Auch die Eingabetaste zeigt nur an und reserviert nichts. #}
+      {# Ohne Auswahl nach Menge der erste Knopf im Formular, siehe oben. #}
       <button type="submit" name="action" value="show" formnovalidate>Filtern</button>
     </div>
     {% if not period.is_valid %}
       <p>Die Verfügbarkeit steht hier, sobald der Zeitraum stimmt.</p>
       {% for row in selection %}<input type="hidden" name="teil" value="{{ row.part.pk }}">{% endfor %}
+      {% for field in amounts %}{% if field.value %}{{ field.as_hidden }}{% endif %}{% endfor %}
     {% elif rows %}
     <div class="table-scroll"><table class="list">
       <thead><tr><th><span class="visually-hidden">wählen</span></th><th><span class="visually-hidden">Foto</span></th><th>Teil</th><th>EI</th><th>verfügbar</th></tr></thead>
       <tbody>
       {% for row in rows %}
         <tr{% if row.reasons %} class="unavailable"{% endif %}>
-          <td>{% if not row.reasons %}<input type="checkbox" name="teil" value="{{ row.part.pk }}" class="check" aria-label="{{ row.part.name }} wählen" data-name="{{ row.part.name }}" data-ei="{% include "inventory/_eis.html" with part=row.part %}"{% if row.sizes %} data-size="{{ row.sizes }}"{% endif %}{% if row.chosen %} checked{% endif %}>{% endif %}</td>
+          <td>{% if not row.reasons %}<input type="checkbox" name="teil" value="{{ row.part.pk }}" class="check" aria-label="{{ row.part.name }} wählen" data-name="{{ row.part.name }}" data-ei="{% include "inventory/_eis.html" with part=row.part %}"{% if row.sizes %} data-size="{{ row.sizes }}"{% endif %}{% if row.amounts %} data-amounts="{{ row.amounts|join:" " }}"{% endif %}{% if row.chosen %} checked{% endif %}>{% endif %}</td>
           <td>{% include "inventory/_photo_thumb.html" with part=row.part photo=row.photo lazy=True %}</td>
           <td>{{ row.part.name }}{% if row.sizes %}<span class="hint row-size">Größe {{ row.sizes }}</span>{% endif %}{% if row.outside %}<span class="hint row-size">passt nicht zum Filter</span>{% endif %}</td>
           <td>{% include "inventory/_eis.html" with part=row.part %}</td>
