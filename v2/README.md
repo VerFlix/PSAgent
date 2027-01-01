@@ -163,6 +163,15 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   Seriennummer und bei Bedarf eine eigene Größe dazu; Enter springt zur nächsten Zeile, auch mit
   einem Handscanner. Es entstehen alle Teile oder keines, alle „neu, nicht freigegeben“; „keine PSA“
   gibt es nur am einzelnen Teil. Danach kommen alle QR-Etiketten in einem PDF.
+- Reservieren und ausgeben am PC (#290, `/verleih/neu/`, ab Verleiher): links das Material, rechts fest
+  der Vorgang mit Zeitraum, gewählten Teilen, Entleiher und den Knöpfen. Zeitraum, Anzahl und Knöpfe
+  bleiben zu sehen, die Mitte scrollt in sich; das geht ab 1024 px Breite für beides und 544 px
+  Fensterhöhe. Sonst (Handy, Tablet) steht der Vorgang unter dem Material, und eine Leiste am unteren
+  Rand zeigt Anzahl und Zeitraum und führt dorthin. Nicht verfügbare Teile stehen mit Grund am Ende
+  der Liste. Die Schnellwahl rechnet ab „von“: „1 Tag“ bis zum nächsten Tag, „1 Woche“ bis zum gleichen
+  Wochentag (wie an der Theke), „Wochenende“ von Freitag bis Sonntag. Schnellwahl, „×“ an einem
+  gewählten Teil, „Filtern“ und „Verfügbarkeit anzeigen“ sind Knöpfe desselben Formulars und gehen
+  ohne JavaScript; gebucht wird erst mit „Reservieren“ oder nach „Weiter zur Ausgabe“.
 - Mitgliedsausweis (#125): Der Strichcode des DAV-Ausweises findet bei Reservierung und Ausgabe
   die verbundene Person (Suchfeld, Handscanner oder Kamera des Tablets). Gespeichert ist nur die
   Mitgliedsnummer (Sektion/Ortsgruppe/Mitglied, 11 Ziffern), lokal am Entleiher. Der Strichcode
@@ -214,6 +223,11 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   letzten Mail (PC, Theke, PSA-Prüfung) mit Teil, EI, wer, Kommentar, Stand jetzt und Link, ohne
   Entleiher, an eine eigene Empfängerliste (z. B. PSA-Sachkundige). Schalter, Empfänger und
   Testmail: Admin unter `/teile/sperr-sammelmail/`, Änderungen mit YubiKey.
+  Sammelmail zu fälligen Prüfungen (#244): Derselbe Befehl schickt montags überfällige, im Vorlauf
+  (ohne Änderung 30 Tage) fällige und nie geprüfte Teile mit EI, Datum, „gesperrt“ und „verliehen
+  bis“, höchstens 50 Zeilen, ohne Personen. Fällt der Lauf am Montag aus, holt ihn der nächste
+  nach. Schalter, Empfänger, Vorlauf und Testmail: Admin unter `/pruefung/sammelmail/`, Änderungen
+  mit YubiKey.
 - Ausleihen (Parität 18, #288, `/verleih/`, ab Verleiher): eine Zeile je Vorgang, Überfällige zuerst,
   dann was unterwegs und was reserviert ist (`lending/board.py`). Wurden nur einzelne Teile verlängert,
   hat der Vorgang je Zeitraum einen eigenen Balken. „Verlängern“ steht nur da, solange die Grenzen es
@@ -316,7 +330,8 @@ Images unter `ghcr.io/verflix/psagent:sha-<commit>` und `ghcr.io/verflix/psagent
   Prüfung der Hash-Kette (#25); überschreibt nichts
 - `zustand.sh`: stündlich App, Datenbank, WAL-Archiv, Speicherplatz und SMART der SSD (#24)
 - `melden.sh`: Herzschlag jedes Timers an Uptime Kuma auf Unraid, ein Fehler sofort; Adressen
-  in `/etc/psagent/monitoring.env` (Vorlage `monitoring.env.example`)
+  in `/etc/psagent/monitoring.env` (Vorlage `monitoring.env.example`); antwortet Uptime Kuma nicht,
+  höchstens stündlich eine Meldung direkt an ntfy (#178)
 - `systemd/`: Timer für `kettenkopf`, `kette_pruefen`, die Sicherung, `loeschfristen`,
   `erinnerungen`, `notfallmappe` und den Zustand
 

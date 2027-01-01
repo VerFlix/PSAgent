@@ -36,12 +36,13 @@ NOT_CONFIRMED = {"accounts:users", "accounts:user_detail", "accounts:yubikey_opt
 # Außerhalb der Nutzerverwaltung: Empfänger der Sammelmail (#128, Festlegung Felix 01.11.2026).
 # Ebenso die Theke-Einstellungen (#127, Festlegung Felix 03.11.2026).
 # Und die Grenzen für Verlängerungen (#129, Festlegung Felix 01.11.2026) sowie die Sammelmail zu
-# neuen Sperren (#141, Festlegung Felix 04.11.2026).
+# neuen Sperren (#141, Festlegung Felix 04.11.2026) und die zu fälligen Prüfungen (#244).
 CONFIRMED_ELSEWHERE = {
     "lending:digest_settings",
     "counter:settings",
     "lending:extension_limits",
     "inventory:lock_digest_settings",
+    "inspections:due_digest_settings",
 }
 
 

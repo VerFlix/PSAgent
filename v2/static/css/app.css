@@ -648,6 +648,71 @@ a.entry:hover { text-decoration: underline; }
   .task-detail { white-space: normal; overflow-wrap: anywhere; }
 }
 
+/* Neuer Vorgang (#290): links das Material, rechts fest der Vorgang. Zeitraum, Anzahl und Knöpfe bleiben
+   zu sehen, dazwischen scrollen Teile und Entleiher. Ist zu wenig Platz nebeneinander, steht der
+   Vorgang unter dem Material; dann bleibt unten eine Leiste mit Anzahl und Zeitraum stehen. */
+.booking-area { container: booking / inline-size; margin-top: 0.75rem; }
+.booking h2 { margin: 0; font-size: 1.25rem; }
+.booking ul.message { margin: 0 0 0.75rem; list-style: none; }
+.booking h3 { margin: 0; font-size: 1rem; }
+.booking-filter { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; margin: 0.5rem 0; }
+.booking-filter > div { flex: 1 1 14rem; max-width: 24rem; }
+.booking-filter label { margin-top: 0; }
+.booking-filter button { margin: 0; }
+/* Gewählte Zeile: Häkchen und Balken am Rand, nicht nur eine andere Farbe. */
+.booking tr:has(> td > .check:checked) td { background: var(--card); }
+.booking tr:has(> td > .check:checked) td:first-child { box-shadow: inset 0.25rem 0 0 var(--accent); }
+.booking td > .check { width: 1.25rem; height: 1.25rem; margin: 0 0.4rem; }
+.booking-side { margin: 1rem 0 0; scroll-margin-top: 0.5rem; border-color: var(--accent); }
+.booking-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 0.75rem; }
+.booking-dates label { margin-top: 0.35rem; }
+.booking-period :is(.error, .hint) { margin: 0.35rem 0 0; }
+.booking-period .chips { margin-top: 0.6rem; }
+.booking-period button { margin-top: 0.6rem; }
+.chips button.chip { margin: 0; font-size: 1rem; }
+.chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.booking-details { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.booking-details > .hint { margin: 0.35rem 0; }
+.booking-chosen { margin: 0.35rem 0 1rem; }
+.booking-chosen li { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; padding: 0.2rem 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; line-height: 1.3; }
+.booking-chosen li > span { min-width: 0; }
+.booking-chosen .hint { display: block; }
+.booking-chosen button { display: flex; flex: none; margin: 0; padding: 0.4rem; border: 0; background: none; color: var(--fg); }
+@media (pointer: coarse) { .booking-chosen button { padding: 0.7rem; } }
+.booking-details fieldset { margin: 0.75rem 0; }
+.booking-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.booking-actions p { flex: 1 0 100%; margin: 0; }
+.booking-actions button { flex: 1 1 auto; margin: 0; }
+.booking-bar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; margin-top: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--accent); border-radius: 0.5rem; background: var(--card); box-shadow: 0 0 1rem var(--shadow); }
+.booking-bar p { margin: 0; line-height: 1.3; }
+.booking-bar .hint { display: block; }
+.booking-bar .button { flex: none; min-height: 2.75rem; }
+/* Springt der Browser zu einem Häkchen, liegt es nicht unter der Leiste. */
+html:has(.booking-bar) { scroll-padding-bottom: 5rem; }
+@container booking (min-width: 64rem) {
+  .booking { display: grid; grid-template-columns: minmax(0, 1fr) clamp(22rem, 32%, 28rem); gap: 0 1rem; align-items: start; }
+  .booking-side { margin-top: 0; }
+  .booking-bar { display: none; }
+}
+/* Ist das Fenster dafür zu niedrig, scrollt der Vorgang mit der Seite. */
+@media (min-height: 34rem) {
+  @container booking (min-width: 64rem) {
+    .booking-side { position: sticky; top: 0.5rem; display: flex; flex-direction: column; max-height: calc(100vh - 5.5rem); padding: 0; }
+    .booking-side > div { margin: 0; padding: 0.75rem 1rem; }
+    .booking-period, .booking-actions { flex: none; }
+    .booking-details { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+    /* Beide Knöpfe in einer Zeile, damit mehr Platz für die Mitte bleibt. */
+    .booking-actions button { padding-inline: 0.6rem; font-size: 0.9375rem; }
+  }
+}
+/* Handy: Die EI braucht höchstens zwei Zeilen, und der Grund rechts wird nicht abgeschnitten. */
+@media (max-width: 40rem) {
+  .booking .list :is(td, th) { padding-inline: 0.2rem; }
+  .booking .list th { font-size: 0.8125rem; }
+  .booking .list td:nth-child(4) { min-width: 3.75rem; font-size: 0.875rem; }
+  .booking td > .check { margin: 0 0.2rem; }
+}
+
 /* Zeitleiste je Teil */
 ol.timeline { list-style: none; padding: 0; margin: 0; border-left: 3px solid var(--border); }
 ol.timeline li { padding: 0.25rem 0 0.75rem 0.75rem; overflow-wrap: anywhere; }

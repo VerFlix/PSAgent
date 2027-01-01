@@ -257,6 +257,7 @@ ADMIN_ONLY = {
     "lending:digest_settings",
     "lending:extension_limits",
     "inventory:lock_digest_settings",
+    "inspections:due_digest_settings",
 }
 
 

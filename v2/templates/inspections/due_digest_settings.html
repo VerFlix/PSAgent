@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Sammelmail zu fälligen Prüfungen{% endblock %}
+{% block content %}
+<h1>Sammelmail zu fälligen Prüfungen</h1>
+<p>Jeden Montag um 9 Uhr geht eine Mail mit den anstehenden PSA-Prüfungen an die Adressen unten,
+  nur wenn etwas ansteht: überfällige Teile, Teile mit Prüfung im Vorlauf und Teile ohne Prüftermin,
+  z. B. neue. Gesperrte und verliehene Teile sind gekennzeichnet; Personen nennt die Mail nicht. Je
+  Adresse geht eine eigene Mail raus.</p>
+<p class="hint">Gedacht für das Postfach der PSA-Sachkundigen. Scheitert der Versand am Montag,
+  versucht es PSAgent am nächsten Tag noch einmal. Jede Änderung bestätigst du mit deinem
+  YubiKey.</p>
+
+<section class="card">
+  <h2>Einstellung</h2>
+  <p>Stand: {% if setting %}{{ setting.enabled|yesno:"an,aus" }}, geändert am {{ setting.at|date:"d.m.Y H:i" }}{% if setting.actor %} von {{ setting.actor }}{% endif %}{% else %}aus (noch nie eingestellt){% endif %}</p>
+  <form method="post" data-yubikey="{% url 'accounts:yubikey_options' %}">{% csrf_token %}
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <p><label class="check"><input type="checkbox" name="an"{% if on %} checked{% endif %}> Sammelmail zu Prüfungen senden</label></p>
+    <p><label for="empfaenger">Empfänger, eine Adresse je Zeile (höchstens {{ maximum }})</label><br>
+      <textarea id="empfaenger" name="empfaenger" rows="5" cols="40" autocomplete="off">{{ text }}</textarea></p>
+    <p><label for="vorlauf">Vorlauf in Tagen ({{ min_lead }} bis {{ max_lead }})</label><br>
+      <input type="number" id="vorlauf" name="vorlauf" min="{{ min_lead }}" max="{{ max_lead }}" required value="{{ lead }}"></p>
+    <button type="submit" class="primary">Speichern (mit YubiKey)</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Testmail</h2>
+  <p>Schickt eine kurze Mail ohne Teile an die gespeicherten Empfänger.</p>
+  <form method="post" action="{% url 'inspections:due_digest_test' %}">{% csrf_token %}
+    <button type="submit">Testmail senden</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Letzte Wochen</h2>
+  {% if runs %}
+    <ul class="plain">{% for run in runs %}<li>Woche ab {{ run.week|date:"d.m.Y" }}: {% if run.recipients %}{{ run.parts }} Teil{{ run.parts|pluralize:"e" }} an {{ run.recipients }} Adresse{{ run.recipients|pluralize:"n" }}{% else %}nichts fällig, keine Mail{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p>Noch keine Sammelmail zu Prüfungen gesendet.</p>{% endif %}
+</section>
+<p><a href="{% url 'inspections:next_due' %}">Zurück zu „Nächste Prüfungen“</a></p>
+{% endblock %}

@@ -1,8 +1,9 @@
 """Formulare des Verleihs: Zeitraum, Entleiher, Ausgabe (Parität 12–16)."""
 
 import json
+from collections.abc import Mapping
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Self
 
 from django import forms
 
@@ -10,6 +11,26 @@ from core.widgets import IsoDateInput
 from lending import services
 from lending.models import ExtensionReason
 from privacy.notice import NO_NAMES
+
+# Schnellwahl für den Zeitraum (#290)
+QUICK_PERIODS = {"tag": "1 Tag", "wochenende": "Wochenende", "woche": "1 Woche"}
+
+
+def quick_period(choice: str, start: date) -> tuple[date, date]:
+    """Zeitraum zur Schnellwahl ab `start`.
+
+    „1 Tag“ und „1 Woche“ enden am nächsten Tag und am gleichen Wochentag, wie „Morgen“ und
+    „1 Woche“ an der Theke. „Wochenende“ ist Freitag bis Sonntag, am Wochenende selbst ab `start`.
+    """
+    if choice == "wochenende":
+        sunday = _later(start, 6 - start.weekday())
+        return max(start, sunday - timedelta(days=2)), sunday
+    return start, _later(start, 7 if choice == "woche" else 1)
+
+
+def _later(day: date, days: int) -> date:
+    """`day` und `days` Tage, höchstens das Ende des Kalenders (sonst OverflowError)."""
+    return day + timedelta(days=min(days, (date.max - day).days))
 
 
 class PeriodForm(forms.Form):
@@ -23,6 +44,32 @@ class PeriodForm(forms.Form):
     def initial_for_today(cls) -> dict[str, date]:
         today = services.today()
         return {"start": today, "end": today + timedelta(days=1)}
+
+    @classmethod
+    def with_quick_period(cls, data: Mapping[str, Any]) -> Self:
+        """Wie eingegeben, aber mit der Schnellwahl `dauer` ab „von“ (ohne brauchbares ab heute)."""
+        entered = cls(data)
+        choice = data.get("dauer", "")
+        if choice not in QUICK_PERIODS:
+            return entered
+        entered.is_valid()
+        start, end = quick_period(
+            choice, max(entered.cleaned_data.get("start") or date.min, services.today())
+        )
+        return cls({"start": start, "end": end, "q": data.get("q", "")})
+
+    def quick_periods(self) -> list[dict[str, Any]]:
+        """Knöpfe der Schnellwahl; `on` heißt, der eingegebene Zeitraum entspricht ihr."""
+        data = self.cleaned_data if self.is_valid() else {}
+        return [
+            {
+                "value": value,
+                "label": label,
+                "on": bool(data)
+                and quick_period(value, data["start"]) == (data["start"], data["end"]),
+            }
+            for value, label in QUICK_PERIODS.items()
+        ]
 
     def clean(self) -> dict[str, Any]:
         data = super().clean() or {}

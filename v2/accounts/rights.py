@@ -58,6 +58,7 @@ class Right(StrEnum):
     REMINDERS = "reminders"
     OVERDUE_DIGEST = "overdue_digest"
     LOCK_DIGEST = "lock_digest"
+    DUE_DIGEST = "due_digest"
     EXTENSION_LIMITS = "extension_limits"
     COUNTER_LOGIN = "counter_login"
     COUNTER_CREDENTIALS = "counter_credentials"
@@ -192,6 +193,10 @@ RIGHTS: dict[Right, Rule] = {
     ),
     Right.LOCK_DIGEST: Rule(
         "Sammelmail zu neuen Sperren: schalten, Empfänger pflegen, Testmail", Role.ADMIN
+    ),
+    Right.DUE_DIGEST: Rule(
+        "Sammelmail zu fälligen Prüfungen: schalten, Empfänger und Vorlauf pflegen, Testmail",
+        Role.ADMIN,
     ),
     Right.EXTENSION_LIMITS: Rule(
         "Höchstzahl und Höchstdauer der Verlängerungen einstellen", Role.ADMIN

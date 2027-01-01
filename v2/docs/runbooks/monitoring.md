@@ -15,6 +15,9 @@ Uptime Kuma auf Unraid überwacht den Server auf zwei Wegen und meldet per ntfy 
   Fehler sofort „down“. Bleibt der Herzschlag aus (Server aus, Timer aus), meldet Uptime Kuma das
   nach dem eingestellten Abstand.
 
+Fällt Uptime Kuma selbst aus (Unraid, Docker oder Array), springt der **Ausweichweg** ein (#178):
+`melden.sh` schickt dann direkt vom Server eine kurze Meldung an ntfy, höchstens eine je Stunde.
+
 | Was | Gemeldet von | Wann spätestens |
 | --- | --- | --- |
 | Server, Netz, App oder Datenbank aus | Monitor „PSAgent erreichbar“ | nach etwa 3 Minuten |
@@ -26,6 +29,8 @@ Uptime Kuma auf Unraid überwacht den Server auf zwei Wegen und meldet per ntfy 
 | Versionsstand auf Unraid gescheitert oder auffällig (leer, veraltet, geschrumpft; `sicherung.md`, Abschnitt 2) | Herzschlag „Versionsstände“ (von Unraid selbst) | sofort |
 | Löschfristen, Erinnerungen, Notfallmappe gescheitert | je ein Herzschlag | sofort |
 | Ein Timer läuft gar nicht | sein Herzschlag bleibt aus | nach seinem Abstand |
+| Uptime Kuma antwortet nicht (Unraid, Docker oder Array aus) | `melden.sh` direkt an ntfy | nach etwa 10 Minuten („Notfallmappe“ läuft alle 10 Minuten), dann höchstens stündlich |
+| Server **und** Unraid gleichzeitig aus (Strom, Internet) | niemand | – (Abschnitt 6) |
 
 **Datenschutz:** Die Meldungen nennen nur Name und Ergebnis, z. B. „Fehler (exit-code,
 Rückgabe 1); journalctl -u psagent-sicherung.service“, nie Personendaten. Sie gehen über ntfy,
@@ -66,7 +71,7 @@ Bei jedem Push-Monitor zeigt Uptime Kuma eine „Push URL“. Für den Server wi
 
 ```bash
 sudo install -m 600 /opt/psagent/v2/deploy/monitoring.env.example /etc/psagent/monitoring.env
-sudo nano /etc/psagent/monitoring.env      # die sieben Push-Adressen eintragen
+sudo nano /etc/psagent/monitoring.env      # sieben Push-Adressen und die ntfy-Adresse eintragen
 sudo cp /opt/psagent/v2/deploy/systemd/psagent-* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now psagent-zustand.timer
@@ -78,6 +83,19 @@ done
 
 Die Push-Adressen sind Geheimnisse: Wer sie kennt, kann „alles in Ordnung“ melden. Die Datei
 bleibt nur für root lesbar und kommt nie ins Repo.
+
+**Ausweichweg über ntfy (#178):** `PSAGENT_NTFY_URL` ist Server und Thema aus Abschnitt 1, z. B.
+`https://ntfy.sh/<thema>`. Auch sie ist geheim. Ein eigenes ntfy auf Unraid taugt hier nicht, weil
+es mit Uptime Kuma zusammen ausfällt. Fehlt die Zeile, steht ein Ausfall nur im Journal.
+
+- Die Meldung nennt den Timer, sein Ergebnis und „Uptime Kuma nicht erreichbar“.
+- Höchstens eine je Stunde, über alle Timer zusammen. Scheitert in dieser Zeit ein anderer Timer,
+  nennt ihn die nächste Meldung: „Vorher gescheitert: sicherung“. Ein Fehler kommt also bis zu
+  einer Stunde später an als sonst.
+- Der Stand liegt in `/run/psagent` und ist nach einem Neustart leer; dann kann eine Meldung
+  früher als nach einer Stunde kommen. Kommt auch ntfy nicht durch, versucht es der nächste Timer.
+- Gemeldet wird jeder gescheiterte Push, also auch bei falscher Push-Adresse oder pausiertem
+  Monitor.
 
 Grenzwerte des Zustands (Standard in Klammern) über `sudo systemctl edit psagent-zustand.service`:
 
@@ -116,6 +134,18 @@ App und Datenbank (`warten.sh`, #195), und „sofort rot“ gilt nicht.
 3. **Herzschlag bleibt aus** (optional, dauert etwa eine Stunde):
    `sudo systemctl stop psagent-zustand.timer`, warten, bis „Zustand“ rot wird, dann
    `sudo systemctl start psagent-zustand.timer`.
+4. **Uptime Kuma aus** (#178, dauert gut eine Stunde): Auf Unraid den Container von Uptime Kuma
+   stoppen, dann auf dem Server:
+
+   ```bash
+   sudo rm -f /run/psagent/ntfy-zuletzt           # Sperre einer früheren Meldung aufheben
+   sudo systemctl start psagent-zustand.service   # ntfy: „… Uptime Kuma nicht erreichbar.“
+   sudo systemctl start psagent-zustand.service   # keine zweite Meldung
+   ```
+
+   Eine gute Stunde warten: Es kommt genau eine weitere Meldung. Dann Uptime Kuma wieder starten
+   und `sudo systemctl start psagent-zustand.service`: „Zustand“ ist grün, und von ntfy kommt
+   keine Meldung „Uptime Kuma nicht erreichbar“ mehr.
 
 ## 5. Bei einer Meldung
 
@@ -124,9 +154,17 @@ App und Datenbank (`warten.sh`, #195), und „sofort rot“ gilt nicht.
 | PSAgent erreichbar | `sudo docker compose --env-file /etc/psagent/image.env ps` und `logs app`. Sind nur Strom oder Netz weg, warten statt wiederherstellen; bis dahin Notbetrieb (Notfallmappe). Sonst `sicherung.md`, Ernstfall. |
 | Zustand | `journalctl -u psagent-zustand -n 20` nennt den Grund (Container, WAL-Archiv, DNS, Platz, SMART, SFTP-Ziel). „kann … nicht auflösen“: `sudo docker compose --env-file /etc/psagent/image.env exec db cat /etc/resolv.conf` muss `# ExtServers: [100.100.100.100]` zeigen (sonst ist `compose.yaml` veraltet: `up -d`), und `tailscale status` muss laufen. Meldet die SSD einen Defekt: Ersatz-SSD einbauen, neu installieren, aus der Sicherung wiederherstellen (`sicherung.md`, Ernstfall). Falscher Host-Schlüssel: `sicherung.md`, Abschnitt 4. |
 | Sicherung | `journalctl -u psagent-sicherung`; `sicherung.md` |
+| „Uptime Kuma nicht erreichbar“ (direkt von ntfy) | Läuft Unraid, das Array und der Container von Uptime Kuma? Ist Unraid in Tailscale verbunden? Kommt die Meldung nur für einen Timer, stimmt seine Push-Adresse nicht, oder der Monitor ist pausiert. Steht dort „Fehler“ oder „Vorher gescheitert“, zusätzlich die Zeile dieses Timers hier. Solange Unraid weg ist, fehlt die Sicherung, und das WAL staut sich (`sicherung.md`). |
 | Kettenkopf | Zeitstempeldienst und Mail prüfen; `kettenkopf.md` |
 | Kette prüfen | **Sicherheitsvorfall:** nichts ändern; `vorfall-kette.md`. Ausnahme: „nicht prüfbar“ (dort Abschnitt 0), nach dem Import der Altdaten etwa, solange das Import-Siegel nicht signiert ist (`docs/altsystem-import.md`) |
 | Löschfristen, Erinnerungen, Notfallmappe | `journalctl -u 'psagent-befehl@<befehl>.service'`. „Notfallmappe“ läuft alle 10 Minuten: Eine einzelne Meldung während eines Updates ist harmlos, wenn der nächste Lauf wieder grün ist. |
+
+## 6. Offen: Wächter von außen
+
+Fallen Server und Unraid gleichzeitig aus, etwa bei Stromausfall oder ohne Internet, meldet
+niemand etwas. Dagegen hülfe ein Dienst außerhalb, z. B. healthchecks.io: Der Server ruft dort
+regelmäßig eine Adresse auf, und bleibt der Aufruf aus, meldet sich der Dienst. Nicht eingerichtet;
+das entscheidet Felix (weiterer fremder Dienst, weiteres Konto).
 
 ## Ergebnisse der Abnahme
 
