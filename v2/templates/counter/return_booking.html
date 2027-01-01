@@ -14,13 +14,18 @@
   </details>
   <ul class="lines">
     {% for row in rows %}{% with loan=row.loan %}
-      <li class="line{% if loan.pk in back %} back{% endif %}{% if loan.pk in damaged %} problem{% endif %}">
+      <li class="line{% if loan.pk in back %} back{% endif %}{% if loan.pk in damaged or loan.pk in unsure %} problem{% endif %}">
         {% include "inventory/_photo_thumb.html" with part=loan.part photo=row.photo only %}
         <label class="check big what"><input type="checkbox" name="zurueck" value="{{ loan.pk }}"{% if loan.pk in back %} checked{% endif %}>
           <span><strong>{% include "inventory/_eis.html" with part=loan.part only %}</strong> {{ loan.part.name }}
-            <span class="note">fällig {{ loan.end|date:"d.m.Y" }}{% if loan.end < today %} · überfällig{% endif %}</span></span></label>
-        <label class="check big damage"><input type="checkbox" name="schaden" value="{{ loan.pk }}" aria-label="Schaden an {% include "inventory/_eis.html" with part=loan.part only %}"{% if loan.pk in damaged %} checked{% endif %}> Schaden</label>
-        {% include "inventory/_damage_photos.html" with part=loan.part drafts=row.drafts photo_errors=row.photo_errors at_counter=True %}
+            <span class="note">fällig {{ loan.end|date:"d.m.Y" }}{% if loan.end < today %} · überfällig{% endif %}{% if row.locked %} · gesperrt{% endif %}</span></span></label>
+        <div class="answers">
+          <label class="check big damage"><input type="checkbox" name="schaden" value="{{ loan.pk }}" aria-label="Schaden an {% include "inventory/_eis.html" with part=loan.part only %}"{% if loan.pk in damaged %} checked{% endif %}> Schaden</label>
+          {% if not row.locked %}<label class="check big damage"><input type="checkbox" name="unsicher" value="{{ loan.pk }}" aria-label="Unsicher bei {% include "inventory/_eis.html" with part=loan.part only %}"{% if loan.pk in unsure %} checked{% endif %}> Unsicher</label>{% endif %}
+        </div>
+        {% if not row.locked %}<div class="unsure">{% with field=row.sentence.comment %}{% include "inventory/_field.html" %}{% endwith %}
+          <p class="hint">Das Teil wird gesperrt; jemand mit Sachkunde sieht es an und entscheidet.</p></div>{% endif %}
+        {% include "inventory/_damage_photos.html" with part=loan.part drafts=row.drafts photo_errors=row.photo_errors at_counter=True neutral=True %}
       </li>
     {% endwith %}{% endfor %}
   </ul>

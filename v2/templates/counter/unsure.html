@@ -1,0 +1,24 @@
+{% extends "counter/base.html" %}
+{% block title %}Unsicher{% endblock %}
+{% block theke %}
+<h1>Unsicher</h1>
+<section class="card">
+  <div class="identify">
+    {% if photo %}<img src="{% url 'inventory:photo_large' photo.pk %}" alt="Foto von {{ part.name }}">{% else %}<span class="thumb" aria-hidden="true">{% include "inventory/_photo_placeholder.html" %}</span>{% endif %}
+    <div>
+      <h2>{% include "inventory/_eis.html" with part=part only %} <span>{{ part.name }}</span></h2>
+      <p class="notice info">Das Teil bleibt hier und wird gesperrt. Jemand mit Sachkunde sieht es an und entscheidet.</p>
+      {% if photo and not photo.part_id %}<p class="hint">Modellfoto: Die Farbe kann abweichen.</p>{% endif %}
+    </div>
+  </div>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {% with field=form.comment %}{% include "inventory/_field.html" %}{% endwith %}
+    {% include "inventory/_damage_photos.html" with at_counter=True neutral=True %}
+    <p class="sign-actions">
+      <a class="button big" href="{% url 'counter:checkout_sign' %}">Zurück, doch in Ordnung</a>
+      <button type="submit" data-after-photos class="big primary danger-fill">Sperren und ohne dieses Teil weiter</button>
+    </p>
+  </form>
+</section>
+{% endblock %}
