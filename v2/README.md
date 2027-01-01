@@ -310,7 +310,8 @@ Images unter `ghcr.io/verflix/psagent:sha-<commit>` und `ghcr.io/verflix/psagent
   Prüfung der Hash-Kette (#25); überschreibt nichts
 - `zustand.sh`: stündlich App, Datenbank, WAL-Archiv, Speicherplatz und SMART der SSD (#24)
 - `melden.sh`: Herzschlag jedes Timers an Uptime Kuma auf Unraid, ein Fehler sofort; Adressen
-  in `/etc/psagent/monitoring.env` (Vorlage `monitoring.env.example`)
+  in `/etc/psagent/monitoring.env` (Vorlage `monitoring.env.example`); antwortet Uptime Kuma nicht,
+  höchstens stündlich eine Meldung direkt an ntfy (#178)
 - `systemd/`: Timer für `kettenkopf`, `kette_pruefen`, die Sicherung, `loeschfristen`,
   `erinnerungen`, `notfallmappe` und den Zustand
 
