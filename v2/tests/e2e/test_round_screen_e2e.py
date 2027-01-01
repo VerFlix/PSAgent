@@ -5,6 +5,7 @@ Statt der Kamera liefert ein Bild mit QR-Code den Videostrom.
 """
 
 import re
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -286,12 +287,15 @@ def test_scan_right_after_saving_wins(page: Page, site: str) -> None:
 THIRD, FOURTH = "DAV-HL-G-40", "DAV-HL-G-50"
 
 
-def answer_one_by_one(page: Page, held: list[Route]) -> None:
-    """Lässt angehaltene Anfragen durch, bis keine mehr kommt."""
-    for _ in range(4):
-        page.wait_for_timeout(250)
-        if held:
-            held.pop(0).continue_()
+def answer_one_by_one(page: Page, held: list[Route], count: int) -> None:
+    """Lässt genau `count` angehaltene Anfragen nacheinander durch. Die nächste schickt die Seite
+    erst nach der Antwort auf die vorige; darauf wartet die Funktion, statt Pausen zu zählen."""
+    for number in range(1, count + 1):
+        deadline = time.monotonic() + 15
+        while not held:
+            assert time.monotonic() < deadline, f"Anfrage {number} von {count} kam nicht"
+            page.wait_for_timeout(20)
+        held.pop(0).continue_()
 
 
 @pytest.mark.parametrize("focus", ["Überschrift", "Scanfeld", "Kommentar"])
@@ -309,7 +313,7 @@ def test_last_of_several_scans_wins(page: Page, site: str, focus: str) -> None:
     for ei in (SECOND, THIRD, SECOND, FOURTH):
         scan(page, ei)
         page.wait_for_timeout(200)
-    answer_one_by_one(page, held)
+    answer_one_by_one(page, held, 4)
 
     expect(title(page)).to_contain_text(FOURTH)
     expect(page.get_by_text("Teil 4 von 4 · 0 von 4 erfasst")).to_be_visible()
@@ -334,7 +338,7 @@ def test_scan_wins_over_a_click_while_waiting(page: Page, site: str, click: str)
         page.wait_for_timeout(200)
         (save if click == "Speichern" else page.get_by_role("link", name=click)).click()
     scan(page, THIRD)
-    answer_one_by_one(page, held)
+    answer_one_by_one(page, held, 2)  # Der zweite Klick oder der Klick nach dem Scan zählt nicht.
     expect(title(page)).to_contain_text(THIRD)
 
     page.unroute_all()
@@ -591,7 +595,7 @@ def test_camera_reads_the_next_label_before_the_answer(device_page: Page, site: 
         hold_up(page, ei)
         expect(page.get_by_label(FIELD)).to_have_value(f"{QR}{ei}")
     hold_up(page, None)
-    answer_one_by_one(page, held)
+    answer_one_by_one(page, held, 2)
     expect(title(page)).to_contain_text(THIRD)
 
     page.unroute_all()
