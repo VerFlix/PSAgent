@@ -64,9 +64,10 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   mit `401` und `HX-Redirect` zur Anmeldung.
 - **Öffentlich** sind nur Anmeldung (Passwort, Passkey und an der Theke QR-Code mit PIN), Abmeldung, der Einrichtungslink
   (Passkey oder, außer für Admin und PSA-Sachkundige, eigenes Passwort; für diese beiden Rollen zählt nur
-  ein bescheinigter und freigegebener YubiKey, #96), `/healthz` und das
+  ein bescheinigter und freigegebener YubiKey, #96), `/healthz`, das
   Skript des Service Workers für die Offline-Kopie der Notfallmappe (`/notbetrieb/sw.js`, ohne
-  Daten).
+  Daten) und das Manifest der Theke (`/manifest.webmanifest`, #157: Name, Farben, Symbole, keine
+  Daten; Chrome lädt es ohne Cookies).
 
 - **Menü** (`psagent/menu.py`, #286): Jeder Punkt fragt das Recht ab, das die Ansicht dahinter mit
   `requires(Right…)` verlangt. So kann das Menü nicht mehr zeigen, als der Server erlaubt.

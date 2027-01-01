@@ -2,6 +2,7 @@
 
 from django.urls import include, path
 
+from counter import webapp
 from inventory import views as inventory_views
 from psagent import views
 
@@ -13,6 +14,7 @@ urlpatterns = [
     path("q/<path:ei>", inventory_views.scan_target, name="scan_target"),
     path("verleih/", include("lending.urls")),
     path("theke/", include("counter.urls")),
+    path("manifest.webmanifest", webapp.manifest, name="manifest"),
     path("pruefung/", include("inspections.urls")),
     path("altbestand/", include("legacy.urls")),
     path("notbetrieb/", include("emergency.urls")),
