@@ -21,6 +21,7 @@ Theke-Gerät ist sie für Touch vergrößert (Knöpfe mindestens 48 px).
 | Mitgliedsausweis mit Entleiher verbinden | **Ausgabe → Entleiher** (Ausweis scannen, neue Person); „Mitgliedsausweis verbinden“ |
 | Sperren, jederzeit (mit Pflichtkommentar) | **Schaden melden**; **Rückgabe** mit Schaden; **„Unsicher“** bei Ausgabe und Rückgabe |
 | Ausleihen nacherfassen (Notbetrieb) | „Notbetrieb“ → nacherfassen (eigene) |
+| Inventur: Teile scannen, Ergebnis sehen | „Teile“ → **Inventur** (normale Ansicht, mit Kamera oder Handscanner), am Regal mit dem eigenen Handy |
 | Prüfberichte sehen, signiertes PDF laden, auf Unverändertheit prüfen | „Prüfberichte“ |
 | An der Theke anmelden (QR-Code + PIN oder Passwort), dort höchstens Verleiher-Rechte | Anmeldeseite des Theke-Geräts: **QR-Karte per Kamera** (oder Handscanner) und PIN, oder Passwort |
 | Eigene PIN setzen, eigenen QR-Code drucken (Theke) | nur am PC: „Mein Konto“ (nicht in einer Sitzung per PIN, #126) |

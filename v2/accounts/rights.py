@@ -43,6 +43,8 @@ class Right(StrEnum):
     LINK_MEMBER_CARD = "link_member_card"
     CHANGE_MEMBER_CARD = "change_member_card"
     LOCK = "lock"
+    STOCKTAKE = "stocktake"
+    MANAGE_STOCKTAKE = "manage_stocktake"
     BACKFILL_LOANS = "backfill_loans"
     BACKFILL_INSPECTIONS = "backfill_inspections"
     MANAGE_PARTS = "manage_parts"
@@ -135,6 +137,8 @@ RIGHTS: dict[Right, Rule] = {
         "Verbindung zum Mitgliedsausweis lösen oder ändern", Role.TRAINER
     ),
     Right.LOCK: Rule("Sperren, jederzeit (mit Pflichtkommentar)", Role.LENDER),
+    Right.STOCKTAKE: Rule("Inventur: Teile scannen, Ergebnis sehen", Role.LENDER),
+    Right.MANAGE_STOCKTAKE: Rule("Inventur beginnen und beenden", Role.TRAINER),
     Right.BACKFILL_LOANS: Rule(
         "Ausleihen nacherfassen (Notbetrieb)",
         Role.LENDER,

@@ -110,6 +110,7 @@ def part_list(request: HttpRequest) -> HttpResponse:
         "axis": found.axis,
         "may_create": has_right(request.user, Right.MANAGE_PARTS),
         "may_inspect": has_right(request.user, Right.INSPECT),
+        "may_stocktake": has_right(request.user, Right.STOCKTAKE),
     }
     return render(request, "inventory/part_list.html", context)
 
