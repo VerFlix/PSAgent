@@ -24,6 +24,7 @@ from accounts.rights import Right, require
 from inspections.services import next_inspections_due
 from inventory.models import EventKind, Part
 from inventory.services import record_event
+from lending import guided_check
 from lending.models import (
     ACTIVE_STATUSES,
     Booking,
@@ -294,12 +295,33 @@ def _signature(strokes: Any, signer_name: str) -> Signature:
     return Signature.record(strokes, signer_name.strip())
 
 
-def _check_checkout(
-    borrower: Borrower, parts: Sequence[Part], *, quick_check: bool, gal_provided: bool
-) -> None:
-    """Pflichtangaben der Ausgabe wie im Altsystem."""
-    if not quick_check:
+def _check_quick_check(
+    parts: Sequence[Part], quick_check: bool, answers: guided_check.Answers | None
+) -> guided_check.Check:
+    """Kurzkontrolle vor der Ausgabe: jeder Punkt in Ordnung (#230), sonst das Häkchen."""
+    check = guided_check.for_parts(parts, answers)
+    if check.unguided and not quick_check:
         raise LendingError("Bitte die Kurzkontrolle bestätigen.")
+    if damaged := [block.version.label for block in check.blocks if block.damaged]:
+        raise LendingError(
+            f"Kurzkontrolle {', '.join(damaged)}: als beschädigt beantwortet. Bitte das "
+            "beschädigte Teil sperren; die übrigen gehen danach ohne es raus."
+        )
+    if problem := check.problem():
+        raise LendingError(problem)
+    return check
+
+
+def _check_checkout(
+    borrower: Borrower,
+    parts: Sequence[Part],
+    *,
+    quick_check: bool,
+    answers: guided_check.Answers | None,
+    gal_provided: bool,
+) -> guided_check.Check:
+    """Pflichtangaben der Ausgabe wie im Altsystem; gibt die Kurzkontrolle zum Festhalten zurück."""
+    check = _check_quick_check(parts, quick_check, answers)
     if not gal_provided:
         raise LendingError("Bitte „GAL bereitgestellt“ bestätigen.")
     contact = BorrowerContact.objects.filter(borrower=borrower).first()
@@ -312,6 +334,7 @@ def _check_checkout(
     missing = [str(part) for part in parts if not part.documents.exists()]
     if missing:
         raise LendingError(f"Für {', '.join(missing)} ist keine GAL hinterlegt.")
+    return check
 
 
 def _transition(loan: Loan, old: LoanStatus, new: LoanStatus) -> None:
@@ -372,7 +395,7 @@ def _checked_out_events(
     borrower: Borrower,
     *,
     actor: User | None,
-    quick_check: bool,
+    check: guided_check.Check,
     gal_provided: bool,
     signature: Any,
     signer_name: str,
@@ -380,15 +403,16 @@ def _checked_out_events(
     signed = _signature(signature, signer_name)
     self_issued = actor is not None and borrower.user_id == actor.pk
     for loan in loans:
-        LoanEvent.objects.create(
+        event = LoanEvent.objects.create(
             loan=loan,
             kind=LoanEventKind.CHECKED_OUT,
             actor=actor,
-            quick_check=quick_check,
+            quick_check=True,  # geprüft in `_check_quick_check`, mit Häkchen oder Punkten
             gal_provided=gal_provided,
             self_issued=self_issued,
             signature=signed,
         )
+        guided_check.record(event, check)
 
 
 @transaction.atomic
@@ -403,16 +427,23 @@ def lend(
     gal_provided: bool,
     signature: Any,
     signer_name: str,
+    answers: guided_check.Answers | None = None,
 ) -> Booking:
-    """Gibt Teile direkt aus, ohne vorherige Reservierung (Parität 12, 14)."""
+    """Gibt Teile direkt aus, ohne vorherige Reservierung (Parität 12, 14).
+
+    `answers` sind die Antworten der geführten Kurzkontrolle (#230). Gibt es für ein Teil Punkte,
+    reicht `quick_check` nicht.
+    """
     require(actor, Right.LEND)
-    _check_checkout(borrower, parts, quick_check=quick_check, gal_provided=gal_provided)
+    check = _check_checkout(
+        borrower, parts, quick_check=quick_check, answers=answers, gal_provided=gal_provided
+    )
     booking = _book(borrower, parts, start, end, actor=actor, status=LoanStatus.LENT)
     _checked_out_events(
         list(booking.loans.all()),
         borrower,
         actor=actor,
-        quick_check=quick_check,
+        check=check,
         gal_provided=gal_provided,
         signature=signature,
         signer_name=signer_name,
@@ -429,6 +460,7 @@ def check_out(
     gal_provided: bool,
     signature: Any,
     signer_name: str,
+    answers: guided_check.Answers | None = None,
 ) -> None:
     """Wandelt Reservierungen in Ausleihen um, mit denselben Prüfungen (Parität 15)."""
     require(actor, Right.LEND)
@@ -438,7 +470,9 @@ def check_out(
         raise LendingError("Eine Ausgabe gilt immer für genau einen Entleiher.")
     borrower = loans[0].booking.borrower
     parts = [loan.part for loan in loans]
-    _check_checkout(borrower, parts, quick_check=quick_check, gal_provided=gal_provided)
+    check = _check_checkout(
+        borrower, parts, quick_check=quick_check, answers=answers, gal_provided=gal_provided
+    )
     _lock_parts(parts)
     for loan in loans:
         _check_available([(loan.part, loan)], loan.start, loan.end)
@@ -448,7 +482,7 @@ def check_out(
         loans,
         borrower,
         actor=actor,
-        quick_check=quick_check,
+        check=check,
         gal_provided=gal_provided,
         signature=signature,
         signer_name=signer_name,

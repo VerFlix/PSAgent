@@ -917,3 +917,10 @@ kbd { padding: 0 0.4rem; border: 1px solid currentColor; border-radius: 0.3rem; 
 .check-image > button img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
 .check-image figcaption { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.25rem; color: var(--ok); font-weight: 700; }
 .check-image.bad figcaption { color: var(--danger); }
+.quick-check .check-point + .check-point { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.check-point > p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+.check-answers { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.check-parts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.check-damaged { padding: 0.5rem 1rem; border-radius: 0.5rem; background: var(--danger-bg); }
+/* Erst mit der Antwort „beschädigt“; ein Browser ohne :has() zeigt es immer. */
+@supports selector(:has(a)) { .quick-check:not(:has([value="damaged"]:checked)) > .check-damaged { display: none; } }
