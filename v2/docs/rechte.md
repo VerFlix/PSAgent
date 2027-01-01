@@ -239,6 +239,10 @@ schlägt fehl, wenn beide auseinanderlaufen; erzeugt wird sie mit
   nirgends. Erst die Freigabe mit gültiger Sachkunde, auch für den Admin, macht daraus eine neue
   Fassung in der Hash-Kette (`QuickCheckList`). Bilder sind selbst aufgenommen oder nennen, wer sie
   erlaubt hat. Verleiher sehen nur Bilder freigegebener Fassungen.
+- Geführte Kurzkontrolle (#230, Felix, 01.01.2027): gehört zu „Reservieren, ausgeben, zurücknehmen“ und
+  ist für alle Rollen Pflicht, am PC wie an der Theke. Der Server weist eine Ausgabe ab, solange ein
+  Punkt offen ist. „Beschädigt“ sperrt das gewählte Teil (Recht „Sperren“). Am Vorgang steht die Fassung,
+  die galt (`LoanQuickCheck`). Ohne freigegebene Punkte bleibt das Häkchen.
 - Fotos vom Schaden (#220, Felix, 27.12.2026): Aufnehmen gehört zu „Sperren …“ (ab Verleiher), an
   der Theke bei „Schaden melden“ und bei der Rückgabe mit Schaden, sonst auf der Teileseite. Bis
   zur Sperre sieht und entfernt jede Person nur ihre eigenen Fotos. Danach lässt sich nichts mehr

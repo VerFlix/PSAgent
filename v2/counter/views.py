@@ -26,7 +26,7 @@ from counter.cart import Cart, Line, change, clear, load, save
 from counter.forms import ContactForm, PersonForm
 from inventory.models import Part
 from inventory.photos import photos_for
-from lending import members, receipts, services
+from lending import guided_check, members, receipts, services
 from lending.forms import CheckoutForm
 from lending.models import Booking, Borrower, BorrowerContact, Loan, LoanStatus
 from lending.receipts import ReceiptKind
@@ -638,6 +638,13 @@ def finish(
     return redirect("accounts:login" if logged_out else "counter:home")
 
 
+def _checks(cart: Cart, parts: list[Part]) -> dict[int, dict[int, str]]:
+    """Antworten von vor dem Sperren eines Teils; nur, wenn seitdem kein Teil dazukam (#230)."""
+    if not {part.pk for part in parts} <= set(cart.checked):
+        return {}
+    return guided_check.read(cart.checks.items())
+
+
 @requires(Right.LEND)
 @require_http_methods(["GET", "POST"])
 def checkout_sign(request: HttpRequest) -> HttpResponse:
@@ -657,19 +664,41 @@ def checkout_sign(request: HttpRequest) -> HttpResponse:
         return redirect("counter:home")
     parts = [loan.part for loan in reserved] or _cart_parts(cart)
     form = CheckoutForm(request.POST or None, initial={"signer_name": borrower.display_name})
-    chosen_ids = {loan.pk for loan in reserved}
+    locked = guided_check.locked_ids(parts) if reserved else set()
+    chosen_ids = {loan.pk for loan in reserved if loan.part_id not in locked}
     if request.method == "POST":
         chosen_ids = {int(v) for v in request.POST.getlist("ausleihe") if v.isdigit()}
+    staying = [part for part in parts if part.pk not in locked]
+    posted = request.method == "POST"
+    answers = guided_check.read(request.POST.items()) if posted else _checks(cart, staying)
+    check = guided_check.for_parts(staying, answers)
+    if report := check.reported(request.POST.get(guided_check.REPORT, "")):
+        with change(request) as stored:
+            stored.checks = {
+                name: str(value)
+                for name, value in request.POST.items()
+                if guided_check.is_field(name)
+            }
+            stored.checked = [part.pk for part in staying]
+        block, part = report
+        url = reverse("counter:checkout_damaged", args=[part.pk])
+        return redirect(f"{url}?kontrolle={block.version.pk}")
     photos = photos_for(parts)
     loans: list[Loan | None] = [*reserved] or [None] * len(parts)
     context = {
         "borrower": borrower,
         "end": cart.end,
         "rows": [
-            {"part": part, "loan": loan, "photo": photos.get(part.pk)}
+            {
+                "part": part,
+                "loan": loan,
+                "photo": photos.get(part.pk),
+                "locked": part.pk in locked,
+            }
             for part, loan in zip(parts, loans, strict=True)
         ],
         "chosen": chosen_ids,
+        **guided_check.context(check),
         "form": form,
         "steps": _steps(cart, 4),
     }
@@ -683,6 +712,7 @@ def checkout_sign(request: HttpRequest) -> HttpResponse:
         "gal_provided": data["gal_provided"],
         "signature": data["signature"],
         "signer_name": data["signer_name"],
+        "answers": answers,
     }
     try:
         with transaction.atomic():

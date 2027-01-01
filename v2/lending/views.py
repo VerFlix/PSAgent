@@ -28,10 +28,10 @@ from accounts.devices import finish_operation
 from accounts.models import User
 from accounts.rights import Right, has_right, requires
 from counter import stock
-from inventory.models import Component, Part, PartStatus
+from inventory.models import Component, EventKind, Part, PartStatus
 from inventory.photos import photos_for
-from inventory.services import LOCK_STORAGE, search_parts
-from lending import digest, extensions, members, receipts, reminders, services
+from inventory.services import LOCK_STORAGE, InventoryError, record_event, search_parts
+from lending import digest, extensions, guided_check, members, receipts, reminders, services
 from lending.amounts import AmountsForm
 from lending.forms import (
     BorrowerForm,
@@ -333,6 +333,7 @@ def new_booking(request: HttpRequest) -> HttpResponse:
             "parts": parts,
             "checkout": CheckoutForm(initial={"signer_name": _signer(borrower_form)}),
             "existing": _existing(borrower_form),
+            **guided_check.context(guided_check.for_parts(parts)),
         }
         return render(request, "lending/checkout.html", context)
 
@@ -356,6 +357,33 @@ def _signer(form: BorrowerForm) -> str:
     return borrower.display_name if borrower else ""
 
 
+def _lock_damaged(
+    request: HttpRequest, check: guided_check.Check
+) -> tuple[Part | None, CheckoutForm | None]:
+    """„Beschädigt“ in der Kurzkontrolle (#230): sperrt nur das gewählte Teil.
+
+    Zurück kommen das Teil und ein Formular ohne Fehlermeldungen: Ausgegeben wird noch nicht.
+    """
+    report = check.reported(request.POST.get(guided_check.REPORT, ""))
+    if report is None:
+        return None, None
+    block, part = report
+    reason = request.POST.get(f"schaden_grund-{block.version.pk}", "").strip()
+    if not reason:
+        raise LendingError("Bitte kurz beschreiben, was beschädigt ist.")
+    try:
+        record_event(
+            part,
+            EventKind.LOCKED,
+            actor=_actor(request),
+            comment=f"Kurzkontrolle: {'; '.join(block.damaged)}: {reason[:500]}",
+        )
+    except InventoryError as error:
+        raise LendingError(str(error)) from error
+    messages.success(request, f"Gesperrt: {part.name}. {LOCK_STORAGE}")
+    return part, CheckoutForm(initial=request.POST.dict())
+
+
 @requires(Right.LEND)
 @require_POST
 def checkout_new(request: HttpRequest) -> HttpResponse:
@@ -368,15 +396,27 @@ def checkout_new(request: HttpRequest) -> HttpResponse:
         messages.error(request, "Die Auswahl ist unvollständig; bitte neu beginnen.")
         return redirect("lending:new_booking")
     parts = _parts(chosen)
+    answers = guided_check.read(request.POST.items())
+    check = guided_check.for_parts(parts, answers)
     context: dict[str, Any] = {
         "period": period,
         "borrower_form": borrower_form,
         "parts": parts,
         "checkout": checkout,
         "existing": None,
+        **guided_check.context(check),
     }
     try:
         context["existing"] = _existing(borrower_form)
+        damaged, fresh = _lock_damaged(request, check)
+        if damaged is not None:
+            parts = [part for part in parts if part != damaged]
+            if not parts:
+                messages.info(request, "Kein Teil mehr übrig; bitte neu wählen.")
+                return redirect("lending:new_booking")
+            check = guided_check.for_parts(parts, guided_check.without_damaged(answers))
+            context.update(parts=parts, checkout=fresh, **guided_check.context(check))
+            return render(request, "lending/checkout.html", context)
         if not checkout.is_valid():
             return render(request, "lending/checkout.html", context, status=400)
         actor = _actor(request)
@@ -393,6 +433,7 @@ def checkout_new(request: HttpRequest) -> HttpResponse:
                 gal_provided=data["gal_provided"],
                 signature=data["signature"],
                 signer_name=data["signer_name"],
+                answers=answers,
             )
     except LendingError as error:
         checkout.add_error(None, str(error))
@@ -503,7 +544,11 @@ def _booking(pk: int) -> Booking:
 
 
 def _loans(booking: Booking) -> list[Loan]:
-    events = LoanEvent.objects.select_related("actor", "signature__content").order_by("at", "id")
+    events = (
+        LoanEvent.objects.select_related("actor", "signature__content")
+        .prefetch_related("checks__version")
+        .order_by("at", "id")
+    )
     return list(
         Loan.objects.filter(booking=booking)
         .select_related("part")
@@ -589,20 +634,44 @@ def booking_checkout(request: HttpRequest, pk: int) -> HttpResponse:
         messages.error(request, "Die Kontaktdaten dieses Entleihers sind gelöscht.")
         return redirect("lending:booking_detail", pk=booking.pk)
     data = request.POST if request.method == "POST" else None
+    # Ein gesperrtes Teil bleibt reserviert, geht aber nicht raus; kontrolliert wird es nicht mehr.
+    locked = guided_check.locked_ids(loan.part for loan in reserved)
+    answers = guided_check.read(request.POST.items())
+    check = guided_check.for_parts(
+        [loan.part for loan in reserved if loan.part_id not in locked], answers
+    )
     borrower_form = BorrowerForm(data, initial={"borrower": booking.borrower_id})
     checkout = CheckoutForm(data, initial={"signer_name": booking.borrower.display_name})
     context: dict[str, Any] = {
         "booking": booking,
         "reserved": reserved,
-        "chosen": {loan.pk for loan in reserved},
+        "chosen": {loan.pk for loan in reserved if loan.part_id not in locked},
+        "locked": locked,
         "borrower_form": borrower_form,
         "checkout": checkout,
+        **guided_check.context(check),
         **_status(request, booking.borrower),
     }
     if request.method == "GET":
         return render(request, "lending/booking_checkout.html", context)
     chosen = _selected(request, loans, LoanStatus.RESERVED)
     context["chosen"] = {loan.pk for loan in chosen}
+    try:
+        damaged, fresh = _lock_damaged(request, check)
+    except LendingError as error:
+        checkout.add_error(None, str(error))
+        return render(request, "lending/booking_checkout.html", context, status=400)
+    if damaged is not None:
+        locked.add(damaged.pk)
+        left = [loan.part for loan in reserved if loan.part_id not in locked]
+        context["chosen"] = {loan.pk for loan in chosen if loan.part_id not in locked}
+        context.update(
+            checkout=fresh,
+            **guided_check.context(
+                guided_check.for_parts(left, guided_check.without_damaged(answers))
+            ),
+        )
+        return render(request, "lending/booking_checkout.html", context)
     if not (borrower_form.is_valid() and checkout.is_valid()):
         return render(request, "lending/booking_checkout.html", context, status=400)
     try:
@@ -620,6 +689,7 @@ def booking_checkout(request: HttpRequest, pk: int) -> HttpResponse:
                 gal_provided=checkout.cleaned_data["gal_provided"],
                 signature=checkout.cleaned_data["signature"],
                 signer_name=checkout.cleaned_data["signer_name"],
+                answers=answers,
             )
     except LendingError as error:
         checkout.add_error(None, str(error))

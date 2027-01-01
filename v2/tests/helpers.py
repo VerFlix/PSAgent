@@ -19,6 +19,8 @@ from inspections.services import (
     start_round,
 )
 from inventory.models import Part
+from lending import quick_checks
+from lending.models import ImageOrigin, QuickCheckList
 from tests.signing import sign
 
 _numbers = itertools.count(1)
@@ -98,3 +100,30 @@ def make_photo(
     buffer = BytesIO()
     Image.new(mode, size, color).save(buffer, kind, **options)
     return buffer.getvalue()
+
+
+def release_check(kind: str, *texts: str, pictures: bool = False) -> QuickCheckList:
+    """Gibt künstliche Kontrollpunkte für eine Art frei (#230); mit `pictures` je zwei Bilder."""
+
+    def picture(color: str) -> quick_checks.Upload | None:
+        return quick_checks.Upload(make_photo(color), f"{color}.jpg") if pictures else None
+
+    def token() -> str:
+        found = quick_checks.state(kind)
+        assert found is not None
+        return found.token
+
+    rows = [
+        quick_checks.Row(text, good=picture("seagreen"), bad=picture("firebrick")) for text in texts
+    ]
+    quick_checks.save_draft(kind, rows, token=token(), origin=ImageOrigin.OWN, actor=None)
+    return quick_checks.release(kind, token=token(), actor=None)
+
+
+def check_answers(*versions: QuickCheckList, answer: str = "ok") -> dict[str, str]:
+    """Die Felder der Seite, mit denen jeder Punkt dieser Fassungen beantwortet ist."""
+    return {
+        f"kontrolle-{version.pk}-{index}": answer
+        for version in versions
+        for index in range(len(version.points))
+    }
