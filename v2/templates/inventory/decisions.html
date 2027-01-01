@@ -2,7 +2,7 @@
 {% block title %}Zu entscheiden{% endblock %}
 {% block content %}
 <h1>Zu entscheiden</h1>
-<p class="hint">Teile, bei denen jemand an der Theke „Unsicher“ gewählt hat. Sie sind gesperrt, bis hier oder durch eine Prüfung entschieden ist. Ein Foto ersetzt keine Prüfung.</p>
+<p class="hint">Teile, bei denen jemand an der Theke „Unsicher“ gewählt hat. Sie sind gesperrt, bis hier oder durch eine Prüfung entschieden ist. Bitte jedes Teil selbst ansehen: Ein Foto allein reicht nicht zum Entsperren.</p>
 {% for doubt in doubts %}{% with part=doubt.part lock=doubt.lock %}
 <section class="card" aria-labelledby="teil-{{ part.pk }}">
   <h2 id="teil-{{ part.pk }}"><a href="{% url 'inventory:part_detail' part.pk %}">{{ part.name }}</a> ({% include "inventory/_eis.html" %})</h2>

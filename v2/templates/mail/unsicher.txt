@@ -1,0 +1,13 @@
+{% autoescape off %}An der Theke{% if club %} ({{ club }}){% endif %} war jemand unsicher. Bitte ansehen und entscheiden:
+
+{% for item in items %}- {{ item.name }}{% if item.eis %} (EI {{ item.eis }}){% endif %}
+  gesperrt am {{ item.at|date:"d.m.Y H:i" }}
+  Kommentar: {{ item.comment }}
+
+{% endfor %}Zu entscheiden: {{ link }}
+
+Gesperrte Teile sind nicht verleihbar. Entscheiden darf nur, wer eine gültige Sachkunde hat.
+Diese Mail nennt keine Entleiher.
+
+Empfänger und Schalter: {{ settings_link }}
+{% endautoescape %}

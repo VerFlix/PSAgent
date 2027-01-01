@@ -40,7 +40,9 @@ Weitere Wege an der Theke:
 - **Unsicher** (#234): vor der Unterschrift an jedem Teil und bei der Rückgabe je Teil neben „Schaden“.
   Wer zweifelt, schreibt einen Satz dazu (Pflicht), auf Wunsch mit Foto. Nur dieses Teil wird
   gesperrt, mit dem Grund „unsicher, bitte ansehen“; die übrigen gehen normal raus oder zurück. Bei
-  einer Ausgabe läuft der Vorgang ohne das Teil weiter, eine Reservierung dafür bleibt stehen.
+  einer Ausgabe läuft der Vorgang ohne das Teil weiter, eine Reservierung dafür bleibt stehen. Auf
+  Wunsch geht sofort eine Mail an die Sachkundigen (Schalter beim Admin, anfangs aus); gesperrt ist
+  das Teil auch, wenn sie scheitert.
 - **Tauschen** (#218): in „Teile“ zeigt der Knopf alle Teile, die für die Zeile frei sind, als
   Bilder; bei Gurten nur passende Größen, genau passende zuerst. Antippen übernimmt das Teil,
   „Abbrechen“ lässt die Zeile, wie sie ist. Der Server prüft das Teil dabei erneut. Von Hand

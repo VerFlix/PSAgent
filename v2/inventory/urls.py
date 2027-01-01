@@ -33,6 +33,7 @@ urlpatterns = [
     path("foto/<int:pk>/klein.jpg", views.photo_small, name="photo_small"),
     path("foto/<int:pk>/gross.jpg", views.photo_large, name="photo_large"),
     path("sperr-sammelmail/", views.lock_digest_settings, name="lock_digest_settings"),
+    path("sperr-sammelmail/sofort/", views.unsure_mail_settings, name="unsure_mail_settings"),
     path("sperr-sammelmail/testmail/", views.lock_digest_test, name="lock_digest_test"),
     path(
         "schadensfoto/entwurf/<int:pk>/klein.jpg",

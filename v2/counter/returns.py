@@ -29,7 +29,7 @@ from counter import kinds, stock
 from counter.damage import DamageError, lock_comment
 from counter.forms import DamageForm, ReturnDamageForm, UnsureForm
 from counter.views import _actor, _int, finish
-from inventory import damage_photos
+from inventory import damage_photos, unsure_mail
 from inventory.damage_photo_views import take_uploads
 from inventory.lock_reasons import FixedReason, lock_text, locked_ids
 from inventory.models import EventKind, Part
@@ -265,7 +265,7 @@ def _take_back(
     chosen = [loan for loan in lent if loan.pk in back]
     if not chosen:
         raise LendingError("Bitte mindestens ein zurückgegebenes Teil ankreuzen oder scannen.")
-    services.return_loans(
+    locked = services.return_loans(
         chosen,
         actor=_actor(request),
         quick_check=True,
@@ -289,13 +289,15 @@ def _take_back(
     damage_photos.discard_drafts(
         [loan.part for loan in chosen if loan.pk not in locks], actor=actor
     )
-    return finish(request, text, booking=booking, receipt=receipt, note=_photo_note(problems))
+    notes = filter(None, [_photo_note(problems), unsure_mail.notify(locked)])
+    note = (messages.WARNING, " ".join(notes))
+    return finish(request, text, booking=booking, receipt=receipt, note=note if note[1] else None)
 
 
-def _photo_note(problems: list[str]) -> tuple[int, str] | None:
+def _photo_note(problems: list[str]) -> str:
     """Hinweis nach der Sperre, wenn ein Foto fehlt; jede Meldung einmal."""
     text = " ".join(dict.fromkeys(filter(None, problems)))
-    return (messages.WARNING, f"Gesperrt, aber ohne dieses Foto: {text}") if text else None
+    return f"Gesperrt, aber ohne dieses Foto: {text}" if text else ""
 
 
 def _damage_target(raw: str) -> tuple[Part | None, str, str]:
@@ -334,10 +336,11 @@ def damage_report(request: HttpRequest) -> HttpResponse:
                     problem = str(error)
                 else:
                     problems = [*photo_errors, damage_photos.attach(part, actor=_actor(request))]
+                    note = _photo_note(problems)
                     return finish(
                         request,
                         f"Gesperrt: {part.name} {ei}. {LOCK_STORAGE}",
-                        note=_photo_note(problems),
+                        note=(messages.WARNING, note) if note else None,
                     )
         else:
             part, ei, problem = _damage_target(post.get("ei", ""))

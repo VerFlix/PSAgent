@@ -236,6 +236,8 @@ Secret-Scan mit gitleaks und ein Docker-Build für amd64 (Server) und arm64.
   letzten Mail (PC, Theke, PSA-Prüfung) mit Teil, EI, wer, Kommentar, Stand jetzt und Link, ohne
   Entleiher, an eine eigene Empfängerliste (z. B. PSA-Sachkundige). Schalter, Empfänger und
   Testmail: Admin unter `/teile/sperr-sammelmail/`, Änderungen mit YubiKey.
+  Sofort-Mail bei „Unsicher“ (#234): zusätzlich, an dieselben Empfänger, gleich nach der Sperre;
+  eigener Schalter auf derselben Seite, anfangs aus (`inventory/unsure_mail.py`).
   Sammelmail zu fälligen Prüfungen (#244): Derselbe Befehl schickt montags überfällige, im Vorlauf
   (ohne Änderung 30 Tage) fällige und nie geprüfte Teile mit EI, Datum, „gesperrt“ und „verliehen
   bis“, höchstens 50 Zeilen, ohne Personen. Fällt der Lauf am Montag aus, holt ihn der nächste
